@@ -139,6 +139,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     setError('')
     setRevealed(false)
     setCwRevealed(false)
+    setComments([])
     ;(async () => {
       try {
         const social = socialClient()
@@ -153,53 +154,15 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
           setEditVisibility(state.visibility)
           setEditWarning(state.contentWarning ?? '')
         }
-        const records = await readAllComments(postId, (next) => {
+        await readAllComments(postId, (next) => {
           if (alive) setComments(next)
         })
         if (!alive) return
-        setComments(records)
         const providers = loadModerators()
         if (providers.length) {
           const mod = await readModerationAll(providers)
           if (alive) setSummary(mod.summary)
         } else if (alive) setSummary(emptySummary())
-        const readerKey = session.key
-        if (readerKey) {
-          const vote = await readOwnVote(readerKey, targetId)
-          if (alive) setOwnVote(vote?.value ?? 0)
-          const marks = await readCollectionPlain(readerKey, readerKey.publicKeyHex, 'bookmarks').catch(() => null)
-          if (alive)
-            setBookmarked(
-              Boolean(
-                marks?.entries.some((e: any) => e?.postId === postId && e?.authorId === authorId),
-              ),
-            )
-          const edges = await social
-            .readSocialEdges(readerKey.publicKeyHex, 'user', authorId, 'mute')
-            .catch(() => [])
-          if (alive) {
-            const mine = (edges as any[]).filter((r) => r.targetId === authorId)
-            mine.sort((a, b) => b.revision - a.revision)
-            setMuted(Boolean(mine[0]?.active))
-          }
-          if (alive) setFollowing(await readFollowState(readerKey, authorId))
-          if (alive) {
-            setBlocked(loadBlocked().includes(authorId))
-            const votes: Record<string, -1 | 0 | 1> = {}
-            for (const c of records.slice(0, 30)) {
-              const target = voteTargetForComment(postId, c)
-              const v = await readOwnVote(readerKey, target)
-              if (v) votes[target] = v.value
-            }
-            if (alive) setCommentVotes(votes)
-          }
-        } else {
-          if (alive) {
-            setOwnVote(0)
-            setBookmarked(false)
-            setFollowing(loadFollowing().includes(authorId))
-          }
-        }
       } catch (e) {
         if (alive) setError(friendlySocialError(e))
       } finally {
@@ -209,7 +172,63 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     return () => {
       alive = false
     }
+  }, [authorId, postId, refresh])
+
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      const social = socialClient()
+      const readerKey = session.key
+      if (readerKey) {
+        const vote = await readOwnVote(readerKey, targetId)
+        if (alive) setOwnVote(vote?.value ?? 0)
+        const marks = await readCollectionPlain(readerKey, readerKey.publicKeyHex, 'bookmarks').catch(() => null)
+        if (alive)
+          setBookmarked(
+            Boolean(
+              marks?.entries.some((e: any) => e?.postId === postId && e?.authorId === authorId),
+            ),
+          )
+        const edges = await social
+          .readSocialEdges(readerKey.publicKeyHex, 'user', authorId, 'mute')
+          .catch(() => [])
+        if (alive) {
+          const mine = (edges as any[]).filter((r) => r.targetId === authorId)
+          mine.sort((a, b) => b.revision - a.revision)
+          setMuted(Boolean(mine[0]?.active))
+        }
+        if (alive) setFollowing(await readFollowState(readerKey, authorId))
+        if (alive) setBlocked(loadBlocked().includes(authorId))
+      } else {
+        if (alive) {
+          setOwnVote(0)
+          setBookmarked(false)
+          setFollowing(loadFollowing().includes(authorId))
+        }
+      }
+    })()
+    return () => {
+      alive = false
+    }
   }, [authorId, postId, targetId, refresh, session.key, session.status])
+
+  useEffect(() => {
+    const readerKey = session.key
+    if (!readerKey) return
+    let alive = true
+    ;(async () => {
+      const votes: Record<string, -1 | 0 | 1> = {}
+      for (const c of comments.slice(0, 30)) {
+        const target = voteTargetForComment(postId, c)
+        const v = await readOwnVote(readerKey, target)
+        if (v) votes[target] = v.value
+      }
+      if (alive) setCommentVotes(votes)
+    })()
+    return () => {
+      alive = false
+    }
+  }, [comments, postId, session.key])
 
   const mod = useMemo(() => moderationState(summary, targetId), [summary, targetId])
 

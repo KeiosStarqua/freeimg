@@ -4,12 +4,15 @@
 import { postRef } from '@fimgur/core'
 import {
   buildCollectionState,
+  commentPageParams,
   discoveryEntryFromPost,
   extractMentions,
   isTargetHidden,
   journalSegment,
   openPrivateCollection,
   paramsFor,
+  parseAndValidateState,
+  parseParams,
   resolveHandleClaim,
   sha256Hex,
   sortComments,
@@ -387,16 +390,25 @@ export function commentSlot(n: number) {
   return { epoch: 0, shard: '00', segment: pageSegment(n) }
 }
 
+// Comment pages hold up to 512 KiB and a single comment is under 16 KiB, so
+// later pages can only exist once an earlier page is nearly full.
+const COMMENT_PAGE_FULL_BYTES = 512 * 1024 - 32 * 1024
+
 export async function readAllComments(
   postId: string,
   onUpdate?: (records: CommentRecord[]) => void,
 ): Promise<CommentRecord[]> {
   const social = socialClient()
   const merged = new Map<string, CommentRecord>()
+  const emit = () => onUpdate?.([...merged.values()])
   for (let page = 1; page <= 5; page++) {
     let records: CommentRecord[] = []
+    let bytes: Uint8Array | null = null
     try {
-      records = (await social.readCommentPage(postId, commentSlot(page))) as unknown as CommentRecord[]
+      const params = commentPageParams(postId, commentSlot(page))
+      bytes = await social.readBytes(params)
+      if (bytes)
+        records = ((parseAndValidateState(parseParams(params), bytes) as any).records ?? []) as CommentRecord[]
     } catch {
       continue
     }
@@ -407,8 +419,10 @@ export async function readAllComments(
       if (!prev || rec.revision > prev.revision || (rec.revision === prev.revision && JSON.stringify(rec) > JSON.stringify(prev)))
         merged.set(key, rec)
     }
-    onUpdate?.([...merged.values()])
+    emit()
+    if (bytes && bytes.length < COMMENT_PAGE_FULL_BYTES) break
   }
+  emit()
   return [...merged.values()]
 }
 
