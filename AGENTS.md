@@ -135,7 +135,7 @@ Apply `@fimgur/design-tokens` (`--f-*` variables) to every component in `package
 ## Child DOX Index
 
 - `contracts/media-object/AGENTS.md` — `contracts/`: Freenet immutable object contract (Rust/WASM) and its build and hash rules. Parent owns the repo-wide layout.
-- `contracts/social-object/AGENTS.md` — `contracts/`: Fimgur Social Protocol WASM contract (13 kinds dispatch theo params, canonical JSON + Ed25519 + CRDT/LWW merge). Parent owns repo-wide layout.
+- `contracts/social-object/AGENTS.md` — `contracts/`: Fimgur Social Protocol WASM contract (14 kinds dispatch theo params, canonical JSON + Ed25519 + CRDT/LWW merge, global public-feed). Parent owns repo-wide layout.
 - `delegates/user-vault/AGENTS.md` — `delegates/`: Freenet user-vault delegate WASM giữ encrypted identity-vault blob trong secret store theo từng website app. Parent owns repo-wide layout.
 - `packages/media/AGENTS.md` — `packages/`: FreeMedia v1 client library (protocol, crypto, RS, manifest, transport, store, custodian, Keeper). Parent owns workspace layout.
 - `packages/protocol/AGENTS.md` — `@fimgur/protocol`: Fimgur Social Protocol SDK (canonical JSON, crypto, params/schema/merge, builders, transports, client, projections, forward-secret private encryption/prekeys, user-vault delegate client). Parent owns workspace layout.

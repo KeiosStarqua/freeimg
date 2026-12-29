@@ -13,7 +13,7 @@ Fimgur là dịch vụ lưu ảnh kiểu Imgur chạy trên Freenet. Ảnh đư�
 
 ```
 contracts/media-object/       Rust/WASM contract bất biến (FMOB v1)
-contracts/social-object/      Rust/WASM contract Fimgur Social Protocol (13 kinds)
+contracts/social-object/      Rust/WASM contract Fimgur Social Protocol (14 kinds, gồm global public-feed)
 delegates/user-vault/         Rust/WASM delegate giữ encrypted identity vault
 packages/media/               @fimgur/media — FreeMedia v1 client (copy từ Freecord)
 packages/protocol/            @fimgur/protocol — Fimgur Social Protocol SDK
@@ -72,7 +72,7 @@ Website dùng guest key trong bộ nhớ khi chưa có identity để upload th�
 
 - `apps/indexer/src/index.ts`: CLI (`--peer-port`, `--key-file`, repeatable `--source`, `--config`, `--interval`, `--max-posts`, `--no-tallies`) và API `Indexer`/`runIndexerOnce`; verify post, đọc vote tally 256 shard + comment pages, publish signed `latest`/`trending`/`top`/`tag`/`search` indexes (bucket `all`, `<tag>`, `<token>`), tự trim khi gặp cap/`TOO_LARGE`.
 - `packages/media/src/keeper.ts` + `pnpm cli keeper ...`: track manifest, `check` shard health, `repair`, `backup` (checksum manifest; chưa có restore), `daemon`.
-- Web đọc thêm `trending`/`top`/`search` index của publisher đã cấu hình và fallback về `latest` local khi chưa có indexer.
+- Web đọc thêm `trending`/`top`/`search` index của publisher đã cấu hình và fallback về `latest` local khi chưa có indexer. Post public cũng ghi record vào `public-feed` sharded theo ngày (UTC `YYYY-MM-DD`, shard `00..03`) để Explore/Trending/Tag/Search/Following có discovery mặc định không cần cấu hình publisher; indexer cũng đọc global feed làm nguồn.
 
 Upload từ web cần node Freenet chạy ở `ws://127.0.0.1:7509/v1/contract/command` (đổi bằng `FREENET_PORT`).
 
@@ -116,7 +116,7 @@ cargo test -p fimgur-user-vault            # 8 Rust test
 
 Artifact wasm:
 - `packages/contract-artifacts/dist/fimgur-media-object.wasm`, blake3 `0ec077312ec9305646932a55485299c5b26efa7c966ff2d29779eacd6d276f7b` (trùng byte với FreeMedia v1 của Freecord; `WASM_CODE_HASH_HEX` trong `packages/media/src/protocol.ts`).
-- `packages/contract-artifacts/dist/fimgur-social-object.wasm`, blake3 `d7d2ed66603cce954aa8ca8b1a1fcbeb0297513b1b2fd3ea17a159d8c542924b`.
+- `packages/contract-artifacts/dist/fimgur-social-object.wasm`, blake3 `b1877167b44e0854767e510937ca705269bb3d58ef843ed6873ed3c00daaec5f` (thêm `public-feed`; hash cũ `d7d2ed66…` không được client mới đọc tự động).
 - `packages/contract-artifacts/dist/fimgur-user-vault.wasm`, blake3 `2b4dd456ae0330f2740eaf628bc3faf7b657fa48921a2816775db95e0ebb1de4`.
 
 Ghi chú: peer test dùng thư mục tạm cô lập. Nếu chưa tải `.bin/freenet`, `tools/lab/peer.ts` tự dùng `../freecord/.bin/freenet` nếu có.

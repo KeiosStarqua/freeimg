@@ -14,11 +14,12 @@ tới FreeMedia objects.
 
 ## 1. Contract chung
 
-Toàn bộ 13 loại social contract dùng chung một WASM binary
+Toàn bộ 14 loại social contract dùng chung một WASM binary
 `packages/contract-artifacts/dist/fimgur-social-object.wasm`:
 
 - Crate: `fimgur-social-object`
-- `blake3(wasm)`: `d7d2ed66603cce954aa8ca8b1a1fcbeb0297513b1b2fd3ea17a159d8c542924b`
+- `blake3(wasm)`: `b1877167b44e0854767e510937ca705269bb3d58ef843ed6873ed3c00daaec5f`
+  (hash cũ `d7d2ed66603cce954aa8ca8b1a1fcbeb0297513b1b2fd3ea17a159d8c542924b` trước khi thêm `public-feed`; contract key đổi theo hash nên dữ liệu cũ không tự đọc được bằng client mới.)
 - Khớp `SOCIAL_WASM_CODE_HASH_HEX` (`packages/protocol/src/params.ts`) và
   `packages/contract-artifacts/artifacts.json`.
 - Loại contract chọn bằng phần tử đầu của params; contract key là
@@ -423,10 +424,11 @@ Identity key được mã hoá trong browser rồi lưu trong Freenet delegate
 
 Đã có trong repo:
 
-- Contract/WASM + SDK cho 13 kind, user-vault delegate và web SPA đầy đủ
+- Contract/WASM + SDK cho 14 kind, user-vault delegate và web SPA đầy đủ
   (identity + avatar/banner, post/comment/vote, collection/bookmark, social
   graph, notification, forward-secret private inbox + outbox cục bộ, moderation,
-  release registry, discovery/search/top/trending).
+  release registry, discovery/search/top/trending và global `public-feed`
+  sharded theo ngày/4 shard để discovery hoạt động không cần cấu hình publisher).
 - `apps/indexer`: daemon thu thập `latest` từ nguồn cấu hình, verify post, đọc
   vote/comment, tính `scoreEstimate` và publish `latest/trending/top/tag/search`
   index ký bằng publisher key riêng.
