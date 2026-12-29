@@ -342,7 +342,7 @@ export interface PublicFeedEntryInput {
 
 export function buildPublicFeedRecord(pParams: Uint8Array, input: PublicFeedEntryInput, key: KeyPair): Obj {
   const p = parseParams(pParams)
-  if (p.kind !== 'publicFeed') throw new ProtocolError('INVALID', 'Expected public-feed params')
+  if (p.kind !== 'public-feed') throw new ProtocolError('INVALID', 'Expected public-feed params')
   const [day, shard] = p.args
   const record: Obj = {
     day,

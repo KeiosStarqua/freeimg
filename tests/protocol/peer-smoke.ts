@@ -14,6 +14,8 @@ import {
   generateKeyPair,
   openFreenetWs,
   paramsFor,
+  publicFeedDay,
+  publicFeedShard,
   tallyVotes,
 } from '../../packages/protocol/src/index.ts'
 
@@ -72,6 +74,33 @@ try {
   const fetched2 = await socialB.readPost(alice.publicKeyHex, post.postId)
   if (!fetched2 || fetched2.title !== 'Mountain Adventures v2') throw Error('post update failed')
   console.log('✓ post UPDATE revision merge verified')
+
+  const feedCreatedAt = (post.state as any).createdAt as number
+  const feedDay = publicFeedDay(feedCreatedAt)
+  await socialA.publishPublicFeedEntry(alice, {
+    postId: post.postId,
+    title: 'Mountain Adventures v2',
+    tags: ['nature', 'travel'],
+    createdAt: feedCreatedAt,
+    postRevision: 2,
+  })
+  const feedRecords = await socialB.readPublicFeedShard(feedDay, publicFeedShard(alice.publicKeyHex))
+  if (!feedRecords.some((r) => r.authorId === alice.publicKeyHex && r.postId === post.postId && r.revision === 1)) {
+    throw Error('public feed entry roundtrip failed')
+  }
+  await socialA.publishPublicFeedEntry(alice, {
+    postId: post.postId,
+    title: 'Mountain Adventures v2',
+    tags: ['nature', 'travel'],
+    createdAt: feedCreatedAt,
+    postRevision: 2,
+    deleted: true,
+    revision: 2,
+  })
+  const feedRecords2 = await socialB.readPublicFeedShard(feedDay, publicFeedShard(alice.publicKeyHex))
+  const entry = feedRecords2.find((r) => r.authorId === alice.publicKeyHex && r.postId === post.postId)
+  if (!entry || entry.revision !== 2 || entry.deleted !== true) throw Error('public feed tombstone failed')
+  console.log('✓ public feed record PUT/UPDATE/GET verified')
 
   const slot = { epoch: 0, shard: '00', segment: '2026-12/00001' }
   await socialA.addComment(alice, post.postId, { commentId: 'c1', content: 'from alice' }, slot)

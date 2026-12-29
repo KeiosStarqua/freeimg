@@ -4,7 +4,7 @@
 
 Đặc tả Fimgur Social Protocol v1 triển khai bởi `contracts/social-object` và
 `packages/protocol`, cùng quy ước stable URL, phân trang/sharding, mã hoá
-riêng tư, discovery index và các giới hạn.
+riêng tư, discovery index, global public feed và các giới hạn.
 
 ## Ownership
 

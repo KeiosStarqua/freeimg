@@ -13,6 +13,7 @@ Test cho Fimgur Social Protocol: unit test node:test cho SDK/contract mirror
   reply, tombstone, scope mismatch, cap 512 KiB không drop), vote shard/LWW/
   tally, journal/handle/social graph, collection public/private encryption,
   notification/private inbox/moderation/release, discovery + trending,
+  global public feed (multi-writer, day/shard scope, LWW tombstone, merge),
   commutative merge.
 - `forward-secrecy.test.ts`: prekey bundle publish/reuse/rotation/lost-store,
   v2 private message roundtrip, OTK consume/delete, replay/AAD/tamper reject,

@@ -242,35 +242,6 @@ revision. Web đọc index của own identity + identity đang follow + publishe
 cấu hình trong Settings, nên chạy indexer là tùy chọn nhưng cho ranking/
 search xuyên nhiều publisher.
 
-### 2.10 public-feed (global multi-writer feed)
-
-Contract chung cho toàn bộ Fimgur để khám phá bài public mà không cần biết
-public key người đăng hay cấu hình publisher. Đây là record-log kind,
-multi-writer, phân mảnh theo ngày UTC và 4 shard tác giả:
-
-- params: `["fimgur.public-feed.v1", day, shard]`; `day` = `YYYY-MM-DD` (UTC),
-  `shard` ∈ `00..03` = byte đầu của `sha256(utf8(authorId)) % 4`.
-- record:
-  `{day, shard, postId, authorId, title, tags[], thumbnail?, createdAt,
-  postRevision, deleted, revision, signature}`. `tags` sort tăng dần, unique,
-  tối đa 16 tag; `thumbnail` object ≤ 4096 byte; `deleted` là tombstone;
-  `revision` tăng mỗi lần cập nhật/xoá. Record phải khớp đúng `day`/`shard`
-  params và shard tính từ `authorId`; chữ ký Ed25519 của `authorId` với domain
-  `fimgur.public-feed-entry.v1`.
-- merge key = `authorId/postId`; LWW theo `(revision, canonical record bytes)`
-  (record cũ/replay không downgrade, tombstone revision cao thắng). Không user
-  nào sửa được record của user khác vì key gắn `authorId` và chữ ký bắt buộc.
-- Client đọc các shard của ngày hiện tại (và ngày trước đó khi cần) song song/
-  lazy, gộp LWW bằng `mergePublicFeedRecords` (bỏ `deleted:true`), rồi verify
-  `Post` contract (`readPost(authorId, postId)`) trước khi hiển thị. Bài
-  public publish record với `revision:1`; sửa/đổi sang unlisted/xoá publish
-  tombstone `revision+1`. Contract vượt cap 512 KiB trả `TOO_LARGE`; client/
-  indexer có thể lùi ngày hoặc tăng số shard trong phiên bản sau.
-- `apps/indexer` đọc global public feed (mặc định 2 ngày, cấu hình
-  `feedDays`/`--feed-days`) làm nguồn chính, sources discovery chỉ là bổ sung.
-- Flutter/process: client cần retry/đồng bộ lại khi reconnect vì ghi thành
-  công ở node local không đảm bảo mọi peer đã nhận bản cập nhật ngay.
-
 Projection bổ sung: `sortComments` hỗ trợ `new|old|top|best` (best dùng Wilson
 lower bound 95% qua `bestCommentScore`), `extractMentions` parse
 `@handle`/`@handle~suffix`, `resolveReleaseTarget` đi migration chain,
@@ -358,6 +329,35 @@ migrations:[{from, to, wasmHash}], revision, signature}`; `protocol` và
 khi nâng cấp code contract (`resolveReleaseTarget` đi theo chain); stable URL
 dùng logical ID + resolver thay vì hash rút gọn.
 
+### 2.14 public-feed (global multi-writer feed)
+
+Contract chung cho toàn bộ Fimgur để khám phá bài public mà không cần biết
+public key người đăng hay cấu hình publisher. Đây là record-log kind,
+multi-writer, phân mảnh theo ngày UTC và 4 shard tác giả:
+
+- params: `["fimgur.public-feed.v1", day, shard]`; `day` = `YYYY-MM-DD` (UTC),
+  `shard` ∈ `00..03` = byte đầu của `sha256(utf8(authorId)) % 4`.
+- record:
+  `{day, shard, postId, authorId, title, tags[], thumbnail?, createdAt,
+  postRevision, deleted, revision, signature}`. `tags` sort tăng dần, unique,
+  tối đa 16 tag; `thumbnail` object ≤ 4096 byte; `deleted` là tombstone;
+  `revision` tăng mỗi lần cập nhật/xoá. Record phải khớp đúng `day`/`shard`
+  params và shard tính từ `authorId`; chữ ký Ed25519 của `authorId` với domain
+  `fimgur.public-feed-entry.v1`.
+- merge key = `authorId/postId`; LWW theo `(revision, canonical record bytes)`
+  (record cũ/replay không downgrade, tombstone revision cao thắng). Không user
+  nào sửa được record của user khác vì key gắn `authorId` và chữ ký bắt buộc.
+- Client đọc các shard của ngày hiện tại (và ngày trước đó khi cần) song song/
+  lazy, gộp LWW bằng `mergePublicFeedRecords` (bỏ `deleted:true`), rồi verify
+  `Post` contract (`readPost(authorId, postId)`) trước khi hiển thị. Bài
+  public publish record với `revision:1`; sửa/đổi sang unlisted/xoá publish
+  tombstone `revision+1`. Contract vượt cap 512 KiB trả `TOO_LARGE`; client/
+  indexer có thể lùi ngày hoặc tăng số shard trong phiên bản sau.
+- `apps/indexer` đọc global public feed (mặc định 2 ngày, cấu hình
+  `feedDays`/`--feed-days`) làm nguồn chính, sources discovery chỉ là bổ sung.
+- Client cần retry/đồng bộ lại khi reconnect vì ghi thành công ở node local
+  không đảm bảo mọi peer đã nhận bản cập nhật ngay.
+
 ## 3. Stable URL
 
 Legacy `/#i=<token>` giữ nguyên cho FreeMedia share link. Bổ sung trong
@@ -384,7 +384,9 @@ upload social; `FIMGUR_CONTEXT` hiện tại vẫn được giữ cho upload/URL
    (hoặc disposable key cho anonymous upload).
 3. PUT post contract + append `post.created` vào user journal.
 4. Nếu `public`: publish entry vào `discovery-index` của indexer (latest/tag/
-   search/trending). Nếu `unlisted`: bỏ qua discovery; lịch sử quản lý giữ
+   search/trending) và record ký vào global `public-feed` (day/shard của tác
+   giả). Nếu `unlisted`: bỏ qua discovery, ghi tombstone public-feed nếu đã
+   từng có entry; lịch sử quản lý giữ
    riêng.
 5. Upload thành công không phụ thuộc indexer online; client có thể gửi lại
    publication event sau.

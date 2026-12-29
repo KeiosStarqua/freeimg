@@ -646,7 +646,7 @@ export function validateRecordLog(p: DecodedParams, value: unknown): ValidatedRe
       case 'moderation':
         validated = validateModerationRecord(p, r)
         break
-      case 'publicFeed':
+      case 'public-feed':
         validated = validatePublicFeedRecord(p, r)
         break
       default:

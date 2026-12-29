@@ -21,7 +21,7 @@ export const TAGS = Object.freeze({
   notification: 'fimgur.notification.v1',
   private: 'fimgur.private.v1',
   moderation: 'fimgur.moderation.v1',
-  publicFeed: 'fimgur.public-feed.v1',
+  'public-feed': 'fimgur.public-feed.v1',
 })
 
 export type Kind = keyof typeof TAGS
@@ -40,7 +40,7 @@ export const CAPS: Record<Kind, number> = Object.freeze({
   private: 256 * 1024,
   moderation: 256 * 1024,
   release: 64 * 1024,
-  publicFeed: 512 * 1024,
+  'public-feed': 512 * 1024,
 })
 
 export const RECORD_LOG_KINDS: ReadonlySet<Kind> = new Set([
@@ -52,7 +52,7 @@ export const RECORD_LOG_KINDS: ReadonlySet<Kind> = new Set([
   'notification',
   'private',
   'moderation',
-  'publicFeed',
+  'public-feed',
 ])
 
 export const SIGNATURE_DOMAINS = Object.freeze({
@@ -190,7 +190,7 @@ function checkArgs(kind: Kind, args: string[]): boolean {
       return args.length === 2 && isPubKey(args[0]) && isSegment(args[1])
     case 'moderation':
       return args.length === 1 && isPubKey(args[0])
-    case 'publicFeed':
+    case 'public-feed':
       return args.length === 2 && isFeedDay(args[0]) && isFeedShard(args[1])
   }
 }
@@ -217,7 +217,7 @@ export const paramsFor = Object.freeze({
   notification: (userId: string, segment: string) => build(TAGS.notification, [userId, segment]),
   private: (userId: string, segment: string) => build(TAGS.private, [userId, segment]),
   moderation: (providerId: string) => build(TAGS.moderation, [providerId]),
-  publicFeed: (day: string, shard: string) => build(TAGS.publicFeed, [day, shard]),
+  publicFeed: (day: string, shard: string) => build(TAGS['public-feed'], [day, shard]),
 })
 
 /** UTC day key (YYYY-MM-DD) for a public-feed epoch. */
