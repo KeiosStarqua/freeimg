@@ -47,6 +47,12 @@ import {
 import { friendlySocialError, socialClient } from './transport.ts'
 import type { IdentityState, JournalEntry, PostState } from './types.ts'
 
+// Ephemeral guest keys change on every reload. Querying their discovery
+// contract would always be a missing-contract lookup (seconds on Freenet).
+function ownDiscoveryPublisher(session: ReturnType<typeof useSession>): string | undefined {
+  return session.ephemeral ? undefined : session.key?.publicKeyHex
+}
+
 function useLoad<T>(loader: () => Promise<T>, deps: unknown[], initial: T) {
   const [data, setData] = useState<T>(initial)
   const [loading, setLoading] = useState(true)
@@ -146,7 +152,7 @@ function FeedShell({
 
 export function ExplorePanel() {
   const session = useSession()
-  const ownId = session.key?.publicKeyHex
+  const ownId = ownDiscoveryPublisher(session)
   const publishers = useMemo(() => knownPublishers(ownId), [ownId, session.status])
   const [sort, setSort] = useState<'latest' | 'top'>('latest')
   const feed = useLoad(
@@ -222,7 +228,7 @@ export function ExplorePanel() {
 
 export function TrendingPanel() {
   const session = useSession()
-  const ownId = session.key?.publicKeyHex
+  const ownId = ownDiscoveryPublisher(session)
   const publishers = useMemo(() => knownPublishers(ownId), [ownId, session.status])
   const feed = useLoad(
     async () => {
@@ -268,10 +274,8 @@ export function FollowingPanel() {
   const session = useSession()
   const following = useMemo(() => loadFollowing(), [session.status])
   const followingTags = useMemo(() => loadFollowingTags(), [session.status])
-  const publishers = useMemo(
-    () => knownPublishers(session.key?.publicKeyHex),
-    [session.key?.publicKeyHex, session.status],
-  )
+  const ownId = ownDiscoveryPublisher(session)
+  const publishers = useMemo(() => knownPublishers(ownId), [ownId, session.status])
   const feed = useLoad(
     async () => {
       const userItems = await moderateFeed(await loadFeed(following, 'latest', 'all'))
@@ -329,7 +333,7 @@ export function FollowingPanel() {
 
 export function TagPanel({ tag }: { tag: string }) {
   const session = useSession()
-  const ownId = session.key?.publicKeyHex
+  const ownId = ownDiscoveryPublisher(session)
   const valid = /^[a-z0-9_-]{1,32}$/.test(tag)
   const publishers = useMemo(() => knownPublishers(ownId), [ownId, session.status])
   const [followingTag, setFollowingTag] = useState(false)
@@ -412,7 +416,7 @@ export function TagPanel({ tag }: { tag: string }) {
 
 export function SearchPanel({ query }: { query: string }) {
   const session = useSession()
-  const ownId = session.key?.publicKeyHex
+  const ownId = ownDiscoveryPublisher(session)
   const [text, setText] = useState(query)
   useEffect(() => setText(query), [query])
   const publishers = useMemo(() => knownPublishers(ownId), [ownId, session.status])
@@ -809,7 +813,7 @@ export function CollectionPanel({ owner, collectionId }: { owner: string; collec
           if (!discovered) {
             discovered = new Map()
             for (const e of await collectDiscovery(
-              knownPublishers(session.key?.publicKeyHex),
+              knownPublishers(ownDiscoveryPublisher(session)),
               'latest',
               'all',
             )) {
