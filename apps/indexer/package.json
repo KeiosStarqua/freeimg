@@ -1,0 +1,19 @@
+{
+  "name": "@fimgur/indexer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "fimgur-indexer": "./src/index.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "test": "node --test ../../tests/indexer/*.test.ts"
+  },
+  "dependencies": {
+    "@fimgur/protocol": "workspace:*"
+  }
+}
