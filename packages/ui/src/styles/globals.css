@@ -1,0 +1,3 @@
+/* Standalone entry for @fimgur/ui: tokens + component styles. */
+@import "@fimgur/design-tokens/css";
+@import "./theme.css";
