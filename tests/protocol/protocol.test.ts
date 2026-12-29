@@ -7,6 +7,7 @@ import {
   bytesToHex,
   CAPS,
   FimgurSocial,
+  FreenetSocialTransport,
   MemorySocialTransport,
   ProtocolError,
   SIGNATURE_DOMAINS,
@@ -760,4 +761,21 @@ test('record-log merge is commutative across concurrent writers', () => {
   const again = mergeStates(p, ab, [sb])
   assert.deepEqual(again, ab)
   assert.equal(CAPS.comment, 512 * 1024)
+})
+
+test('Freenet transport retries once after a closed websocket', async () => {
+  let connects = 0
+  const closed = {
+    ws: { readyState: 1, close() { this.readyState = 3 } },
+    get: async () => {
+      throw new Error('Connection closed: 1006')
+    },
+  }
+  const fresh = { ws: { readyState: 1, close() {} }, get: async () => 42 }
+  const transport = new FreenetSocialTransport({
+    wasm: new Uint8Array([1]),
+    connect: async () => (++connects === 1 ? closed : fresh),
+  })
+  assert.equal(await transport.serialize((c) => c.get({})), 42)
+  assert.equal(connects, 2)
 })

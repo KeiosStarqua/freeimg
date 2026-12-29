@@ -194,10 +194,8 @@ export class FreenetSocialTransport implements SocialTransport {
   }
 
   serialize<T>(fn: (client: FreenetWsClient) => Promise<T>, signal?: AbortSignal): Promise<T> {
-    const run = async () => {
-      if (signal?.aborted) throw new ProtocolError('OFFLINE', 'Request cancelled')
-      const client = await this.rawClient()
-      return new Promise<T>((resolve, reject) => {
+    const attempt = (client: FreenetWsClient) =>
+      new Promise<T>((resolve, reject) => {
         let done = false
         const finish = (err: unknown, value?: T) => {
           if (done) return
@@ -226,6 +224,18 @@ export class FreenetSocialTransport implements SocialTransport {
             },
           )
       })
+    const run = async () => {
+      if (signal?.aborted) throw new ProtocolError('OFFLINE', 'Request cancelled')
+      for (let retried = false; ; retried = true) {
+        const client = await this.rawClient()
+        try {
+          return await attempt(client)
+        } catch (e) {
+          // Websocket can close between reuse and response; retry once on a fresh connection.
+          if (retried || signal?.aborted || !/closed|disconnect/i.test(String((e as any)?.message || e)))
+            throw e
+        }
+      }
     }
     const p = this.queue.then(run, run)
     this.queue = p.catch(() => {})

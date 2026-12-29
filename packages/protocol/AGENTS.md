@@ -39,7 +39,8 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   `deleted` tombstone), `makeRecordLogState`.
 - `src/transport.ts`: `SocialTransport`, `MemorySocialTransport`,
   `FreenetSocialTransport` (PUT/UPDATE/GET trên Freenet websocket, serialize
-  queue như media transport), `openFreenetWs` (onNotify/onDelegateResponse).
+  queue như media transport, retry một lần trên connection mới khi websocket
+  đóng giữa request), `openFreenetWs` (onNotify/onDelegateResponse).
 - `src/vault.ts`: `UserVaultDelegate` + `connectUserVaultDelegate` client cho
   Freenet delegate `fimgur-user-vault` (register + application messages
   `get`/`set`/`clear`; ciphertext blob ≤ 12000 base64url chars).
