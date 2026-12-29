@@ -1,0 +1,19 @@
+[package]
+name = "fimgur-user-vault"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "fimgur_user_vault"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+freenet-stdlib = { version = "0.8", features = ["contract"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+default = ["freenet-main-delegate"]
+freenet-main-delegate = []
+trace = []

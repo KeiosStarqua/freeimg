@@ -77,12 +77,21 @@ export interface FreenetWsClient {
   get(req: any): Promise<any>
   put(req: any): Promise<any>
   update(req: any): Promise<any>
+  sendRequest?: (request: any) => void
   ws?: { close(): void }
 }
 
 export async function openFreenetWs(
   url: string,
-  { timeoutMs = 9000, onNotify = (_key?: string) => {} }: { timeoutMs?: number; onNotify?: (key?: string) => void } = {},
+  {
+    timeoutMs = 9000,
+    onNotify = (_key?: string) => {},
+    onDelegateResponse = (_response: any) => {},
+  }: {
+    timeoutMs?: number
+    onNotify?: (key?: string) => void
+    onDelegateResponse?: (response: any) => void
+  } = {},
 ): Promise<FreenetWsClient> {
   const F = await import('@freenetorg/freenet-stdlib')
   const noop = () => {}
@@ -94,13 +103,13 @@ export async function openFreenetWs(
         onContractPut: noop,
         onContractGet: noop,
         onContractUpdate: noop,
-        onDelegateResponse: noop,
         onContractNotFound: noop,
         onContractUpdateNotification: (r: any) => {
           try {
             onNotify(r?.key?.encode?.() ?? null)
           } catch {}
         },
+        onDelegateResponse: (response: any) => onDelegateResponse(response),
         onErr: () => {},
         onOpen: () => {
           if (settled) return

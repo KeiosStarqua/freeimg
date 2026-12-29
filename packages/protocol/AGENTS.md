@@ -30,7 +30,10 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   `buildModerationRecord` (`label|report|filter`), `makeRecordLogState`.
 - `src/transport.ts`: `SocialTransport`, `MemorySocialTransport`,
   `FreenetSocialTransport` (PUT/UPDATE/GET trên Freenet websocket, serialize
-  queue như media transport), `openFreenetWs`.
+  queue như media transport), `openFreenetWs` (onNotify/onDelegateResponse).
+- `src/vault.ts`: `UserVaultDelegate` + `connectUserVaultDelegate` client cho
+  Freenet delegate `fimgur-user-vault` (register + application messages
+  `get`/`set`/`clear`; ciphertext blob ≤ 12000 base64url chars).
 - `src/social.ts`: `FimgurSocial` client cho toàn bộ flow (publish/update
   post, journal, comment, vote + `readAllVotes`/`readVoteTally`, collection,
   social edge follow/block/mute, discovery, notification, private message,
@@ -55,6 +58,10 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   chọn segment/shard mới.
 - Private message dùng static ECDH (chưa forward-secret); nâng cấp double
   ratchet nếu cần threat model mạnh hơn.
+- User-vault delegate chỉ nhận/trả encrypted envelope do browser mã hoá
+  (WebCrypto PBKDF2-SHA256 + AES-256-GCM); không bao giờ gửi seed/passphrase
+  thô. Đổi byte wasm delegate làm đổi delegate key (vault đã lưu không đọc lại
+  được) nên coi artifact là frozen.
 - Không thêm dependency ngoài `@noble/*` đã pin và `@freenetorg/freenet-stdlib`.
 
 ## Work Guidance

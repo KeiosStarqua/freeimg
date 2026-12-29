@@ -11,5 +11,11 @@
     "blake3": "d7d2ed66603cce954aa8ca8b1a1fcbeb0297513b1b2fd3ea17a159d8c542924b",
     "protocol": "Fimgur Social Object v1",
     "crate": "fimgur-social-object"
+  },
+  "userVault": {
+    "artifact": "dist/fimgur-user-vault.wasm",
+    "blake3": "2b4dd456ae0330f2740eaf628bc3faf7b657fa48921a2816775db95e0ebb1de4",
+    "protocol": "Fimgur User Vault Delegate v1",
+    "crate": "fimgur-user-vault"
   }
 }
