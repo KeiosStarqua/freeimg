@@ -18,7 +18,8 @@
     "./prepare": "./src/prepare.ts",
     "./rs": "./src/rs.ts",
     "./transport": "./src/transport.ts",
-    "./freenet": "./src/freenet.ts"
+    "./freenet": "./src/freenet.ts",
+    "./keeper": "./src/keeper.ts"
   },
   "scripts": {
     "test": "node --test ../../tests/media/*.test.ts"
