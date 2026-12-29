@@ -7,7 +7,13 @@ import {
   MediaError,
 } from '@fimgur/media'
 
-export const FIMGUR_CONTEXT = Object.freeze({
+export interface MediaContext {
+  conversationId: string
+  authorId: string
+  epoch: number
+}
+
+export const FIMGUR_CONTEXT: Readonly<MediaContext> = Object.freeze({
   conversationId: 'fimgur',
   authorId: 'fimgur',
   epoch: 0,
@@ -16,7 +22,7 @@ export const FIMGUR_CONTEXT = Object.freeze({
 export const DEFAULT_BASE_URL = 'http://127.0.0.1:8789'
 
 /** Media context bound to a social identity while legacy uploads keep FIMGUR_CONTEXT. */
-export function socialMediaContext(authorId: string, conversationId = 'fimgur', epoch = 0) {
+export function socialMediaContext(authorId: string, conversationId = 'fimgur', epoch = 0): MediaContext {
   return { conversationId, authorId, epoch }
 }
 
@@ -191,7 +197,7 @@ export async function uploadPublicImage(
     onProgress,
     signal,
     context = FIMGUR_CONTEXT,
-  }: { onProgress?: (event: any) => void; signal?: AbortSignal; context?: typeof FIMGUR_CONTEXT } = {},
+  }: { onProgress?: (event: any) => void; signal?: AbortSignal; context?: MediaContext } = {},
 ) {
   const job = await fm.prepare(image, { mode: 'public', ...context })
   const reference = await fm.upload(job.jobId, { onProgress, signal })

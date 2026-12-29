@@ -8,9 +8,9 @@ Protocol.
 
 ## Ownership
 
-- `src/index.ts`: `FIMGUR_CONTEXT` (`conversationId`/`authorId` = `fimgur`,
-  `epoch` 0), `DEFAULT_BASE_URL`, `socialMediaContext` (context FreeMedia gắn
-  identity), `encodeShareToken`/`decodeShareToken` (base64url JSON reference,
+- `src/index.ts`: `MediaContext`, `FIMGUR_CONTEXT` (`conversationId`/`authorId` =
+  `fimgur`, `epoch` 0), `DEFAULT_BASE_URL`, `socialMediaContext` (context
+  FreeMedia gắn identity), `encodeShareToken`/`decodeShareToken` (base64url JSON reference,
   chỉ chấp nhận descriptor public), `shareUrl`, `parseShareInput`
   (URL/`#i=`/token), `uploadPublicImage` (prepare → upload → reference/token,
   nhận `context` tuỳ chọn; mặc định `FIMGUR_CONTEXT`), `FimgurRoute`,
