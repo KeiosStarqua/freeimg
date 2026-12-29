@@ -135,6 +135,29 @@ h1, h2, h3, p { overflow-wrap: anywhere; }
   gap: var(--f-space-2);
 }
 .f-upload-cta { padding: 0 var(--f-space-5); }
+.f-upload-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--f-space-2);
+  min-height: var(--f-target);
+  padding: 0 var(--f-space-3);
+  border: 1px solid var(--f-border);
+  border-radius: var(--f-radius-pill);
+  background: var(--f-bg-surface);
+  color: var(--f-text-secondary);
+  font-size: var(--f-text-xs);
+  font-weight: var(--f-weight-medium);
+  text-decoration: none;
+  flex: none;
+}
+.f-upload-chip:hover {
+  background: var(--f-bg-hover);
+  border-color: var(--f-border-control);
+  color: var(--f-text);
+}
+.f-upload-chip .f-upload-chip-progress { width: 44px; height: 4px; flex: none; }
+.f-upload-chip-progress .f-progress-bar { display: block; }
+.f-upload-chip-label { min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
 .f-btn.f-mobile-search { display: none; }
 .f-header-avatar {
   width: var(--f-target);
@@ -1745,6 +1768,8 @@ a.f-media-title:hover { text-decoration: underline; }
   .f-post-title { font-size: var(--f-text-lg); }
   .f-post-media .f-media-frame { min-height: 220px; }
   .f-dropzone { min-height: 220px; padding: var(--f-space-6) var(--f-space-4); }
+  .f-upload-chip { padding: 0 var(--f-space-2); }
+  .f-upload-chip-label { display: none; }
   .f-queue-item { grid-template-columns: 48px minmax(0, 1fr); }
   .f-queue-thumb { width: 48px; height: 48px; }
   .f-queue-item > .f-actions { grid-column: 1 / -1; justify-content: flex-end; }

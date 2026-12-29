@@ -23,7 +23,8 @@ import {
   Folders,
 } from '@phosphor-icons/react'
 import { parseFimgurRoute, type FimgurRoute } from '@fimgur/core'
-import { UploadPanel } from '../features/upload/UploadPanel.tsx'
+import { UploadChip, UploadPanel } from '../features/upload/UploadPanel.tsx'
+import { UploadProvider } from '../features/upload/upload-manager.tsx'
 import { ViewerPanel } from '../features/viewer/ViewerPanel.tsx'
 import { HistoryPanel, addHistory, loadHistory } from '../features/history/HistoryPanel.tsx'
 import { AlbumsPanel } from '../features/albums/AlbumsPanel.tsx'
@@ -283,7 +284,7 @@ function FimgurShell() {
                 <a href="#settings">Save an identity</a> to keep your name and history.
               </p>
             )}
-            <UploadPanel onUploaded={uploaded} />
+            <UploadPanel />
             {hasHistory && <HistoryPanel version={historyVersion} onOpen={openViewer} />}
           </div>
         )
@@ -369,6 +370,7 @@ function FimgurShell() {
   })()
 
   return (
+    <UploadProvider onUploaded={uploaded}>
     <div className="fimgur">
       <a className="f-skip-link" href="#main">Skip to content</a>
       <header className="f-header">
@@ -410,6 +412,7 @@ function FimgurShell() {
             <kbd className="f-search-key" aria-hidden="true">/</kbd>
           </form>
           <div className="f-header-actions">
+            <UploadChip />
             <a
               className="f-btn f-btn--primary f-upload-cta"
               href="#upload"
@@ -588,5 +591,6 @@ function FimgurShell() {
         <ViewerPanel token={route.route.token} />
       )}
     </div>
+    </UploadProvider>
   )
 }

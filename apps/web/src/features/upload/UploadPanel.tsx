@@ -6,20 +6,8 @@ import {
   UploadSimple,
   X,
 } from '@phosphor-icons/react'
-import { postRef, socialMediaContext, uploadPublicImage } from '@fimgur/core'
-import { mediaClient } from '../media/client.ts'
-import { prepareBrowserImage } from '../media/image.ts'
-import { useSession } from '../social/session.tsx'
-import { publishSocialPost } from '../social/store.ts'
-import { friendlySocialError } from '../social/transport.ts'
-import {
-  describeShareError,
-  formatBytes,
-  statusFromError,
-  statusLabel,
-  type NetworkEvidence,
-  type NetworkPhase,
-} from '../network/status.ts'
+import { postRef } from '@fimgur/core'
+import { formatBytes } from '../network/status.ts'
 import {
   ContractDetails,
   CopyButton,
@@ -27,262 +15,35 @@ import {
   StatusBadge,
   Toast,
 } from '../ui/components.tsx'
+import { ACCEPT, SUPPORTED, useUpload } from './upload-manager.tsx'
 
-export type UploadResult = {
-  token: string
-  link: string
-  previewUrl: string
-  name: string
-  width: number
-  height: number
-  postId?: string
-  authorId?: string
-}
-
-type RunState = 'pending' | 'running' | 'done' | 'failed'
-
-type QueueItem = {
-  id: string
-  file: File
-  thumbUrl: string
-  runState: RunState
-  evidence: NetworkEvidence
-  progress: { doneBytes: number; totalBytes: number } | null
-  error: string
-  result: UploadResult | null
-}
-
-type Notice = { message: string; tone: 'success' | 'error' | 'info' }
-
-const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif'
-const MAX_BYTES = 20 * 1024 * 1024
-const SUPPORTED = /^image\/(png|jpeg|webp|gif)$/
-
-function evidenceFor(phase: NetworkPhase, detail?: string, extra?: Partial<NetworkEvidence>): NetworkEvidence {
-  return { phase, ...(detail ? { detail } : {}), ...extra }
-}
-
-let nextId = 0
-
-export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => void }) {
-  const session = useSession()
+export function UploadPanel() {
+  const {
+    items,
+    busy,
+    status,
+    notice,
+    share,
+    addFiles: enqueueFiles,
+    removeItem,
+    retryItem,
+    showShare,
+    setNotice,
+  } = useUpload()
   const inputRef = useRef<HTMLInputElement>(null)
-  const itemsRef = useRef<QueueItem[]>([])
-  const busyRef = useRef(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [tagsText, setTagsText] = useState('')
   const [visibility, setVisibility] = useState<'public' | 'unlisted'>('public')
   const [contentWarning, setContentWarning] = useState('')
-  const [items, setItems] = useState<QueueItem[]>([])
-  const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
-  const [status, setStatus] = useState('')
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [share, setShare] = useState<{ result: UploadResult; evidence: NetworkEvidence } | null>(null)
-
-  const commit = useCallback((next: QueueItem[]) => {
-    itemsRef.current = next
-    setItems(next)
-  }, [])
-
-  const patch = useCallback(
-    (id: string, changes: Partial<QueueItem>) => {
-      commit(itemsRef.current.map((item) => (item.id === id ? { ...item, ...changes } : item)))
-    },
-    [commit],
-  )
-
-  useEffect(
-    () => () => {
-      for (const item of itemsRef.current) {
-        URL.revokeObjectURL(item.thumbUrl)
-        if (item.result) URL.revokeObjectURL(item.result.previewUrl)
-      }
-    },
-    [],
-  )
-
-  const showShare = useCallback((result: UploadResult, evidence: NetworkEvidence) => {
-    setShare({ result, evidence })
-  }, [])
-
-  async function processOne(id: string) {
-    const item = itemsRef.current.find((x) => x.id === id)
-    if (!item) return
-    let verifiedBytes: number | undefined
-    patch(id, {
-      runState: 'running',
-      evidence: evidenceFor('local', 'Preparing image locally · EXIF/GPS stripped'),
-      progress: null,
-      error: '',
-    })
-    setStatus(`${statusLabel('local')} · ${item.file.name}`)
-    try {
-      const image = await prepareBrowserImage(item.file)
-      patch(id, { evidence: evidenceFor('publishing'), progress: null })
-      setStatus(`${statusLabel('publishing')} · ${image.name}`)
-      const key = session.key
-      if (!key) throw Error('Unlock or create an identity before publishing a post.')
-      const out = await uploadPublicImage(mediaClient(), image, {
-        context: socialMediaContext(key.publicKeyHex),
-        onProgress: (e: any) => {
-          const phase = String(e?.phase || '')
-          const done = Number(e?.doneBytes)
-          const total = Number(e?.totalBytes)
-          const measured =
-            Number.isFinite(done) && Number.isFinite(total) && total > 0
-              ? { doneBytes: done, totalBytes: total }
-              : null
-          if (phase === 'SHARDS_PUT') {
-            if (measured) verifiedBytes = measured.totalBytes
-            patch(id, { evidence: evidenceFor('publishing'), progress: measured })
-            setStatus(`${statusLabel('publishing')} · ${image.name}`)
-          } else if (phase === 'VERIFYING' || phase === 'COMMIT_PENDING' || phase === 'COMMITTED') {
-            patch(id, {
-              evidence: evidenceFor('acknowledged'),
-              progress: null,
-            })
-            setStatus(`${statusLabel('acknowledged')} · ${image.name}`)
-          }
-        },
-      })
-      const postTitle = title.trim() || image.name.replace(/\.webp$/i, '') || 'Untitled'
-      const tags = [...new Set(tagsText.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))]
-      patch(id, { evidence: evidenceFor('acknowledged', 'Publishing signed post contract'), progress: null })
-      setStatus(`Publishing post · ${postTitle}`)
-      const published = await publishSocialPost(key, {
-        title: postTitle,
-        description: description.trim(),
-        tags,
-        items: [
-          {
-            reference: out.reference,
-            kind: 'image',
-            width: image.width,
-            height: image.height,
-            altText: postTitle,
-          },
-        ],
-        visibility,
-        ...(contentWarning.trim() ? { contentWarning: contentWarning.trim() } : {}),
-      })
-      const evidence = evidenceFor('verified', 'Client fetched and verified the expected content', {
-        ...(verifiedBytes !== undefined ? { verifiedBytes } : {}),
-        checkedAt: Date.now(),
-      })
-      const result: UploadResult = {
-        token: out.shareToken,
-        link: location.href.split('#')[0] + '#/p/' + postRef(key.publicKeyHex, published.postId),
-        previewUrl: URL.createObjectURL(new Blob([image.bytes], { type: image.mime })),
-        name: image.name,
-        width: image.width,
-        height: image.height,
-        postId: published.postId,
-        authorId: key.publicKeyHex,
-      }
-      patch(id, {
-        runState: 'done',
-        evidence,
-        progress: null,
-        result,
-      })
-      showShare(result, evidence)
-      onUploaded(result)
-      setStatus('Uploaded, verified and published as a social post.')
-      setNotice({ message: `${result.name} uploaded and published as a post.`, tone: 'success' })
-    } catch (e) {
-      const message = e instanceof Error && !(e as any).code ? friendlySocialError(e) : describeShareError(e)
-      patch(id, {
-        runState: 'failed',
-        evidence: statusFromError(e),
-        progress: null,
-        error: message,
-      })
-      setStatus(`Upload failed: ${message}`)
-      setNotice({ message, tone: 'error' })
-    }
-  }
-
-  async function runQueue() {
-    if (busyRef.current) return
-    busyRef.current = true
-    setBusy(true)
-    try {
-      while (true) {
-        const item = itemsRef.current.find((x) => x.runState === 'pending')
-        if (!item) break
-        await processOne(item.id)
-      }
-    } finally {
-      busyRef.current = false
-      setBusy(false)
-    }
-  }
 
   const addFiles = useCallback(
     (files: File[]) => {
-      if (!session.key) {
-        setNotice({ message: 'Preparing your identity — try again in a moment.', tone: 'error' })
-        return
-      }
-      const accepted: QueueItem[] = []
-      const rejected: string[] = []
-      for (const file of files) {
-        if (!SUPPORTED.test(String(file.type || '').toLowerCase())) {
-          rejected.push(`${file.name}: unsupported format`)
-        } else if (file.size > MAX_BYTES) {
-          rejected.push(`${file.name}: ${formatBytes(file.size)} exceeds the 20 MiB limit`)
-        } else {
-          accepted.push({
-            id: 'u' + ++nextId,
-            file,
-            thumbUrl: URL.createObjectURL(file),
-            runState: 'pending',
-            evidence: evidenceFor('local'),
-            progress: null,
-            error: '',
-            result: null,
-          })
-        }
-      }
-      if (accepted.length) {
-        commit([...itemsRef.current, ...accepted])
-        setStatus(
-          `Uploading ${accepted.length} image${accepted.length > 1 ? 's' : ''}…`,
-        )
-        void runQueue()
-      }
-      if (rejected.length) {
-        const message = rejected.join('; ')
-        setStatus(message)
-        setNotice({ message, tone: 'error' })
-      }
+      enqueueFiles(files, { title, description, tagsText, visibility, contentWarning })
     },
-    [commit, session.key, title, description, tagsText, visibility, contentWarning],
+    [enqueueFiles, title, description, tagsText, visibility, contentWarning],
   )
-
-  function removeItem(id: string) {
-    const item = itemsRef.current.find((x) => x.id === id)
-    if (!item || item.runState === 'running') return
-    URL.revokeObjectURL(item.thumbUrl)
-    if (item.result) URL.revokeObjectURL(item.result.previewUrl)
-    commit(itemsRef.current.filter((x) => x.id !== id))
-    if (share?.result.token && item.result?.token === share.result.token) {
-      setShare(null)
-    }
-  }
-
-  function retryItem(id: string) {
-    if (busyRef.current) return
-    patch(id, {
-      runState: 'pending',
-      evidence: evidenceFor('local'),
-      progress: null,
-      error: '',
-    })
-    void runQueue()
-  }
 
   useEffect(() => {
     function onPaste(e: ClipboardEvent) {
@@ -457,9 +218,10 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
             {status}
           </p>
           <p className="f-hint">
-            Retry resumes the same upload where the node acknowledged it. Removing an item only clears
-            it from this queue — published images cannot be deleted from Freenet, and publication does
-            not guarantee permanent retention.
+            Uploads keep running while you browse other pages. Retry resumes the same upload where
+            the node acknowledged it. Removing an item only clears it from this queue — published
+            images cannot be deleted from Freenet, and publication does not guarantee permanent
+            retention.
           </p>
         </section>
 
@@ -590,5 +352,34 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
 
       {notice && <Toast message={notice.message} tone={notice.tone} onDismiss={() => setNotice(null)} />}
     </>
+  )
+}
+
+/** Compact header progress for uploads that continue while browsing other pages. */
+export function UploadChip() {
+  const { items, busy } = useUpload()
+  if (!busy) return null
+  const active = items.find((item) => item.runState === 'running')
+  const pending = items.filter((item) => item.runState === 'pending' || item.runState === 'running').length
+  const measured = active?.progress
+  const pct = measured
+    ? Math.min(100, Math.round((measured.doneBytes / measured.totalBytes) * 100))
+    : null
+  const label = active
+    ? `Uploading ${active.file.name}${pct === null ? '' : ` · ${pct}%`}`
+    : `Uploading ${pending} image${pending === 1 ? '' : 's'}`
+  return (
+    <a className="f-upload-chip" href="#upload" aria-label={label} title={label}>
+      <UploadSimple size={18} aria-hidden="true" />
+      <span
+        className={'f-progress f-upload-chip-progress' + (pct === null ? ' f-progress--indeterminate' : '')}
+        aria-hidden="true"
+      >
+        <span className="f-progress-bar" style={pct === null ? undefined : { width: pct + '%' }} />
+      </span>
+      <span className="f-upload-chip-label" aria-hidden="true">
+        {pct === null ? `${pending}` : `${pct}%`}
+      </span>
+    </a>
   )
 }

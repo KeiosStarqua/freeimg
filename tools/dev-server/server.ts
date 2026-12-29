@@ -159,12 +159,16 @@ export type DevServerClient = {
 
 async function makeClient(peerPort: number): Promise<DevServerClient> {
   const wasm = new Uint8Array(await readFile(artifact))
-  const transport = new FreenetMediaTransport({
-    wasm,
-    wasmHash: WASM_CODE_HASH,
-    connect: () => openFreenetWs('ws://127.0.0.1:' + peerPort + '/v1/contract/command', { timeoutMs: 9000 }),
-    timeoutMs: 30_000,
-  })
+  const mediaTransport = () =>
+    new FreenetMediaTransport({
+      wasm,
+      wasmHash: WASM_CODE_HASH,
+      connect: () => openFreenetWs('ws://127.0.0.1:' + peerPort + '/v1/contract/command', { timeoutMs: 9000 }),
+      timeoutMs: 30_000,
+    })
+  // Separate connections keep browsing GETs off the serialized PUT queue.
+  const writeTransport = mediaTransport()
+  const readTransport = mediaTransport()
   const socialWasm = new Uint8Array(await readFile(socialArtifact))
   const social = new FreenetSocialTransport({
     wasm: socialWasm,
@@ -177,12 +181,12 @@ async function makeClient(peerPort: number): Promise<DevServerClient> {
       const ref = wireRef(p?.ref)
       const params = b64uDecode(p?.params)
       const state = b64uDecode(p?.state)
-      const out = await transport.putImmutable(ref, params, state)
+      const out = await writeTransport.putImmutable(ref, params, state)
       return { key: out.key, idempotent: !!out.idempotent }
     },
     async mediaGet(p: any) {
       const ref = wireRef(p?.ref)
-      const out = await transport.get(ref)
+      const out = await readTransport.get(ref)
       return { state: b64uEncode(out.state), params: b64uEncode(out.params) }
     },
     async socialPut(p: any) {
