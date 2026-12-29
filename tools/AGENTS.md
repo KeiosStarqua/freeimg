@@ -1,29 +1,30 @@
-# tools
+# tools/
 
 ## Purpose
 
-Repo tooling: contract build and local tool setup scripts, the local Freenet peer lab, and the dev server.
+Công cụ phát triển cục bộ: loopback dev server, lab peer Freenet, script build contract/setup binary.
 
 ## Ownership
 
-Owns `tools/scripts/`, `tools/lab/`, and `tools/dev-server/`.
+- `dev-server/server.ts`: HTTP server bind `127.0.0.1` (mặc định 8789), serve SPA đã build từ `apps/web/dist`, chèn meta token phiên, chặn Host/Origin/Sec-Fetch-Site cross-site, bật CSP, và bridge `POST /media/put|get` (JSON, header `x-fimgur`, body ≤ 2 MB) tới `FreenetMediaTransport` (peer mặc định 7509).
+- `lab/peer.ts`: spawn `freenet local` cô lập với thư mục tạm, chờ websocket `/v1/contract/command`; tìm binary `.bin/freenet`, `FREENET`, fallback `../freecord/.bin/freenet`.
+- `scripts/contract.sh`: build wasm `fimgur-media-object`.
+- `scripts/setup-linux.sh`: tải `freenet`/`fdev` 1.0.0 đã ghim SHA-256 vào `.bin/`.
 
 ## Local Contracts
 
-- `tools/scripts/contract.sh` builds the contract WASM and copies it into `packages/contract-artifacts/dist/`. Keep the pinned toolchain and the path remap.
-- `tools/scripts/setup-linux.sh` downloads pinned `freenet` and `fdev` binaries into `.bin/` with hash checks. No sudo and no system changes.
-- `tools/lab/peer.ts` starts isolated local peers for tests.
+- Dev server không mở ra LAN/Internet, không thêm route thực thi lệnh; mọi request media cần token + same-origin.
+- Không sửa wasm bằng tay; build qua script (pueue group `rust`).
 
 ## Work Guidance
 
-- Scripts must stay non-interactive and must not require sudo.
-- `.bin/` and `target/` are gitignored.
+- Dev server build web khi thiếu/cũ; để chạy tay: `pnpm start`.
+- Test dev server: `node --test tests/server.test.ts` (client giả, không cần peer).
 
 ## Verification
 
-- `pnpm build:contract` checks the contract build.
-- `pnpm test:media:peer` uses the peer lab.
+- `node --test tests/server.test.ts`; `pnpm run build:website`.
 
 ## Child DOX Index
 
-No child AGENTS.md files.
+Không có child doc.

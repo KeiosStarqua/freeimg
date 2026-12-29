@@ -45,7 +45,8 @@ async function makeMedia(peerPort: number) {
     connect: () => openFreenetWs('ws://127.0.0.1:' + peerPort + '/v1/contract/command', { timeoutMs: 9000 }),
     timeoutMs: 30_000,
   })
-  return new FreeMedia({ transport, retryAttempts: 2, retryBaseMs: 700 })
+  const fm = new FreeMedia({ transport, retryAttempts: 2, retryBaseMs: 700 })
+  return { fm, close: () => transport.resetClient() }
 }
 
 const args = parseArgs(process.argv.slice(2))
@@ -65,12 +66,16 @@ if (command === 'upload') {
   const ext = (input.split('.').pop() || '').toLowerCase()
   const mime = MIME[ext]
   if (!mime) throw Error('Unsupported image extension (use png, jpg, jpeg, webp or gif)')
-  const fm = await makeMedia(peerPort)
-  const out = await uploadPublicImage(fm, { name, mime, bytes, width: null, height: null })
-  const url = shareUrl(out.reference, typeof args.base === 'string' ? args.base : DEFAULT_BASE_URL)
-  console.log(`Uploaded ${name} (${bytes.length} bytes)`)
-  console.log('Share: ' + url)
-  console.log('Reference: ' + JSON.stringify(out.reference))
+  const { fm, close } = await makeMedia(peerPort)
+  try {
+    const out = await uploadPublicImage(fm, { name, mime, bytes, width: null, height: null })
+    const url = shareUrl(out.reference, typeof args.base === 'string' ? args.base : DEFAULT_BASE_URL)
+    console.log(`Uploaded ${name} (${bytes.length} bytes)`)
+    console.log('Share: ' + url)
+    console.log('Reference: ' + JSON.stringify(out.reference))
+  } finally {
+    close()
+  }
 } else if (command === 'download') {
   const input = args._[1]
   if (!input) throw Error('Missing share link, token or reference')
@@ -82,11 +87,15 @@ if (command === 'upload') {
   } else {
     reference = parseShareInput(input)
   }
-  const fm = await makeMedia(peerPort)
-  const out = await fm.download(reference, FIMGUR_CONTEXT)
-  const target = resolve(typeof args.out === 'string' ? args.out : basename(out.manifest.name || 'image'))
-  await writeFile(target, out.bytes, { mode: 0o600 })
-  console.log(`Saved ${out.bytes.length} bytes to ${target}`)
+  const { fm, close } = await makeMedia(peerPort)
+  try {
+    const out = await fm.download(reference, FIMGUR_CONTEXT)
+    const target = resolve(typeof args.out === 'string' ? args.out : basename(out.manifest.name || 'image'))
+    await writeFile(target, out.bytes, { mode: 0o600 })
+    console.log(`Saved ${out.bytes.length} bytes to ${target}`)
+  } finally {
+    close()
+  }
 } else {
   usage()
   process.exit(1)

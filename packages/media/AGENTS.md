@@ -1,32 +1,31 @@
-# packages/media
+# packages/media/
 
 ## Purpose
 
-`@fimgur/media` is the FreeMedia v1 client library. It prepares, encrypts, splits, uploads, downloads, repairs, and custodies media objects on Freenet.
+Thư viện TypeScript `@fimgur/media` (copy logic FreeMedia v1 từ Freecord): deterministic CBOR, object commitment/params, RS GF(256), AES-256-GCM/HKDF, manifest/roundtrip, transport contract bất biến (memory + Freenet), journal/cache/pin/probe/repair, export/import và custodian logic.
 
 ## Ownership
 
-Owns `packages/media/src/*.ts` and `packages/media/package.json`. Sibling `packages/contract-artifacts` publishes the WASM artifact and `artifacts.json`.
+- `src/protocol.ts`: limits, `FMOB` 42-byte params, ObjectRef, key derivation `blake3(wasmHash‖params)`, allowlist `WASM_CODE_HASH_HEX`, MIME/filename/size/descriptor validation.
+- `src/cbor.ts`, `src/crypto.ts`, `src/rs.ts`: codec/primitives; `src/prepare.ts`, `src/manifest.ts`, `src/reference.ts`: object/manifest/reference creation.
+- `src/media.ts`: `FreeMedia` (prepare/upload/download/thumbnail/pin/probe/repair/export/import/commitJob); `src/transport.ts`, `src/freenet.ts`: transport; `src/store.ts`, `src/store-file.ts`: MemoryStore/FileStore/vault; `src/custodian.ts`: offer/receipt/catalog/check.
 
 ## Local Contracts
 
-- Module layout: `cbor.ts` (deterministic CBOR subset), `protocol.ts` (params, `ObjectRef`, descriptor, code hash allowlist), `crypto.ts` (AES-256-GCM + HKDF via `@noble/*`), `rs.ts` (Reed-Solomon GF(2^8), profile `fm-rs-gf256-v1`), `manifest.ts`, `reference.ts`, `prepare.ts`, `transport.ts` (Memory + Freenet transports), `store.ts` / `store-file.ts`, `media.ts` (`FreeMedia`), `custodian.ts`, `freenet.ts` (websocket).
-- Every read verifies key, params, hash, and length before use (`verifyObjectState`). Transport does GET before PUT.
-- Private mode encrypts every shard, the manifest, and the thumbnail. Snapshot and raw object state contain no plaintext metadata and no DEK.
-- `FileStore` persists only sealed private job/descriptor data. Never cache private plaintext on disk.
-- Export new public surface through `index.ts` and `package.json` exports.
-- Follow the spec in `docs/free-media/FreeMedia-Protocol-Spec-v1.md` and the decisions in `docs/free-media/adr-0001.md`. Record protocol changes in an ADR and update fixtures together.
+- Không thêm primitive mã hóa/finite-field mới; chỉ dùng `@noble/*` đã pin và RS GF(256) `0x11d` profile `fm-rs-gf256-v1`.
+- Mọi object verify code allowlist + params + derived key + SHA-256 trước khi cache/dùng/repair; không tin ref/salt/hash từ manifest trước khi verify.
+- Private: DEK 32 B mỗi job; domain keys HKDF; nonce 4 zero + uint64 BE index; AAD CBOR; không ghi plaintext private vào store bền (vault seal).
+- `index.ts` không import `node:fs`; `store-file.ts` tách riêng cho Node.
 
 ## Work Guidance
 
-- Sources use Node's own TypeScript support (`node --test` on `.ts` files). Keep imports with `.ts` extensions.
-- Use the existing `@noble/*` dependencies. Do not add a new crypto library without a clear reason.
+- Sửa logic: chạy `node --test tests/media/*.test.ts` (17 test) và `node tests/media/peer-smoke.ts` (peer cô lập).
+- Đổi wasm: build qua `bash tools/scripts/contract.sh` (pueue `rust`), cập nhật `WASM_CODE_HASH_HEX` nếu hash đổi, cập nhật `docs/free-media/*`.
 
 ## Verification
 
-- `pnpm test:media` runs the media unit tests in `tests/media/*.test.ts`.
-- `pnpm test:media:peer` runs the local peer smoke test.
+- `node --test tests/media/*.test.ts`; `node tests/media/peer-smoke.ts`.
 
 ## Child DOX Index
 
-No child AGENTS.md files.
+Không có child doc.

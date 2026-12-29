@@ -1,29 +1,28 @@
-# tests/media
+# tests/media/
 
 ## Purpose
 
-Tests for the FreeMedia v1 library: protocol vectors, media behaviors, and a local Freenet peer smoke test.
+Unit test (node:test) cho `@fimgur/media` và peer smoke test trên Freenet node cô lập.
 
 ## Ownership
 
-Owns `tests/media/*.test.ts` and `tests/media/peer-smoke.ts`.
+- `protocol.test.ts`: CBOR/base64url/params/key/descriptor/HKDF/AES-GCM/RS vectors, hash artifact wasm.
+- `media.test.ts`: public/private roundtrip, giới hạn, erasure recovery, resume/custodian/pin/export.
+- `peer-smoke.ts`: spawn peer tạm (`tools/lab/peer.ts`), PUT/GET contract thật, private roundtrip và Fimgur public image roundtrip.
 
 ## Local Contracts
 
-- Unit tests use `node --test` on `.ts` files directly. No test runner dependency.
-- `protocol.test.ts` holds golden vectors (CBOR, RS, params). Changing vectors is a protocol change and needs an ADR in `docs/free-media/`.
-- `peer-smoke.ts` needs a local Freenet peer and `fdev` in `.bin/` (see `tools/scripts/setup-linux.sh`).
+- Chỉ dùng dữ liệu tổng hợp; không đụng thư mục hồ sơ người dùng thật.
+- Test phải tạo thư mục tạm và kill peer trong `finally`.
 
 ## Work Guidance
 
-- Add a unit test in `tests/media/` when you change logic in `packages/media/src/`.
+- Chạy `node --test tests/media/*.test.ts`; peer test cần binary freenet (`.bin/freenet`, `FREENET`, hoặc fallback `../freecord/.bin/freenet`).
 
 ## Verification
 
-- `pnpm test` runs `tests/media/*.test.ts` and `tests/*.test.ts`.
-- `pnpm test:media` runs only the media unit tests.
-- `pnpm test:media:peer` runs the local peer smoke test.
+- `pnpm test`; `node tests/media/peer-smoke.ts`.
 
 ## Child DOX Index
 
-No child AGENTS.md files.
+Không có child doc.

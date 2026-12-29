@@ -1,6 +1,6 @@
 import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import appCss from '../styles/app.css?url'
+import appCss from '../styles/app.css?raw'
 
 export const Route = createRootRoute({
   head: () => ({
@@ -10,7 +10,6 @@ export const Route = createRootRoute({
       { title: 'Fimgur — images on Freenet' },
       { name: 'color-scheme', content: 'light dark' },
     ],
-    links: [{ rel: 'stylesheet', href: appCss }],
   }),
   shellComponent: RootDocument,
   component: Outlet,
@@ -21,6 +20,7 @@ function RootDocument({ children }: { children: ReactNode }) {
     <html lang="en">
       <head>
         <HeadContent />
+        <style dangerouslySetInnerHTML={{ __html: appCss }} />
       </head>
       <body>
         {children}

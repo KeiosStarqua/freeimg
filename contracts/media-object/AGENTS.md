@@ -1,32 +1,30 @@
-# contracts/media-object
+# contracts/media-object/
 
 ## Purpose
 
-Freenet immutable content contract for FreeMedia v1 objects. One WASM code artifact serves kinds 1..4: shard, manifest, thumbnail, key-envelope.
+Freenet immutable object contract cho FreeMedia v1 (Rust/WASM). Mỗi instance được định danh bởi 42-byte params `FMOB | v1 | kind(1..4) | u32 BE len | sha256(state)` và chỉ chấp nhận đúng một state (trùng thì idempotent, khác thì reject).
 
 ## Ownership
 
-Owns `contracts/media-object/src/lib.rs`, `contracts/media-object/Cargo.toml`, and the compiled artifact in `packages/contract-artifacts/dist/fimgur-media-object.wasm`.
+- `Cargo.toml`: crate `fimgur-media-object`, lib `fimgur_media_object`, `freenet-stdlib 0.8`, `sha2 0.10`.
+- `src/lib.rs`: parse params, validate_state, update_state (State/Delta/StateAndDelta), summarize_state, get_state_delta, unit test caps/immutability/SHA-256 vector.
+- Artifact build bởi `bash tools/scripts/contract.sh` (qua pueue group `rust`), ghi ra `packages/contract-artifacts/dist/fimgur-media-object.wasm`.
 
 ## Local Contracts
 
-- Instance params are exactly 42 bytes: `FMOB | v1 | kind(1..4) | u32 BE state_len | sha256(state)`.
-- `validate_state` checks magic, version, kind, length, cap, and SHA-256 of the exact state.
-- `update_state` accepts exactly one state per params. The same valid state is a no-op. Any other state or unknown delta is rejected.
-- Caps: shard <= 1 MiB (profile max state 524,320 B), manifest <= 256 KiB + 16, thumbnail <= 32 KiB + 16, envelope <= 512 KiB.
-- No host IO and no secret access in the contract. All input is untrusted.
-- Changing any byte of the WASM changes its code hash and therefore all object keys. Never silently replace the artifact. Update `packages/media/src/protocol.ts` allowlist and `packages/contract-artifacts/artifacts.json` together with the build.
+- Cap theo kind: shard 1 MiB (profile thực tế ≤ 524,320 B), manifest 256 KiB + 16, thumbnail 32 KiB + 16, envelope 512 KiB.
+- Không host IO, không secret, không panic trên input không tin cậy.
+- Byte wasm quyết định code hash/object key. Artifact hiện tại có blake3 `0ec077312ec9305646932a55485299c5b26efa7c966ff2d29779eacd6d276f7b`, khớp `WASM_CODE_HASH_HEX` trong `packages/media/src/protocol.ts`. Không sửa tay artifact; đổi source phải build lại và cập nhật allowlist/docs.
 
 ## Work Guidance
 
-- Build with `pnpm build:contract` (`tools/scripts/contract.sh`). Keep the pinned toolchain and path remap so the WASM stays byte-identical.
+- Build/test Rust qua pueue: `pueue add --group rust -- cargo test -p fimgur-media-object` (submit, `pueue wait`, đọc log).
+- Dọn `target/` sau khi xong.
 
 ## Verification
 
-- `pnpm build:contract` builds the release WASM and checks that `update_state` is exported.
-- Compare the artifact hash with the allowlist in `packages/media/src/protocol.ts` and with `packages/contract-artifacts/artifacts.json`.
-- Protocol vectors in `tests/media/protocol.test.ts` cover params and state checks.
+- `cargo test -p fimgur-media-object` (6 test); `node --test tests/media/protocol.test.ts` kiểm hash artifact.
 
 ## Child DOX Index
 
-No child AGENTS.md files.
+Không có child doc.
