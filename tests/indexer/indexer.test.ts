@@ -111,6 +111,37 @@ async function makeWorld() {
   return { transport, social, now, alice, bob, carol, publisher, publisher2 }
 }
 
+test('indexer reads the global public feed without configured sources', async () => {
+  const { social, now, alice, publisher } = await makeWorld()
+  const post = await social.publishPost(alice, {
+    title: 'Feed only post',
+    tags: ['feed'],
+    items: [{ reference: { key: 'feed-img' }, width: 10, height: 10 }],
+    createdAt: now - HOUR,
+  }, { postId: 'feed1' })
+  await social.publishPublicFeedEntry(alice, {
+    postId: 'feed1',
+    title: 'Feed only post',
+    tags: ['feed'],
+    createdAt: post.state!.createdAt as number,
+    postRevision: 1,
+  })
+  const summary = await runIndexerOnce({
+    social,
+    publisherKey: publisher,
+    sources: [],
+    feedDays: 1,
+    computeTallies: false,
+    now,
+  })
+  assert.equal(summary.posts, 1)
+  assert.equal(summary.errors.length, 0)
+  const latest = await social.readDiscoveryIndex(
+    paramsFor.discovery('latest', publisher.publicKeyHex, 'all', '00'),
+  )
+  assert.deepEqual((latest!.entries as Obj[]).map((e) => e.postId), ['feed1'])
+})
+
 test('indexer verifies posts, computes scores and publishes signed discovery indexes', async () => {
   const { social, now, alice, bob, carol, publisher, publisher2 } = await makeWorld()
   const sources = [alice.publicKeyHex, bob.publicKeyHex, carol.publicKeyHex]

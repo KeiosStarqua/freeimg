@@ -15,6 +15,7 @@ pub const MAX_STATE_VOTE: usize = 1024 * 1024;
 pub const MAX_STATE_COLLECTION: usize = 256 * 1024;
 pub const MAX_STATE_SOCIAL: usize = 256 * 1024;
 pub const MAX_STATE_DISCOVERY: usize = 512 * 1024;
+pub const MAX_STATE_PUBLIC_FEED: usize = 512 * 1024;
 pub const MAX_STATE_NOTIFICATION: usize = 256 * 1024;
 pub const MAX_STATE_PRIVATE: usize = 256 * 1024;
 pub const MAX_STATE_MODERATION: usize = 256 * 1024;
@@ -30,6 +31,7 @@ pub const DOM_SOCIAL_EDGE: &str = "fimgur.social-edge.v1";
 pub const DOM_NOTIFICATION: &str = "fimgur.notification.v1";
 pub const DOM_PRIVATE_MESSAGE: &str = "fimgur.private-message.v1";
 pub const DOM_MODERATION_RECORD: &str = "fimgur.moderation-record.v1";
+pub const DOM_PUBLIC_FEED_ENTRY: &str = "fimgur.public-feed-entry.v1";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Kind {
@@ -46,6 +48,7 @@ pub enum Kind {
     Notification,
     Private,
     Moderation,
+    PublicFeed,
 }
 
 #[derive(Clone, Debug)]
@@ -73,6 +76,7 @@ impl Params {
             Kind::Notification => "notification",
             Kind::Private => "private",
             Kind::Moderation => "moderation",
+            Kind::PublicFeed => "public-feed",
         }
     }
     pub fn cap(&self) -> usize {
@@ -83,6 +87,7 @@ impl Params {
             Kind::Collection => MAX_STATE_COLLECTION,
             Kind::Release => MAX_STATE_RELEASE,
             Kind::Discovery => MAX_STATE_DISCOVERY,
+            Kind::PublicFeed => MAX_STATE_PUBLIC_FEED,
             Kind::Journal => MAX_STATE_JOURNAL,
             Kind::Comment => MAX_STATE_COMMENT,
             Kind::Vote => MAX_STATE_VOTE,
@@ -103,6 +108,7 @@ impl Params {
                 | Kind::Notification
                 | Kind::Private
                 | Kind::Moderation
+                | Kind::PublicFeed
         )
     }
 }
@@ -135,6 +141,7 @@ pub fn parse_params(raw: &[u8]) -> R<Params> {
         "fimgur.notification.v1" => Kind::Notification,
         "fimgur.private.v1" => Kind::Private,
         "fimgur.moderation.v1" => Kind::Moderation,
+        "fimgur.public-feed.v1" => Kind::PublicFeed,
         _ => return Err(()),
     };
     let args: Vec<String> = parts[1..].to_vec();
@@ -167,6 +174,7 @@ pub fn parse_params(raw: &[u8]) -> R<Params> {
         Kind::Notification => args.len() == 2 && is_pubkey(&args[0]) && is_segment(&args[1]),
         Kind::Private => args.len() == 2 && is_pubkey(&args[0]) && is_segment(&args[1]),
         Kind::Moderation => args.len() == 1 && is_pubkey(&args[0]),
+        Kind::PublicFeed => args.len() == 2 && is_feed_day(&args[0]) && is_feed_shard(&args[1]),
     };
     if !ok {
         return Err(());
@@ -207,6 +215,27 @@ pub fn is_tag(s: &str) -> bool {
 }
 pub fn is_shard(s: &str) -> bool {
     is_hex(s, 2)
+}
+pub fn is_feed_day(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    if !b.iter().enumerate().all(|(i, c)| {
+        matches!(i, 4 | 7) || c.is_ascii_digit()
+    }) {
+        return false;
+    }
+    let year = s[0..4].parse::<u32>().ok();
+    let month = s[5..7].parse::<u32>().ok();
+    let day = s[8..10].parse::<u32>().ok();
+    matches!((year, month, day), (Some(y), Some(m), Some(d)) if y >= 1970 && (1..=12).contains(&m) && (1..=31).contains(&d))
+}
+pub fn is_feed_shard(s: &str) -> bool {
+    matches!(s, "00" | "01" | "02" | "03")
+}
+pub fn feed_shard(author_id: &str) -> String {
+    format!("{:02x}", sha256(author_id.as_bytes())[0] % 4)
 }
 pub fn is_digits(s: &str, min: usize, max: usize) -> bool {
     (min..=max).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
@@ -862,6 +891,7 @@ pub fn validate_record_log(p: &Params, state: &Value) -> R<Vec<ValidatedRecord>>
             Kind::Notification => validate_notification_record(p, r)?,
             Kind::Private => validate_private_record(p, r)?,
             Kind::Moderation => validate_moderation_record(p, r)?,
+            Kind::PublicFeed => validate_public_feed_record(p, r)?,
             _ => return Err(()),
         };
         if let Some(prev) = &last_key {
@@ -1279,6 +1309,67 @@ fn validate_moderation_record(p: &Params, r: &Value) -> R<ValidatedRecord> {
     require_record_sig(r, o, actor, DOM_MODERATION_RECORD)?;
     Ok(ValidatedRecord {
         key: format!("{}/{}", actor, record_id),
+        revision,
+        value: r.clone(),
+    })
+}
+
+fn validate_public_feed_record(p: &Params, r: &Value) -> R<ValidatedRecord> {
+    let o = as_obj(r)?;
+    keys_allowed(
+        o,
+        &[
+            "day",
+            "shard",
+            "postId",
+            "authorId",
+            "title",
+            "tags",
+            "createdAt",
+            "postRevision",
+            "deleted",
+            "revision",
+            "signature",
+        ],
+        &["thumbnail"],
+    )?;
+    if str_field(o, "day")? != p.arg(0)? || str_field(o, "shard")? != p.arg(1)? {
+        return Err(());
+    }
+    let author = str_field(o, "authorId")?;
+    if !is_pubkey(author) {
+        return Err(());
+    }
+    if feed_shard(author) != p.arg(1)? {
+        return Err(());
+    }
+    let post_id = str_field(o, "postId")?;
+    if !is_short_id(post_id) {
+        return Err(());
+    }
+    check_len(str_field(o, "title")?, 256)?;
+    let tags = str_array(o, "tags", 16)?;
+    for tag in &tags {
+        if !is_tag(tag) {
+            return Err(());
+        }
+    }
+    check_sorted_unique(&tags)?;
+    if o.contains_key("thumbnail") {
+        check_object_budget(o, "thumbnail", 4096)?;
+    }
+    let _created = uint_field(o, "createdAt")?;
+    if uint_field(o, "postRevision")? == 0 {
+        return Err(());
+    }
+    let _deleted = bool_field(o, "deleted")?;
+    let revision = uint_field(o, "revision")?;
+    if revision == 0 {
+        return Err(());
+    }
+    require_record_sig(r, o, author, DOM_PUBLIC_FEED_ENTRY)?;
+    Ok(ValidatedRecord {
+        key: format!("{}/{}", author, post_id),
         revision,
         value: r.clone(),
     })

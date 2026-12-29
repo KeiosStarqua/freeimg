@@ -30,9 +30,13 @@ import {
   isTargetHidden,
   keyPairFromSeed,
   makeDeviceGrant,
+  mergePublicFeedRecords,
   mergeStates,
   openPrivateCollection,
   paramsFor,
+  publicFeedDay,
+  publicFeedShard,
+  publicFeedShards,
   parseCanonicalJson,
   parseParams,
   resolveHandleClaim,
@@ -623,6 +627,93 @@ test('discovery index and trend score helper', async () => {
       }),
     ProtocolError,
   )
+})
+
+test('global public feed is multi-writer, day/shard scoped and LWW with tombstones', async () => {
+  const transport = new MemorySocialTransport()
+  const social = new FimgurSocial(transport)
+  const alice = keys('feed-alice')
+  const shard = publicFeedShard(alice.publicKeyHex)
+  assert.ok(publicFeedShards().includes(shard))
+  let bob = keys('feed-bob-0')
+  for (let i = 1; publicFeedShard(bob.publicKeyHex) !== shard; i++) {
+    bob = keys('feed-bob-' + i)
+    assert.ok(i < 100)
+  }
+  const day = '2026-12-30'
+  const createdAt = Date.parse(day + 'T12:00:00Z')
+  assert.equal(publicFeedDay(createdAt), day)
+  const params = paramsFor.publicFeed(day, shard)
+
+  const a = await social.publishPublicFeedEntry(alice, {
+    postId: 'p1',
+    title: 'Alice',
+    tags: ['art'],
+    thumbnail: { kind: 'media', v: 1, binding: 'x', descriptor: 'y' },
+    createdAt,
+    postRevision: 1,
+  })
+  const b = await social.publishPublicFeedEntry(bob, {
+    postId: 'p2',
+    title: 'Bob',
+    tags: ['Nature', 'art'],
+    createdAt,
+    postRevision: 1,
+  })
+  assert.equal(publicFeedShard(bob.publicKeyHex), shard)
+  const state = await social.read(params)
+  const records = state!.records as any[]
+  assert.equal(records.length, 2)
+  assert.deepEqual(records.map((r) => `${r.authorId}/${r.postId}`), [...records].map((r) => `${r.authorId}/${r.postId}`).sort())
+  assert.deepEqual(b.record!.tags, ['art', 'nature'])
+
+  // Records are bound to their day+shard contract scope.
+  const otherShard = publicFeedShards().find((s) => s !== shard)!
+  await assert.rejects(() => social.putRecord(paramsFor.publicFeed(day, otherShard), a.record!), ProtocolError)
+  await assert.rejects(() => social.putRecord(paramsFor.publicFeed('2026-12-31', shard), a.record!), ProtocolError)
+  // Another author cannot sign a record under Alice's authorId.
+  await assert.rejects(
+    () =>
+      social.publishPublicFeedEntry(bob, {
+        postId: 'p1',
+        authorId: alice.publicKeyHex,
+        title: 'Alice',
+        tags: ['art'],
+        createdAt,
+        postRevision: 1,
+        revision: 2,
+      }),
+    ProtocolError,
+  )
+  // Tampering with a signed entry is rejected.
+  assert.equal(
+    validateStateBytes(
+      params,
+      new TextEncoder().encode(
+        canonicalJson({ version: 1, kind: 'public-feed', records: [{ ...a.record, title: 'tampered' }] }),
+      ),
+    ),
+    false,
+  )
+
+  // Tombstone bumps revision; stale replay does not resurrect the post.
+  await social.publishPublicFeedEntry(alice, {
+    postId: 'p1',
+    title: 'Alice',
+    tags: ['art'],
+    createdAt,
+    postRevision: 2,
+    deleted: true,
+    revision: 2,
+  })
+  await social.putRecord(params, a.record!)
+  const after = (await social.read(params))!.records as any[]
+  const aliceRec = after.find((r) => r.authorId === alice.publicKeyHex)!
+  assert.equal(aliceRec.revision, 2)
+  assert.equal(aliceRec.deleted, true)
+  const merged = mergePublicFeedRecords(await social.readPublicFeedDay(day))
+  assert.equal(merged.length, 1)
+  assert.equal(merged[0].postId, 'p2')
 })
 
 test('comment projections: top/best ordering and mentions', () => {

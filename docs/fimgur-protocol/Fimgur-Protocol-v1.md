@@ -70,7 +70,8 @@ message = "fimgur.sig.v1\n" + domain + "\n" + canonical_json(payload)
    `(revision, canonical record bytes)`; merge là union max theo từng key.
    Bất kỳ ai cũng append được record hợp lệ mà không cần owner online.
    Gồm: `handle-registry`, `user-journal`, `comment-page`, `vote-bucket`,
-   `social-graph`, `notification-inbox`, `private-inbox`, `moderation`.
+   `social-graph`, `notification-inbox`, `private-inbox`, `moderation`,
+   `public-feed`.
 
 Nếu state sau merge vượt cap, contract trả `InvalidUpdate` (client thấy
 `TOO_LARGE`) — không âm thầm bỏ record. Client chọn segment/shard tiếp theo.
@@ -99,6 +100,7 @@ với nhiều peer khi tăng cap).
 | `notification` | `["fimgur.notification.v1", userIdPubKey, segment]` | 256 KiB | record-log | sender |
 | `private` | `["fimgur.private.v1", userIdPubKey, segment]` | 256 KiB | record-log | sender |
 | `moderation` | `["fimgur.moderation.v1", providerPubKey]` | 256 KiB | record-log | actor (label: provider, report: reporter) |
+| `public-feed` | `["fimgur.public-feed.v1", day YYYY-MM-DD, shard 00..03]` | 512 KiB | record-log | entry author |
 
 ID/quy ước:
 
@@ -240,9 +242,39 @@ revision. Web đọc index của own identity + identity đang follow + publishe
 cấu hình trong Settings, nên chạy indexer là tùy chọn nhưng cho ranking/
 search xuyên nhiều publisher.
 
+### 2.10 public-feed (global multi-writer feed)
+
+Contract chung cho toàn bộ Fimgur để khám phá bài public mà không cần biết
+public key người đăng hay cấu hình publisher. Đây là record-log kind,
+multi-writer, phân mảnh theo ngày UTC và 4 shard tác giả:
+
+- params: `["fimgur.public-feed.v1", day, shard]`; `day` = `YYYY-MM-DD` (UTC),
+  `shard` ∈ `00..03` = byte đầu của `sha256(utf8(authorId)) % 4`.
+- record:
+  `{day, shard, postId, authorId, title, tags[], thumbnail?, createdAt,
+  postRevision, deleted, revision, signature}`. `tags` sort tăng dần, unique,
+  tối đa 16 tag; `thumbnail` object ≤ 4096 byte; `deleted` là tombstone;
+  `revision` tăng mỗi lần cập nhật/xoá. Record phải khớp đúng `day`/`shard`
+  params và shard tính từ `authorId`; chữ ký Ed25519 của `authorId` với domain
+  `fimgur.public-feed-entry.v1`.
+- merge key = `authorId/postId`; LWW theo `(revision, canonical record bytes)`
+  (record cũ/replay không downgrade, tombstone revision cao thắng). Không user
+  nào sửa được record của user khác vì key gắn `authorId` và chữ ký bắt buộc.
+- Client đọc các shard của ngày hiện tại (và ngày trước đó khi cần) song song/
+  lazy, gộp LWW bằng `mergePublicFeedRecords` (bỏ `deleted:true`), rồi verify
+  `Post` contract (`readPost(authorId, postId)`) trước khi hiển thị. Bài
+  public publish record với `revision:1`; sửa/đổi sang unlisted/xoá publish
+  tombstone `revision+1`. Contract vượt cap 512 KiB trả `TOO_LARGE`; client/
+  indexer có thể lùi ngày hoặc tăng số shard trong phiên bản sau.
+- `apps/indexer` đọc global public feed (mặc định 2 ngày, cấu hình
+  `feedDays`/`--feed-days`) làm nguồn chính, sources discovery chỉ là bổ sung.
+- Flutter/process: client cần retry/đồng bộ lại khi reconnect vì ghi thành
+  công ở node local không đảm bảo mọi peer đã nhận bản cập nhật ngay.
+
 Projection bổ sung: `sortComments` hỗ trợ `new|old|top|best` (best dùng Wilson
 lower bound 95% qua `bestCommentScore`), `extractMentions` parse
-`@handle`/`@handle~suffix`, `resolveReleaseTarget` đi migration chain.
+`@handle`/`@handle~suffix`, `resolveReleaseTarget` đi migration chain,
+`mergePublicFeedRecords` gộp record public-feed LWW và bỏ tombstone.
 
 `FimgurSocial` có thêm `grantDevice`/`revokeDevice`, `readAllVotes` /
 `readVoteTally` (đọc đủ 256 shard) và `resolveHandle`.

@@ -1,5 +1,7 @@
 // Pure projections over verified contract records: vote tallies, trending,
 // handle resolution, discovery entries and moderation filters.
+import { canonicalJson } from './canonical.ts'
+
 type Obj = Record<string, unknown>
 
 export interface VoteTally {
@@ -112,6 +114,24 @@ export function discoveryEntryFromPost(
   const thumb = thumbnail ?? post.items?.[0]?.reference
   if (thumb !== undefined) entry.thumbnail = thumb
   return entry
+}
+
+/** Collapse public-feed records across epochs/shards by authorId/postId LWW and drop tombstones. */
+export function mergePublicFeedRecords(records: Obj[]): Obj[] {
+  const latest = new Map<string, Obj>()
+  for (const r of records) {
+    if (typeof r.authorId !== 'string' || typeof r.postId !== 'string') continue
+    const key = `${r.authorId}/${r.postId}`
+    const prev = latest.get(key)
+    if (!prev) {
+      latest.set(key, r)
+      continue
+    }
+    const rev = Number(r.revision) || 0
+    const prevRev = Number(prev.revision) || 0
+    if (rev > prevRev || (rev === prevRev && canonicalJson(r) > canonicalJson(prev))) latest.set(key, r)
+  }
+  return [...latest.values()].filter((r) => r.deleted !== true)
 }
 
 export interface ModerationSummary {

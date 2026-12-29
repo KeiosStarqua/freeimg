@@ -9,8 +9,8 @@
 //!   state grows by signed revision; the highest revision (tie broken by
 //!   canonical state bytes) wins deterministically.
 //! - record logs (handle, journal, comment, vote, social, notification,
-//!   private, moderation): state is a sorted set of individually signed
-//!   records; merge is per-key LWW by (revision, canonical bytes).
+//!   private, moderation, public-feed): state is a sorted set of individually
+//!   signed records; merge is per-key LWW by (revision, canonical bytes).
 mod canonical;
 mod validate;
 
@@ -156,7 +156,7 @@ mod tests {
     use ed25519_dalek::{Signer, SigningKey};
     use serde_json::{json, Value};
     use validate::{
-        is_pubkey, is_shard, shard_for, DOM_COMMENT, DOM_VOTE,
+        feed_shard, is_pubkey, is_shard, shard_for, DOM_COMMENT, DOM_PUBLIC_FEED_ENTRY, DOM_VOTE,
     };
 
     fn signing_key(seed: u8) -> SigningKey {
@@ -563,6 +563,82 @@ mod tests {
         release = sign_state(release, &authority, "fimgur.release.v1");
         let rstate = canonical(&release).unwrap();
         assert!(parse_and_validate_state(&parse_params(rps.as_ref()).unwrap(), &rstate).is_err());
+    }
+
+    #[test]
+    fn public_feed_is_multi_writer_sharded_and_lww() {
+        let alice = signing_key(13);
+        let alice_pk = pubkey_hex(&alice);
+        let shard = feed_shard(&alice_pk);
+        let bob = (14u8..80)
+            .map(signing_key)
+            .find(|k| feed_shard(&pubkey_hex(k)) == shard)
+            .unwrap();
+        let ps = params(&["fimgur.public-feed.v1", "2026-12-30", &shard]);
+        let mk = |k: &SigningKey, post_id: &str, rev: u64, deleted: bool| -> Value {
+            let mut r = json!({
+                "day": "2026-12-30",
+                "shard": shard.as_str(),
+                "postId": post_id,
+                "authorId": pubkey_hex(k),
+                "title": "hello",
+                "tags": ["art"],
+                "createdAt": 100,
+                "postRevision": 1,
+                "deleted": deleted,
+                "revision": rev
+            });
+            r = sign_state(r, k, DOM_PUBLIC_FEED_ENTRY);
+            r
+        };
+        let a1 = mk(&alice, "p1", 1, false);
+        let b1 = mk(&bob, "p2", 1, false);
+        let mut recs = vec![a1.clone(), b1.clone()];
+        recs.sort_by_key(|r| format!("{}/{}", r["authorId"].as_str().unwrap(), r["postId"].as_str().unwrap()));
+        let state = State::from(canonical(&json!({"version":1,"kind":"public-feed","records":recs})).unwrap());
+        let out = SocialObject::update_state(ps.clone(), State::from(Vec::new()), vec![UpdateData::State(state)])
+            .unwrap()
+            .unwrap_valid();
+        let parsed = parse_state(out.as_ref());
+        assert_eq!(parsed["records"].as_array().unwrap().len(), 2);
+
+        // Tombstone revision 2 wins and stale revision 1 replay is ignored.
+        let a2 = mk(&alice, "p1", 2, true);
+        let stale = State::from(canonical(&json!({"version":1,"kind":"public-feed","records":[a1]})).unwrap());
+        let out2 = SocialObject::update_state(
+            ps.clone(),
+            State::from(out.as_ref().to_vec()),
+            vec![
+                UpdateData::State(State::from(canonical(&json!({"version":1,"kind":"public-feed","records":[a2]})).unwrap())),
+                UpdateData::State(stale),
+            ],
+        )
+        .unwrap()
+        .unwrap_valid();
+        let parsed2 = parse_state(out2.as_ref());
+        let alice_rec = parsed2["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["authorId"] == alice_pk)
+            .unwrap();
+        assert_eq!(alice_rec["revision"], json!(2));
+        assert_eq!(alice_rec["deleted"], json!(true));
+
+        // Wrong shard, wrong day and tampered title are rejected.
+        let other_shard = if shard == "00" { "01" } else { "00" };
+        let wrong_shard_params = params(&["fimgur.public-feed.v1", "2026-12-30", other_shard]);
+        let bad_state = canonical(&json!({"version":1,"kind":"public-feed","records":[a1.clone()]})).unwrap();
+        let p_wrong = parse_params(wrong_shard_params.as_ref()).unwrap();
+        assert!(parse_and_validate_state(&p_wrong, &bad_state).is_err());
+        let p_ok = parse_params(ps.as_ref()).unwrap();
+        let mut tampered = a1.clone();
+        tampered["title"] = json!("changed");
+        let state_tampered = canonical(&json!({"version":1,"kind":"public-feed","records":[tampered]})).unwrap();
+        assert!(parse_and_validate_state(&p_ok, &state_tampered).is_err());
+        let wrong_day = params(&["fimgur.public-feed.v1", "2026-12-31", &shard]);
+        let p_wrong_day = parse_params(wrong_day.as_ref()).unwrap();
+        assert!(parse_and_validate_state(&p_wrong_day, &bad_state).is_err());
     }
 
     #[test]

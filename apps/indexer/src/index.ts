@@ -17,8 +17,11 @@ import {
   isShortId,
   isTag,
   keyPairFromSeed,
+  mergePublicFeedRecords,
   openFreenetWs,
   paramsFor,
+  publicFeedDay,
+  publicFeedShards,
   trendingScoreMilli,
 } from '@fimgur/protocol'
 import type { KeyPair } from '@fimgur/protocol'
@@ -28,7 +31,8 @@ type Obj = Record<string, unknown>
 export interface IndexerOptions {
   social: FimgurSocial
   publisherKey: KeyPair
-  sources: string[]
+  sources?: string[]
+  feedDays?: number
   tags?: string[]
   maxPosts?: number
   computeTallies?: boolean
@@ -253,6 +257,33 @@ export async function runIndexerOnce(options: IndexerOptions): Promise<IndexerSu
   const published: PublishedBucket[] = []
 
   const refs = new Map<string, { authorId: string; postId: string; postRevision: number }>()
+  const feedDaysRaw = Number(options.feedDays ?? 2)
+  const feedDays = Math.min(31, Math.max(0, Number.isFinite(feedDaysRaw) ? Math.floor(feedDaysRaw) : 2))
+  const addRef = (authorId: unknown, postId: unknown, rev: unknown) => {
+    if (typeof authorId !== 'string' || !isPubKey(authorId)) return
+    if (typeof postId !== 'string' || !isShortId(postId)) return
+    if (typeof rev !== 'number' || !Number.isSafeInteger(rev) || rev < 1) return
+    const key = keyOf(authorId, postId)
+    const prev = refs.get(key)
+    if (!prev || rev > prev.postRevision) refs.set(key, { authorId, postId, postRevision: rev })
+  }
+  if (feedDays > 0) {
+    const slots: { day: string; shard: string }[] = []
+    for (let i = 0; i < feedDays; i++) {
+      const day = publicFeedDay(now - i * 86_400_000)
+      for (const shard of publicFeedShards()) slots.push({ day, shard })
+    }
+    const feedRecords: Obj[] = []
+    await mapLimit(slots, CONCURRENCY, async ({ day, shard }) => {
+      try {
+        const records = await social.readPublicFeedShard(day, shard)
+        for (const record of records) feedRecords.push(record)
+      } catch (e) {
+        errors.push({ stage: 'feed', message: `${day}/${shard}: ${errorMessage(e)}` })
+      }
+    })
+    for (const record of mergePublicFeedRecords(feedRecords)) addRef(record.authorId, record.postId, record.postRevision)
+  }
   await mapLimit(sources, CONCURRENCY, async (source) => {
     let state: Obj | null = null
     try {
@@ -265,15 +296,7 @@ export async function runIndexerOnce(options: IndexerOptions): Promise<IndexerSu
     for (const raw of state.entries) {
       if (!raw || typeof raw !== 'object') continue
       const e = raw as Obj
-      const authorId = e.authorId
-      const postId = e.postId
-      const rev = e.postRevision
-      if (typeof authorId !== 'string' || !isPubKey(authorId)) continue
-      if (typeof postId !== 'string' || !isShortId(postId)) continue
-      if (typeof rev !== 'number' || !Number.isSafeInteger(rev) || rev < 1) continue
-      const key = keyOf(authorId, postId)
-      const prev = refs.get(key)
-      if (!prev || rev > prev.postRevision) refs.set(key, { authorId, postId, postRevision: rev })
+      addRef(e.authorId, e.postId, e.postRevision)
     }
   })
 
@@ -467,6 +490,7 @@ interface CliArgs {
   sources: string[]
   interval?: string
   maxPosts?: string
+  feedDays?: string
   noTallies: boolean
 }
 
@@ -475,20 +499,22 @@ interface LoadedConfig {
   tags?: string[]
   intervalSeconds?: number
   maxPosts?: number
+  feedDays?: number
   computeTallies?: boolean
   publisherKey?: unknown
 }
 
 function usage(): string {
   return `Fimgur discovery indexer (@fimgur/indexer)
-  node apps/indexer/src/index.ts --key-file <path> --source <pubkey> [options]
+  node apps/indexer/src/index.ts --key-file <path> [--source <pubkey>] [options]
 
 Options:
   --peer-port <port>    Local Freenet peer port (default: FREENET_PORT or 7509)
   --key-file <path>     Publisher key file (JSON {"seed":"<64 hex>"} or raw 64 hex);
                         created mode 0600 when missing
-  --source <pubkey>     Source publisher/identity pubkey to read latest index from (repeatable)
-  --config <file>       JSON config {sources, tags, intervalSeconds, maxPosts, computeTallies, publisherKey}
+  --source <pubkey>     Extra source publisher/identity pubkey to read latest index from (repeatable)
+  --feed-days <n>       Days of global public feed to read (default 2; 0 disables)
+  --config <file>       JSON config {sources, feedDays, tags, intervalSeconds, maxPosts, computeTallies, publisherKey}
   --interval <seconds>  Loop interval in seconds; 0 or omitted runs once
   --max-posts <n>       Max entries per bucket (default 200, max 1024)
   --no-tallies          Skip vote tally and comment count reads
@@ -528,6 +554,9 @@ function parseCliArgs(argv: string[]): CliArgs {
       i++
     } else if (a === '--max-posts') {
       out.maxPosts = value(i, 'max-posts')
+      i++
+    } else if (a === '--feed-days') {
+      out.feedDays = value(i, 'feed-days')
       i++
     } else if (a.startsWith('--')) {
       throw new Error(`Unknown option ${a}`)
@@ -603,6 +632,12 @@ async function loadConfig(path: string): Promise<LoadedConfig> {
     }
     cfg.maxPosts = obj.maxPosts
   }
+  if (obj.feedDays !== undefined) {
+    if (typeof obj.feedDays !== 'number' || !Number.isInteger(obj.feedDays) || obj.feedDays < 0) {
+      throw new Error('feedDays must be a non-negative integer')
+    }
+    cfg.feedDays = obj.feedDays
+  }
   if (obj.computeTallies !== undefined) {
     if (typeof obj.computeTallies !== 'boolean') throw new Error('computeTallies must be a boolean')
     cfg.computeTallies = obj.computeTallies
@@ -675,6 +710,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   let tags: string[]
   let intervalSeconds: number
   let maxPosts: number
+  let feedDays: number
   let computeTallies: boolean
   try {
     args = parseCliArgs(argv)
@@ -684,7 +720,14 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     }
     cfg = args.config ? await loadConfig(args.config) : {}
     sources = args.sources.length ? validateSources(args.sources) : (cfg.sources ?? [])
-    if (!sources.length) throw new Error('No sources configured (use --source or --config)')
+    if (args.feedDays !== undefined) {
+      const n = parseNonNegativeNumber(args.feedDays, 'feed-days')
+      if (!Number.isInteger(n)) throw new Error('feed-days must be a non-negative integer')
+      feedDays = n
+    } else {
+      feedDays = cfg.feedDays ?? 2
+    }
+    if (!sources.length && feedDays < 1) throw new Error('No feed days or sources configured')
     tags = cfg.tags ?? []
     const portText = args.peerPort ?? process.env.FREENET_PORT ?? '7509'
     peerPort = Number(portText)
@@ -740,6 +783,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
         social: client.social,
         publisherKey,
         sources,
+        feedDays,
         tags,
         maxPosts,
         computeTallies,

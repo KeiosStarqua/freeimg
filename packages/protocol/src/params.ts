@@ -4,7 +4,7 @@ import { PREKEY_BUNDLE_SIG_DOMAIN, b64uEncode, randomBytes, shardFor } from './c
 import { ProtocolError } from './errors.ts'
 
 export const SOCIAL_WASM_CODE_HASH_HEX =
-  'd7d2ed66603cce954aa8ca8b1a1fcbeb0297513b1b2fd3ea17a159d8c542924b'
+  'b1877167b44e0854767e510937ca705269bb3d58ef843ed6873ed3c00daaec5f'
 export const SOCIAL_WASM_CODE_HASH = hexToBytes(SOCIAL_WASM_CODE_HASH_HEX)
 
 export const TAGS = Object.freeze({
@@ -21,6 +21,7 @@ export const TAGS = Object.freeze({
   notification: 'fimgur.notification.v1',
   private: 'fimgur.private.v1',
   moderation: 'fimgur.moderation.v1',
+  publicFeed: 'fimgur.public-feed.v1',
 })
 
 export type Kind = keyof typeof TAGS
@@ -39,6 +40,7 @@ export const CAPS: Record<Kind, number> = Object.freeze({
   private: 256 * 1024,
   moderation: 256 * 1024,
   release: 64 * 1024,
+  publicFeed: 512 * 1024,
 })
 
 export const RECORD_LOG_KINDS: ReadonlySet<Kind> = new Set([
@@ -50,6 +52,7 @@ export const RECORD_LOG_KINDS: ReadonlySet<Kind> = new Set([
   'notification',
   'private',
   'moderation',
+  'publicFeed',
 ])
 
 export const SIGNATURE_DOMAINS = Object.freeze({
@@ -63,6 +66,7 @@ export const SIGNATURE_DOMAINS = Object.freeze({
   privateMessage: 'fimgur.private-message.v1',
   prekeyBundle: PREKEY_BUNDLE_SIG_DOMAIN,
   moderationRecord: 'fimgur.moderation-record.v1',
+  publicFeedEntry: 'fimgur.public-feed-entry.v1',
 })
 
 export interface DecodedParams {
@@ -95,6 +99,16 @@ export function isHandle(s: unknown): s is string {
 }
 export function isShard(s: unknown): s is string {
   return isHex(s, 2)
+}
+export function isFeedDay(s: unknown): s is string {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
+  const year = Number(s.slice(0, 4))
+  const month = Number(s.slice(5, 7))
+  const day = Number(s.slice(8, 10))
+  return year >= 1970 && month >= 1 && month <= 12 && day >= 1 && day <= 31
+}
+export function isFeedShard(s: unknown): s is string {
+  return s === '00' || s === '01' || s === '02' || s === '03'
 }
 export function isDigits(s: unknown, min: number, max: number): s is string {
   return typeof s === 'string' && s.length >= min && s.length <= max && /^[0-9]+$/.test(s)
@@ -176,6 +190,8 @@ function checkArgs(kind: Kind, args: string[]): boolean {
       return args.length === 2 && isPubKey(args[0]) && isSegment(args[1])
     case 'moderation':
       return args.length === 1 && isPubKey(args[0])
+    case 'publicFeed':
+      return args.length === 2 && isFeedDay(args[0]) && isFeedShard(args[1])
   }
 }
 
@@ -201,7 +217,24 @@ export const paramsFor = Object.freeze({
   notification: (userId: string, segment: string) => build(TAGS.notification, [userId, segment]),
   private: (userId: string, segment: string) => build(TAGS.private, [userId, segment]),
   moderation: (providerId: string) => build(TAGS.moderation, [providerId]),
+  publicFeed: (day: string, shard: string) => build(TAGS.publicFeed, [day, shard]),
 })
+
+/** UTC day key (YYYY-MM-DD) for a public-feed epoch. */
+export function publicFeedDay(date: Date | number = Date.now()): string {
+  const d = typeof date === 'number' ? new Date(date) : date
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
+}
+
+/** Deterministic author shard (00..03) for the sharded global public feed. */
+export function publicFeedShard(authorId: string): string {
+  const first = parseInt(shardFor(authorId).slice(0, 2), 16)
+  return String(first % 4).padStart(2, '0')
+}
+
+export function publicFeedShards(): string[] {
+  return ['00', '01', '02', '03']
+}
 
 /** Base64url token ID generator (safe for all *Id fields). */
 export function randomId(bytes = 12): string {

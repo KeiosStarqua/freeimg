@@ -328,6 +328,39 @@ export function buildDiscoveryState(pParams: Uint8Array, input: DiscoveryInput, 
 
 // ---- record-log builders ----
 
+export interface PublicFeedEntryInput {
+  postId: string
+  authorId?: string
+  title: string
+  tags: string[]
+  thumbnail?: Obj
+  createdAt: number
+  postRevision: number
+  deleted?: boolean
+  revision?: number
+}
+
+export function buildPublicFeedRecord(pParams: Uint8Array, input: PublicFeedEntryInput, key: KeyPair): Obj {
+  const p = parseParams(pParams)
+  if (p.kind !== 'publicFeed') throw new ProtocolError('INVALID', 'Expected public-feed params')
+  const [day, shard] = p.args
+  const record: Obj = {
+    day,
+    shard,
+    postId: input.postId,
+    authorId: input.authorId ?? key.publicKeyHex,
+    title: input.title,
+    tags: normalizeTags(input.tags),
+    createdAt: input.createdAt,
+    postRevision: input.postRevision,
+    deleted: input.deleted ?? false,
+    revision: input.revision ?? 1,
+  }
+  if (input.thumbnail !== undefined) record.thumbnail = input.thumbnail
+  const signed = signRecord(record, key, SIGNATURE_DOMAINS.publicFeedEntry)
+  return assertRecord(p, signed)
+}
+
 export interface JournalInput {
   eventId?: string
   type: 'post.created' | 'post.updated' | 'post.deleted' | 'comment.created' | 'collection.updated'

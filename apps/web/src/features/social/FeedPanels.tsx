@@ -23,12 +23,15 @@ import {
 import { useSession } from './session.tsx'
 import {
   collectDiscovery,
+  collectPublicFeed,
   knownPublishers,
   loadBlocked,
   loadFeed,
+  loadGlobalFeed,
   loadFollowing,
   loadFollowingTags,
   loadModerators,
+  mergeFeedItems,
   moderationState,
   readCollectionPlain,
   readModerationAll,
@@ -157,13 +160,22 @@ export function ExplorePanel() {
   const [sort, setSort] = useState<'latest' | 'top'>('latest')
   const feed = useLoad(
     async () => {
-      const primary = await moderateFeed(await loadFeed(publishers, sort, 'all'))
-      if (primary.length || sort === 'latest') return primary
-      const fallback = await moderateFeed(await loadFeed(publishers, 'latest', 'all'))
-      return fallback.sort(
-        (a, b) =>
-          b.entry.scoreEstimate - a.entry.scoreEstimate || b.post.createdAt - a.post.createdAt,
+      const [discovery, global] = await Promise.all([
+        loadFeed(publishers, sort, 'all'),
+        loadGlobalFeed(48),
+      ])
+      const merged = mergeFeedItems(discovery, global).sort((a, b) =>
+        sort === 'top'
+          ? b.entry.scoreEstimate - a.entry.scoreEstimate || b.post.createdAt - a.post.createdAt
+          : b.post.createdAt - a.post.createdAt,
       )
+      const primary = await moderateFeed(merged)
+      if (primary.length || sort === 'latest') return primary
+      const [fallbackDiscovery, fallbackGlobal] = await Promise.all([
+        loadFeed(publishers, 'latest', 'all'),
+        loadGlobalFeed(48),
+      ])
+      return moderateFeed(mergeFeedItems(fallbackDiscovery, fallbackGlobal))
     },
     [publishers.join(','), session.status, sort],
     [] as FeedItem[],
@@ -171,7 +183,7 @@ export function ExplorePanel() {
   return (
     <FeedShell
       title="Explore"
-      subtitle="Public posts from the publishers you follow and your own identity."
+      subtitle="Public posts from the global public feed, the publishers you follow and your own identity."
       loading={feed.loading}
       error={feed.error}
       onRefresh={feed.refresh}
@@ -212,8 +224,8 @@ export function ExplorePanel() {
       ) : (
         <EmptyState
           icon={<Compass size={28} aria-hidden="true" />}
-          title="No public posts in your discovery indexes yet"
-          description="Publish a post with tags, follow an identity, or add an indexer publisher in Settings. Discovery indexes are signed contract states, not a central server."
+          title="No public posts yet"
+          description="Publish a post to join the sharded global public feed, follow an identity, or add an indexer publisher in Settings. Discovery indexes are signed contract states, not a central server."
           action={
             <div className="f-actions f-actions--center">
               <a className="f-btn f-btn--primary" href="#upload">Upload a post</a>
@@ -234,7 +246,11 @@ export function TrendingPanel() {
     async () => {
       const ranked = await moderateFeed(await loadFeed(publishers, 'trending', 'all', 60))
       if (ranked.length) return ranked
-      const items = await moderateFeed(await loadFeed(publishers, 'latest', 'all', 60))
+      const [discoveryLatest, global] = await Promise.all([
+        loadFeed(publishers, 'latest', 'all', 60),
+        loadGlobalFeed(60),
+      ])
+      const items = await moderateFeed(mergeFeedItems(discoveryLatest, global))
       const scores = new Map<string, number>()
       for (const entry of await collectDiscovery(publishers, 'latest', 'all')) {
         scores.set(`${entry.authorId}/${entry.postId}`, entry.scoreEstimate)
@@ -360,7 +376,17 @@ export function TagPanel({ tag }: { tag: string }) {
     }
   }, [tag, valid, session.key, session.status])
   const feed = useLoad(
-    async () => (valid ? moderateFeed(await loadFeed(publishers, 'tag', tag)) : []),
+    async () => {
+      if (!valid) return []
+      const [discovery, global] = await Promise.all([
+        loadFeed(publishers, 'tag', tag),
+        loadGlobalFeed(72),
+      ])
+      const tagged = global.filter((item) => item.post.tags.includes(tag))
+      return moderateFeed(
+        mergeFeedItems(discovery, tagged).sort((a, b) => b.post.createdAt - a.post.createdAt),
+      )
+    },
     [tag, valid, publishers.join(','), session.status],
     [] as FeedItem[],
   )
@@ -427,7 +453,11 @@ export function SearchPanel({ query }: { query: string }) {
       const handle = await resolveHandleQuery(q)
       const indexed = await searchIndexFeed(publishers, q, 80).catch(() => null)
       if (indexed) return { items: await moderateFeed(indexed), handle }
-      const all = await loadFeed(publishers, 'latest', 'all', 80)
+      const [discovery, global] = await Promise.all([
+        loadFeed(publishers, 'latest', 'all', 80),
+        loadGlobalFeed(80),
+      ])
+      const all = mergeFeedItems(discovery, global)
       const items = (await moderateFeed(all)).filter(({ post }) =>
         `${post.title}\n${post.description}\n${post.tags.join(' ')}`.toLowerCase().includes(q),
       )
@@ -517,7 +547,13 @@ export function ProfilePanel({ identityId }: { identityId: string }) {
     async () => {
       const identity = await loadIdentityState(identityId)
       const journal = await readRecentJournal(identityId, 4)
-      const feedItems = await moderateFeed(await loadFeed([identityId], 'latest', 'all', 48))
+      const [ownIndex, global] = await Promise.all([
+        loadFeed([identityId], 'latest', 'all', 48),
+        loadGlobalFeed(96),
+      ])
+      const feedItems = await moderateFeed(
+        mergeFeedItems(ownIndex, global.filter((item) => item.post.authorId === identityId)),
+      )
       const posts = new Map<string, PostState>()
       for (const item of feedItems) posts.set(item.post.postId, item.post)
       for (const entry of journal) {
@@ -812,13 +848,11 @@ export function CollectionPanel({ owner, collectionId }: { owner: string; collec
         if (!post) {
           if (!discovered) {
             discovered = new Map()
-            for (const e of await collectDiscovery(
-              knownPublishers(ownDiscoveryPublisher(session)),
-              'latest',
-              'all',
-            )) {
-              discovered.set(e.postId, e.authorId)
-            }
+            const [indexed, global] = await Promise.all([
+              collectDiscovery(knownPublishers(ownDiscoveryPublisher(session)), 'latest', 'all'),
+              collectPublicFeed(),
+            ])
+            for (const e of [...indexed, ...global]) discovered.set(e.postId, e.authorId)
           }
           const other = discovered.get(postId)
           if (other && other !== authorId) {

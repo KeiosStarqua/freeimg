@@ -31,6 +31,7 @@ import {
   isSig,
   isTag,
   parseParams,
+  publicFeedShard,
   socialShard,
   voteShard,
   type DecodedParams,
@@ -570,6 +571,44 @@ function validateModerationRecord(p: DecodedParams, r: Obj): ValidatedRecord {
   return { key: `${actor}/${recordId}`, revision, value: r }
 }
 
+function validatePublicFeedRecord(p: DecodedParams, r: Obj): ValidatedRecord {
+  keysAllowed(
+    r,
+    [
+      'day',
+      'shard',
+      'postId',
+      'authorId',
+      'title',
+      'tags',
+      'createdAt',
+      'postRevision',
+      'deleted',
+      'revision',
+      'signature',
+    ],
+    ['thumbnail'],
+  )
+  if (strField(r, 'day') !== p.args[0] || strField(r, 'shard') !== p.args[1]) fail('Public feed scope mismatch')
+  const author = strField(r, 'authorId')
+  if (!isPubKey(author)) fail('Invalid public feed author')
+  if (publicFeedShard(author) !== p.args[1]) fail('Public feed shard mismatch')
+  const postId = strField(r, 'postId')
+  if (!isShortId(postId)) fail('Invalid public feed postId')
+  checkLen(strField(r, 'title'), 256)
+  const tags = strArray(r, 'tags', 16)
+  for (const tag of tags) if (!isTag(tag)) fail('Invalid public feed tag')
+  checkSortedUnique(tags)
+  if (hasOwn(r, 'thumbnail')) checkObjectBudget(r, 'thumbnail', 4096)
+  uintField(r, 'createdAt')
+  if (uintField(r, 'postRevision') === 0) fail('Invalid postRevision')
+  boolField(r, 'deleted')
+  const revision = uintField(r, 'revision')
+  if (revision === 0) fail('Invalid revision')
+  verifyRecordSig(r, author, SIGNATURE_DOMAINS.publicFeedEntry)
+  return { key: `${author}/${postId}`, revision, value: r }
+}
+
 export function validateRecordLog(p: DecodedParams, value: unknown): ValidatedRecord[] {
   const o = asObj(value)
   keysAllowed(o, ['version', 'kind', 'records'])
@@ -606,6 +645,9 @@ export function validateRecordLog(p: DecodedParams, value: unknown): ValidatedRe
         break
       case 'moderation':
         validated = validateModerationRecord(p, r)
+        break
+      case 'publicFeed':
+        validated = validatePublicFeedRecord(p, r)
         break
       default:
         fail('Not a record log kind')

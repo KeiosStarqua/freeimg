@@ -10,10 +10,13 @@ import {
   extractMentions,
   isTargetHidden,
   journalSegment,
+  mergePublicFeedRecords,
   openPrivateCollection,
   paramsFor,
   parseAndValidateState,
   parseParams,
+  publicFeedDay,
+  publicFeedShard,
   resolveHandleClaim,
   sha256Hex,
   sortComments,
@@ -39,6 +42,7 @@ import type {
   NotificationRecord,
   PostState,
   PrivateMessageRecord,
+  PublicFeedRecord,
   SocialEdgeRecord,
   VoteRecord,
 } from './types.ts'
@@ -262,6 +266,73 @@ export async function publishDiscoveryForPost(key: KeyPair, post: PostState, rem
   }
 }
 
+// ---- global public feed (sharded by UTC day + author shard) ----
+
+function discoveryEntryFromFeed(record: PublicFeedRecord): DiscoveryEntry {
+  const entry: DiscoveryEntry = {
+    postId: record.postId,
+    authorId: record.authorId,
+    title: record.title,
+    tags: record.tags,
+    createdAt: record.createdAt,
+    postRevision: record.postRevision,
+    scoreEstimate: 0,
+  }
+  if (record.thumbnail !== undefined) entry.thumbnail = record.thumbnail
+  return entry
+}
+
+export async function collectPublicFeed(days = 2, now = Date.now()): Promise<DiscoveryEntry[]> {
+  const social = socialClient()
+  const records: PublicFeedRecord[] = []
+  for (let i = 0; i < days; i++) {
+    const day = publicFeedDay(now - i * 86_400_000)
+    const dayRecords = await social.readPublicFeedDay(day, { tolerateErrors: true })
+    records.push(...(dayRecords as unknown as PublicFeedRecord[]))
+  }
+  return mergePublicFeedRecords(records as unknown as Record<string, unknown>[]).map((r) =>
+    discoveryEntryFromFeed(r as unknown as PublicFeedRecord),
+  )
+}
+
+export async function loadGlobalFeed(limit = 36, days = 2): Promise<FeedItem[]> {
+  const entries = (await collectPublicFeed(days)).sort((a, b) => b.createdAt - a.createdAt)
+  return verifyEntries(entries, limit)
+}
+
+export function mergeFeedItems(...lists: FeedItem[][]): FeedItem[] {
+  const merged = new Map<string, FeedItem>()
+  for (const list of lists) {
+    for (const item of list) {
+      const key = `${item.post.authorId}/${item.post.postId}`
+      if (!merged.has(key)) merged.set(key, item)
+    }
+  }
+  return [...merged.values()]
+}
+
+export async function publishPublicFeedForPost(key: KeyPair, post: PostState, remove = false) {
+  const social = socialClient()
+  const params = paramsFor.publicFeed(publicFeedDay(post.createdAt), publicFeedShard(post.authorId))
+  const state = await social.read(params)
+  const records = ((state?.records ?? []) as unknown) as PublicFeedRecord[]
+  const prev = records.find((r) => r.authorId === post.authorId && r.postId === post.postId)
+  const tombstone = remove || post.status !== 'active' || post.visibility !== 'public'
+  if (tombstone && !prev) return
+  const thumbnail = tombstone ? prev?.thumbnail : post.items[0]?.reference
+  await social.publishPublicFeedEntry(key, {
+    postId: post.postId,
+    authorId: post.authorId,
+    title: tombstone ? prev!.title : post.title,
+    tags: tombstone ? prev!.tags : post.tags,
+    ...(thumbnail !== undefined ? { thumbnail } : {}),
+    createdAt: post.createdAt,
+    postRevision: tombstone ? prev!.postRevision : post.revision,
+    deleted: tombstone,
+    revision: (prev?.revision ?? 0) + 1,
+  })
+}
+
 // ---- journals ----
 
 export function monthSegment(offsetMonths = 0, page = 1): string {
@@ -319,6 +390,7 @@ export async function publishSocialPost(
   const state = result.state as unknown as PostState
   await appendJournalSafe(key, 'post.created', postRef(key.publicKeyHex, result.postId))
   await publishDiscoveryForPost(key, state)
+  await publishPublicFeedForPost(key, state)
   return { postId: result.postId, state }
 }
 
@@ -332,6 +404,7 @@ export async function updateSocialPost(
   const state = result.state as unknown as PostState
   await appendJournalSafe(key, 'post.updated', postRef(key.publicKeyHex, post.postId))
   await publishDiscoveryForPost(key, state, state.status === 'deleted')
+  await publishPublicFeedForPost(key, state, state.status !== 'active' || state.visibility !== 'public')
   return state
 }
 
@@ -341,6 +414,7 @@ export async function deleteSocialPost(key: KeyPair, post: PostState): Promise<P
   const state = result.state as unknown as PostState
   await appendJournalSafe(key, 'post.deleted', postRef(key.publicKeyHex, post.postId))
   await publishDiscoveryForPost(key, state, true)
+  await publishPublicFeedForPost(key, state, true)
   return state
 }
 

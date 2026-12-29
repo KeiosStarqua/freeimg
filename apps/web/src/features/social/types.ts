@@ -168,6 +168,21 @@ export interface ReleaseState {
   signature: string
 }
 
+export interface PublicFeedRecord {
+  day: string
+  shard: string
+  postId: string
+  authorId: string
+  title: string
+  tags: string[]
+  thumbnail?: Obj
+  createdAt: number
+  postRevision: number
+  deleted: boolean
+  revision: number
+  signature: string
+}
+
 export interface DiscoveryState {
   version: 1
   index: 'latest' | 'trending' | 'top' | 'tag' | 'search'

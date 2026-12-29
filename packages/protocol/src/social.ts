@@ -32,6 +32,7 @@ import {
   buildPostState,
   buildPrekeyBundleRecord,
   buildPrivateMessageRecord,
+  buildPublicFeedRecord,
   buildReleaseState,
   buildSocialEdgeRecord,
   buildVoteRecord,
@@ -46,6 +47,7 @@ import {
   type NotificationInput,
   type PostInput,
   type PrivateMessageInput,
+  type PublicFeedEntryInput,
   type ReleaseInput,
   type SocialEdgeInput,
   type VoteInput,
@@ -54,6 +56,9 @@ import {
   commentPageParams,
   paramsFor,
   parseParams,
+  publicFeedDay,
+  publicFeedShard,
+  publicFeedShards,
   randomId,
   socialGraphParams,
   socialShard,
@@ -522,6 +527,33 @@ export class FimgurSocial {
 
   async readDiscoveryIndex(params: Uint8Array): Promise<Obj | null> {
     return this.read(params)
+  }
+
+  // ---- global public feed ----
+
+  async publishPublicFeedEntry(key: KeyPair, input: PublicFeedEntryInput): Promise<PublishResult> {
+    const authorId = input.authorId ?? key.publicKeyHex
+    const params = paramsFor.publicFeed(publicFeedDay(input.createdAt), publicFeedShard(authorId))
+    const record = buildPublicFeedRecord(params, { ...input, authorId }, key)
+    return this.putRecord(params, record)
+  }
+
+  async readPublicFeedShard(day: string, shard: string): Promise<Obj[]> {
+    const state = await this.read(paramsFor.publicFeed(day, shard))
+    return state ? (state.records as Obj[]) : []
+  }
+
+  async readPublicFeedDay(day: string, opts: { tolerateErrors?: boolean } = {}): Promise<Obj[]> {
+    const out: Obj[] = []
+    for (const shard of publicFeedShards()) {
+      try {
+        const state = await this.read(paramsFor.publicFeed(day, shard))
+        if (state) out.push(...(state.records as Obj[]))
+      } catch (e) {
+        if (!opts.tolerateErrors) throw e
+      }
+    }
+    return out
   }
 
   // ---- notifications ----

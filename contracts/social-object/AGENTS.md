@@ -23,8 +23,14 @@ contract được chọn bằng phần tử đầu của params canonical JSON
     `(primary, revision, canonical bytes)`; `primary = deviceEpoch` với
     identity (root revocation thắng stale device), `0` với kind khác.
   - record-log (handle, journal, comment, vote, social, notification, private,
-    moderation): LWW theo `(revision, canonical record bytes)` cho từng key,
-    giữ records sort tăng dần; vượt cap trả lỗi, không âm thầm bỏ record.
+    moderation, public-feed): LWW theo `(revision, canonical record bytes)`
+    cho từng key, giữ records sort tăng dần; vượt cap trả lỗi, không âm thầm
+    bỏ record.
+  - public-feed (multi-writer): params `["fimgur.public-feed.v1", day
+    YYYY-MM-DD, shard 00..03]`; mỗi record do tác giả ký domain
+    `fimgur.public-feed-entry.v1`, key `authorId/postId`, shard =
+    `sha256(authorId)[0] % 4`, có `deleted` tombstone; scope record khớp
+    day/shard params.
   - social relation `follow|block|mute` (shard hash gồm relation); notification
     key `senderId/eventId`; moderation kind `label|report|filter` (filter do
     provider ký với `action: hide|warn|blur`); release migration
@@ -40,7 +46,7 @@ contract được chọn bằng phần tử đầu của params canonical JSON
 
 - Mọi state là canonical JSON UTF-8, cap theo kind: identity 32 KiB, handle
   8 KiB, post/journal/collection/social/notification/private/moderation
-  256 KiB, comment/discovery 512 KiB, vote 1 MiB, release 64 KiB.
+  256 KiB, comment/discovery/public-feed 512 KiB, vote 1 MiB, release 64 KiB.
 - Không host IO, không secret, không panic trên input không tin cậy; reject
   mọi params/state sai canonical, sai scope, sai chữ ký, trùng/không sort.
 - Private collection (`visibility: "private"`) bắt buộc `name: ""`, không
@@ -49,7 +55,7 @@ contract được chọn bằng phần tử đầu của params canonical JSON
   được cho encrypted block/mute lists).
 - Identity device proof bind `{identity, device, epoch}` với `deviceEpoch`;
   root grant/revoke bump epoch.
-- Artifact hash hiện tại: `d7d2ed66603cce954aa8ca8b1a1fcbeb0297513b1b2fd3ea17a159d8c542924b`,
+- Artifact hash hiện tại: `b1877167b44e0854767e510937ca705269bb3d58ef843ed6873ed3c00daaec5f`,
   khớp `SOCIAL_WASM_CODE_HASH_HEX` trong `packages/protocol/src/params.ts` và
   `packages/contract-artifacts/artifacts.json`. Đổi source release phải build
   lại, cập nhật hash ở cả hai nơi và `docs/fimgur-protocol/`.
@@ -64,7 +70,7 @@ contract được chọn bằng phần tử đầu của params canonical JSON
 
 ## Verification
 
-- `cargo test --offline -p fimgur-social-object` (7 test).
+- `cargo test --offline -p fimgur-social-object` (8 test).
 - `node --test tests/protocol/protocol.test.ts` (kiểm hash artifact + SDK).
 - `node tests/protocol/peer-smoke.ts` (peer Freenet cô lập, PUT/GET/UPDATE
   thật cho identity/post/comment/vote).

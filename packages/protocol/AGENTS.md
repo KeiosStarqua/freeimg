@@ -20,7 +20,9 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
 - `src/params.ts`: `TAGS`, `CAPS`, `SOCIAL_WASM_CODE_HASH_HEX`,
   `paramsFor.*`, parse/validate params, ID validators, `randomId`,
   `voteShard`, `socialShard(targetType, targetId, relation)`,
-  `socialGraphParams(..., relation)` cho `follow|block|mute`.
+  `socialGraphParams(..., relation)` cho `follow|block|mute`,
+  `publicFeedDay`, `publicFeedShard` (sha256(authorId)[0] % 4),
+  `publicFeedShards()` (`00..03`) và `paramsFor.publicFeed(day, shard)`.
 - `src/schema.ts`: validate từng kind mirror Rust, `decodeState`,
   `validateStateBytes`, `mergeStates`, `mergeSignedDocs`, `mergeRecordLogs`.
 - `src/build.ts`: builder state/record có ký + tự validate; `makeDeviceGrant`
@@ -32,7 +34,9 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   `buildNotificationRecord`, `buildPrivateMessageRecord` (optional
   pre-encrypted `ciphertext`), `buildPrekeyBundleRecord` (owner inbox
   `prekeys/1`, `messageId: prekey:bundle`), `signRecord`,
-  `buildModerationRecord` (`label|report|filter`), `makeRecordLogState`.
+  `buildModerationRecord` (`label|report|filter`), `buildPublicFeedRecord`
+  (record-log global feed, ký domain `fimgur.public-feed-entry.v1`, có
+  `deleted` tombstone), `makeRecordLogState`.
 - `src/transport.ts`: `SocialTransport`, `MemorySocialTransport`,
   `FreenetSocialTransport` (PUT/UPDATE/GET trên Freenet websocket, serialize
   queue như media transport), `openFreenetWs` (onNotify/onDelegateResponse).
@@ -46,10 +50,13 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   `readPrekeyBundle`/`sendForwardSecretPrivateMessage`,
   `readPrivateInbox({prekeyStore})` skips prekey bundles and rotates consumed
   OTKs), moderation, release, handle + `resolveHandle`, identity
-  `grantDevice`/`revokeDevice` theo epoch) + `journalSegment`.
+  `grantDevice`/`revokeDevice` theo epoch, global public feed
+  `publishPublicFeedEntry`/`readPublicFeedShard`/`readPublicFeedDay`) +
+  `journalSegment`.
 - `src/projections.ts`: `tallyVotes`, `voteShards`, `trendingScore(Milli)`,
   `handleKey`/`resolveHandleClaim`, `discoveryEntryFromPost`,
   `summarizeModeration`/`isTargetHidden` (labels/reports/filters),
+  `mergePublicFeedRecords` (LWW theo `authorId/postId`, bỏ tombstone),
   `sortComments` (`new|old|top|best`) + `bestCommentScore`, `extractMentions`,
   `resolveReleaseTarget`, `sortJournalEntries`.
 
@@ -62,6 +69,11 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   ciphertext + nonce/alg.
 - Mọi state/record phải được validate trước khi gửi; gửi kèm single-record
   candidate là đủ vì contract merge CRDT/LWW phía node.
+- Global public feed là record-log kind `public-feed`, params
+  `["fimgur.public-feed.v1", day UTC YYYY-MM-DD, shard 00..03]`; record ký
+  bởi tác giả (domain `fimgur.public-feed-entry.v1`), key merge
+  `authorId/postId`, scope day/shard + shard tác giả bắt buộc khớp; tombstone
+  `deleted:true` tăng `revision`.
 - Không âm thầm drop record khi state đầy: lỗi `TOO_LARGE` nổi lên cho caller
   chọn segment/shard mới.
 - Private message v1 static ECDH giữ nguyên cho ciphertext cũ/recipient chưa
