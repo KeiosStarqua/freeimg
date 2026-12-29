@@ -1,8 +1,11 @@
 import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { tokensCss } from '@fimgur/design-tokens'
+import { themeColors, tokensCss } from '@fimgur/design-tokens'
 import uiCss from '@fimgur/ui/theme.css?raw'
 import appCss from '../styles/app.css?raw'
+
+const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="${themeColors.dark.brand}"/><circle cx="16" cy="16" r="6" fill="${themeColors.dark.onBrand}"/><rect x="9" y="8" width="14" height="16" rx="3" fill="none" stroke="${themeColors.dark.onBrand}" stroke-width="2"/></svg>`
+const iconHref = `data:image/svg+xml,${encodeURIComponent(iconSvg)}`
 
 export const Route = createRootRoute({
   head: () => ({
@@ -10,8 +13,10 @@ export const Route = createRootRoute({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { title: 'Fimgur — images on Freenet' },
+      { name: 'description', content: 'Decentralized image sharing on Freenet with signed social contracts.' },
       { name: 'color-scheme', content: 'light dark' },
     ],
+    links: [{ rel: 'icon', href: iconHref }],
   }),
   shellComponent: RootDocument,
   component: Outlet,

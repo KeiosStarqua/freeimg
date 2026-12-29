@@ -2,13 +2,16 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   b64uDecode,
   b64uEncode,
+  bytesToHex,
   keyPairFromSeed,
   randomBytes,
   type KeyPair,
 } from '@fimgur/protocol'
-import type { IdentityState } from './types.ts'
+import type { IdentityState, Obj } from './types.ts'
 import { socialClient, friendlySocialError } from './transport.ts'
 import { clearIdentityCache } from './components.tsx'
+import { prekeyStoreFor } from './prekeys.ts'
+import { validateReferenceBudget } from './avatar.ts'
 import { decryptVault, encryptVault, parseSeedInput, type VaultDeviceKey, type VaultPayload } from './vault-crypto.ts'
 import { clearVault, loadVault, saveVault, type VaultBackend } from './vault.ts'
 
@@ -36,6 +39,26 @@ export type ProfileInput = {
   displayName?: string
   bio?: string
   links?: string[]
+  /** undefined keeps the current avatar, an object sets it, null removes it. */
+  avatar?: Obj | null
+  /** undefined keeps the current banner, an object sets it, null removes it. */
+  banner?: Obj | null
+}
+
+function cleanIdentityMedia(value: Obj | null | undefined, label: string): Obj | null | undefined {
+  if (value === undefined) return undefined
+  if (value === null) return null
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw Error(`${label} must be a FreeMedia reference object or null.`)
+  validateReferenceBudget(value)
+  return value
+}
+
+export type CreateResult = {
+  recovery: string
+  username: string
+  published: boolean
+  error?: string
 }
 
 export type SessionStatus = 'loading' | 'no-vault' | 'locked' | 'unlocked'
@@ -44,13 +67,15 @@ export interface SessionValue {
   status: SessionStatus
   backend: VaultBackend
   key: KeyPair | null
+  /** True while key is an in-memory guest identity that is not saved in a vault. */
+  ephemeral: boolean
   identity: IdentityState | null
   handle: string
   devices: VaultDeviceKey[]
   error: string
   unlock(passphrase: string): Promise<void>
-  create(passphrase: string, profile: ProfileInput, handle?: string): Promise<void>
-  importSeed(passphrase: string, recovery: string): Promise<void>
+  create(): Promise<CreateResult>
+  importSeed(recovery: string): Promise<void>
   lock(): void
   resetVault(): Promise<void>
   refreshIdentity(): Promise<void>
@@ -64,16 +89,53 @@ export interface SessionValue {
 
 const SessionContext = createContext<SessionValue | null>(null)
 
+// New vaults are encrypted with the canonical recovery key itself, so there is
+// no passphrase to invent. Older passphrase vaults still unlock unchanged.
+async function decryptAnyVault(blob: string, secret: string): Promise<{ payload: VaultPayload; pass: string }> {
+  try {
+    return { payload: await decryptVault(blob, secret), pass: secret }
+  } catch (e) {
+    let seed: Uint8Array
+    try {
+      seed = parseSeedInput(secret)
+    } catch {
+      throw e
+    }
+    const canonical = b64uEncode(seed)
+    if (canonical === secret) throw e
+    try {
+      return { payload: await decryptVault(blob, canonical), pass: canonical }
+    } catch {
+      throw e
+    }
+  }
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<SessionStatus>('loading')
   const [backend, setBackend] = useState<VaultBackend>('local')
   const [key, setKey] = useState<KeyPair | null>(null)
+  const [ephemeral, setEphemeral] = useState(false)
   const [identity, setIdentity] = useState<IdentityState | null>(null)
   const [devices, setDevices] = useState<VaultDeviceKey[]>([])
   const [handle, setHandle] = useState('')
   const [error, setError] = useState('')
   const blobRef = useRef<string | null>(null)
   const payloadRef = useRef<VaultPayload | null>(null)
+  const guestSeedRef = useRef<string | null>(null)
+  const guestKeyRef = useRef<KeyPair | null>(null)
+
+  // Guests sign from memory so uploads work with zero setup; saving an
+  // identity reuses the same key so earlier guest uploads become theirs.
+  const startGuest = useCallback(() => {
+    if (!guestKeyRef.current) {
+      const seed = b64uEncode(randomBytes(32))
+      guestSeedRef.current = seed
+      guestKeyRef.current = keyPairFromSeed(b64uDecode(seed))
+    }
+    setKey(guestKeyRef.current)
+    setEphemeral(true)
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -89,11 +151,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setError(friendlySocialError(e))
         setStatus('no-vault')
       }
+      if (!alive) return
+      startGuest()
     })()
     return () => {
       alive = false
     }
-  }, [])
+  }, [startGuest])
 
   const refreshHandle = useCallback(() => {
     setHandle(key ? (loadHandles()[key.publicKeyHex] ?? '') : '')
@@ -104,7 +168,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const social = socialClient()
     try {
       const state = await social.readIdentity(key.publicKeyHex)
-      setIdentity(state ? (state as unknown as IdentityState) : null)
+      const next = state ? (state as unknown as IdentityState) : null
+      clearIdentityCache(key.publicKeyHex, next)
+      setIdentity(next)
       setError('')
     } catch (e) {
       setError(friendlySocialError(e))
@@ -115,72 +181,98 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (payload: VaultPayload, nextKey: KeyPair) => {
       payloadRef.current = payload
       setKey(nextKey)
+      setEphemeral(false)
+      guestKeyRef.current = null
+      guestSeedRef.current = null
       setDevices(payload.devices ?? [])
       setHandle(loadHandles()[nextKey.publicKeyHex] ?? '')
       setStatus('unlocked')
       const social = socialClient()
       try {
         const state = await social.readIdentity(nextKey.publicKeyHex)
-        setIdentity(state ? (state as unknown as IdentityState) : null)
+        const next = state ? (state as unknown as IdentityState) : null
+        clearIdentityCache(nextKey.publicKeyHex, next)
+        setIdentity(next)
       } catch (e) {
         setIdentity(null)
         setError(friendlySocialError(e))
       }
+      // Publish/refresh the recipient prekey bundle so senders can use
+      // forward-secret v2 messages. Best effort: identity still unlocks offline.
+      void social
+        .ensurePrekeyBundle(nextKey, prekeyStoreFor(nextKey.publicKeyHex))
+        .catch(() => {})
     },
     [],
   )
 
   const unlock = useCallback(
-    async (passphrase: string) => {
+    async (secret: string) => {
       if (!blobRef.current) throw Error('No identity vault exists on this node yet.')
-      const payload = await decryptVault(blobRef.current, passphrase)
+      const { payload } = await decryptAnyVault(blobRef.current, secret)
       await finishUnlock(payload, keyPairFromSeed(b64uDecode(payload.seed)))
     },
     [finishUnlock],
   )
 
-  const create = useCallback(
-    async (passphrase: string, profile: ProfileInput, handleName?: string) => {
-      const seedBytes = randomBytes(32)
-      const nextKey = keyPairFromSeed(seedBytes)
-      const payload: VaultPayload = {
-        v: 1,
-        seed: b64uEncode(seedBytes),
-        devices: [],
-        createdAt: Date.now(),
-      }
-      const blob = await encryptVault(payload, passphrase)
-      const savedBackend = await saveVault(blob, __FIMGUR_WEBSITE__ ? 'delegate' : 'local')
-      blobRef.current = blob
-      setBackend(savedBackend)
-      await finishUnlock(payload, nextKey)
+  const create = useCallback(async (): Promise<CreateResult> => {
+    const seedBytes = guestSeedRef.current ? b64uDecode(guestSeedRef.current) : randomBytes(32)
+    const recovery = b64uEncode(seedBytes)
+    const nextKey = keyPairFromSeed(seedBytes)
+    guestKeyRef.current = null
+    guestSeedRef.current = null
+    const payload: VaultPayload = {
+      v: 1,
+      seed: recovery,
+      devices: [],
+      createdAt: Date.now(),
+    }
+    const blob = await encryptVault(payload, recovery)
+    const savedBackend = await saveVault(blob, __FIMGUR_WEBSITE__ ? 'delegate' : 'local')
+    blobRef.current = blob
+    payloadRef.current = payload
+    setBackend(savedBackend)
+    setKey(nextKey)
+    setEphemeral(false)
+    setDevices([])
+    setHandle('')
+    setStatus('unlocked')
+    const username = `user-${bytesToHex(randomBytes(4))}`
+    let published = false
+    let error: string | undefined
+    try {
       const state = await socialClient().publishIdentity(nextKey, {
-        username: profile.username.trim().toLowerCase(),
-        displayName: profile.displayName ?? '',
-        bio: profile.bio ?? '',
-        links: profile.links ?? [],
+        username,
+        displayName: '',
+        bio: '',
+        links: [],
       })
-      setIdentity(state.state as unknown as IdentityState)
-      if (handleName) {
-        await socialClient().claimHandle(handleName, nextKey)
-        saveHandle(nextKey.publicKeyHex, handleName)
-        setHandle(handleName)
-      }
-    },
-    [finishUnlock],
-  )
+      const next = state.state as unknown as IdentityState
+      clearIdentityCache(nextKey.publicKeyHex, next)
+      setIdentity(next)
+      setError('')
+      published = true
+    } catch (e) {
+      error = friendlySocialError(e)
+    }
+    void socialClient()
+      .ensurePrekeyBundle(nextKey, prekeyStoreFor(nextKey.publicKeyHex))
+      .catch(() => {})
+    return { recovery, username, published, error }
+  }, [])
 
   const importSeed = useCallback(
-    async (passphrase: string, recovery: string) => {
+    async (recovery: string) => {
       const seedBytes = parseSeedInput(recovery)
+      const pass = b64uEncode(seedBytes)
       const nextKey = keyPairFromSeed(seedBytes)
       const payload: VaultPayload = {
         v: 1,
-        seed: b64uEncode(seedBytes),
+        seed: pass,
         devices: [],
         createdAt: Date.now(),
       }
-      const blob = await encryptVault(payload, passphrase)
+      const blob = await encryptVault(payload, pass)
       const savedBackend = await saveVault(blob, __FIMGUR_WEBSITE__ ? 'delegate' : 'local')
       blobRef.current = blob
       setBackend(savedBackend)
@@ -192,40 +284,65 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const lock = useCallback(() => {
     if (!blobRef.current) return
     payloadRef.current = null
-    setKey(null)
     setIdentity(null)
     setDevices([])
     setHandle('')
     setStatus('locked')
-  }, [])
+    startGuest()
+  }, [startGuest])
 
   const resetVault = useCallback(async () => {
     await clearVault(backend)
     blobRef.current = null
     payloadRef.current = null
-    setKey(null)
     setIdentity(null)
     setDevices([])
     setHandle('')
     setError('')
     setStatus('no-vault')
-  }, [backend])
+    startGuest()
+  }, [backend, startGuest])
 
   const publishProfile = useCallback(
     async (input: ProfileInput) => {
       if (!key) throw Error('Unlock or create an identity first.')
       const social = socialClient()
-      const clean: ProfileInput = {
+      const base = {
         username: input.username.trim().toLowerCase(),
         displayName: (input.displayName ?? '').trim(),
         bio: (input.bio ?? '').trim(),
         links: input.links ?? [],
       }
-      const result = identity
-        ? await social.updateIdentity(key, clean)
-        : await social.publishIdentity(key, clean)
+      const avatar = cleanIdentityMedia(input.avatar, 'Avatar')
+      const banner = cleanIdentityMedia(input.banner, 'Banner')
+      let result
+      if (identity && (avatar === null || banner === null)) {
+        // Protocol updateIdentity always copies prev avatar/banner; rewrite the
+        // identity with the next revision to drop a removed field.
+        const prev = await social.readIdentity(key.publicKeyHex)
+        if (!prev) throw Error('Identity profile not found on the network yet.')
+        const nextAvatar =
+          avatar === null ? undefined : avatar !== undefined ? avatar : (prev.avatar as Obj | undefined)
+        const nextBanner =
+          banner === null ? undefined : banner !== undefined ? banner : (prev.banner as Obj | undefined)
+        result = await social.publishIdentity(key, {
+          ...base,
+          devices: prev.devices as any,
+          deviceEpoch: prev.deviceEpoch as number,
+          revision: (prev.revision as number) + 1,
+          ...(nextAvatar !== undefined ? { avatar: nextAvatar } : {}),
+          ...(nextBanner !== undefined ? { banner: nextBanner } : {}),
+        })
+      } else {
+        const clean: { username: string; displayName: string; bio: string; links: string[]; avatar?: Obj; banner?: Obj } = {
+          ...base,
+        }
+        if (avatar !== undefined && avatar !== null) clean.avatar = avatar
+        if (banner !== undefined && banner !== null) clean.banner = banner
+        result = identity ? await social.updateIdentity(key, clean) : await social.publishIdentity(key, clean)
+      }
       const next = result.state as unknown as IdentityState
-      clearIdentityCache(key.publicKeyHex)
+      clearIdentityCache(key.publicKeyHex, next)
       setIdentity(next)
       return next
     },
@@ -257,15 +374,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const addDevice = useCallback(
     async (passphrase: string) => {
       if (!key || !blobRef.current) throw Error('Unlock your identity first.')
-      const payload = await decryptVault(blobRef.current, passphrase)
+      const { payload, pass } = await decryptAnyVault(blobRef.current, passphrase)
       const deviceSeed = randomBytes(32)
       const deviceKey = keyPairFromSeed(deviceSeed)
       const device: VaultDeviceKey = { seed: b64uEncode(deviceSeed), pub: deviceKey.publicKeyHex }
       const next: VaultPayload = { ...payload, devices: [...(payload.devices ?? []), device] }
       const result = await socialClient().grantDevice(key, key.publicKeyHex, device.pub)
-      await savePayload(passphrase, next)
+      await savePayload(pass, next)
       setDevices(next.devices ?? [])
-      clearIdentityCache(key.publicKeyHex)
+      clearIdentityCache(key.publicKeyHex, result.state ? (result.state as unknown as IdentityState) : undefined)
       if (result.state) setIdentity(result.state as unknown as IdentityState)
       return device.pub
     },
@@ -275,15 +392,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const revokeDevice = useCallback(
     async (passphrase: string, devicePublicKey: string) => {
       if (!key || !blobRef.current) throw Error('Unlock your identity first.')
-      const payload = await decryptVault(blobRef.current, passphrase)
+      const { payload, pass } = await decryptAnyVault(blobRef.current, passphrase)
       const next: VaultPayload = {
         ...payload,
         devices: (payload.devices ?? []).filter((d) => d.pub !== devicePublicKey),
       }
       const result = await socialClient().revokeDevice(key, key.publicKeyHex, devicePublicKey)
-      await savePayload(passphrase, next)
+      await savePayload(pass, next)
       setDevices(next.devices ?? [])
-      clearIdentityCache(key.publicKeyHex)
+      clearIdentityCache(key.publicKeyHex, result.state ? (result.state as unknown as IdentityState) : undefined)
       if (result.state) setIdentity(result.state as unknown as IdentityState)
     },
     [key, savePayload],
@@ -291,7 +408,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const exportRecovery = useCallback(() => {
     if (!key) throw Error('Unlock your identity first.')
-    return b64uEncode(key.secretKey)
+    return payloadRef.current?.seed ?? b64uEncode(key.secretKey.slice(0, 32))
   }, [key])
 
   const value = useMemo<SessionValue>(
@@ -299,6 +416,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       status,
       backend,
       key,
+      ephemeral,
       identity,
       handle,
       devices,
@@ -320,6 +438,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       status,
       backend,
       key,
+      ephemeral,
       identity,
       handle,
       devices,

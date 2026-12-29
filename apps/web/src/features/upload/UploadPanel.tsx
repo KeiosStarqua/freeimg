@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowSquareOut, ArrowsClockwise, ImageSquare, UploadSimple, X } from '@phosphor-icons/react'
+import {
+  ArrowSquareOut,
+  ArrowsClockwise,
+  ImageSquare,
+  UploadSimple,
+  X,
+} from '@phosphor-icons/react'
 import { postRef, socialMediaContext, uploadPublicImage } from '@fimgur/core'
 import { mediaClient } from '../media/client.ts'
 import { prepareBrowserImage } from '../media/image.ts'
@@ -114,7 +120,7 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
     setStatus(`${statusLabel('local')} · ${item.file.name}`)
     try {
       const image = await prepareBrowserImage(item.file)
-      patch(id, { evidence: evidenceFor('publishing', statusLabel('publishing')), progress: null })
+      patch(id, { evidence: evidenceFor('publishing'), progress: null })
       setStatus(`${statusLabel('publishing')} · ${image.name}`)
       const key = session.key
       if (!key) throw Error('Unlock or create an identity before publishing a post.')
@@ -130,11 +136,11 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
               : null
           if (phase === 'SHARDS_PUT') {
             if (measured) verifiedBytes = measured.totalBytes
-            patch(id, { evidence: evidenceFor('publishing', statusLabel('publishing')), progress: measured })
+            patch(id, { evidence: evidenceFor('publishing'), progress: measured })
             setStatus(`${statusLabel('publishing')} · ${image.name}`)
           } else if (phase === 'VERIFYING' || phase === 'COMMIT_PENDING' || phase === 'COMMITTED') {
             patch(id, {
-              evidence: evidenceFor('acknowledged', statusLabel('acknowledged')),
+              evidence: evidenceFor('acknowledged'),
               progress: null,
             })
             setStatus(`${statusLabel('acknowledged')} · ${image.name}`)
@@ -161,16 +167,13 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
         visibility,
         ...(contentWarning.trim() ? { contentWarning: contentWarning.trim() } : {}),
       })
-      const evidence = evidenceFor('verified', statusLabel('verified'), {
+      const evidence = evidenceFor('verified', 'Client fetched and verified the expected content', {
         ...(verifiedBytes !== undefined ? { verifiedBytes } : {}),
         checkedAt: Date.now(),
       })
       const result: UploadResult = {
         token: out.shareToken,
-        link:
-          location.href.split('#')[0] +
-          '#/p/' +
-          postRef(key.publicKeyHex, published.postId),
+        link: location.href.split('#')[0] + '#/p/' + postRef(key.publicKeyHex, published.postId),
         previewUrl: URL.createObjectURL(new Blob([image.bytes], { type: image.mime })),
         name: image.name,
         width: image.width,
@@ -219,9 +222,8 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
 
   const addFiles = useCallback(
     (files: File[]) => {
-      if (busyRef.current) return
       if (!session.key) {
-        setNotice({ message: 'Unlock or create an identity in Settings before uploading a post.', tone: 'error' })
+        setNotice({ message: 'Preparing your identity — try again in a moment.', tone: 'error' })
         return
       }
       const accepted: QueueItem[] = []
@@ -237,24 +239,27 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
             file,
             thumbUrl: URL.createObjectURL(file),
             runState: 'pending',
-            evidence: evidenceFor('local', statusLabel('local')),
+            evidence: evidenceFor('local'),
             progress: null,
             error: '',
             result: null,
           })
         }
       }
-      if (accepted.length) commit([...itemsRef.current, ...accepted])
+      if (accepted.length) {
+        commit([...itemsRef.current, ...accepted])
+        setStatus(
+          `Uploading ${accepted.length} image${accepted.length > 1 ? 's' : ''}…`,
+        )
+        void runQueue()
+      }
       if (rejected.length) {
         const message = rejected.join('; ')
         setStatus(message)
         setNotice({ message, tone: 'error' })
-      } else if (accepted.length) {
-        setStatus(`${accepted.length} image${accepted.length > 1 ? 's' : ''} ready to upload.`)
       }
-      if (accepted.length) void runQueue()
     },
-    [commit, session.key],
+    [commit, session.key, title, description, tagsText, visibility, contentWarning],
   )
 
   function removeItem(id: string) {
@@ -272,7 +277,7 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
     if (busyRef.current) return
     patch(id, {
       runState: 'pending',
-      evidence: evidenceFor('local', statusLabel('local')),
+      evidence: evidenceFor('local'),
       progress: null,
       error: '',
     })
@@ -299,191 +304,255 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
 
   return (
     <>
-      <section className="f-section f-section--plain" aria-labelledby="upload-title">
-        <h2 id="upload-title" className="f-section-title">Upload</h2>
-        {session.status !== 'unlocked' ? (
-          <div className="f-card">
-            <p className="f-hint">
-              Uploading creates a signed social post plus its FreeMedia image. Unlock or create an identity to publish.
-            </p>
-            <div className="f-actions">
-              <a className="f-btn f-btn--primary" href="#settings">Open identity setup</a>
-            </div>
-          </div>
-        ) : (
-        <form className="f-col" aria-label="Post details" onSubmit={(e) => e.preventDefault()}>
-          <div className="f-grid-2">
-            <label className="f-field">
-              <span className="f-label">Title (optional — defaults to file name)</span>
-              <input className="f-input" type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
-            </label>
-            <label className="f-field">
-              <span className="f-label">Visibility</span>
-              <select className="f-select" value={visibility} onChange={(e) => setVisibility(e.target.value as any)}>
-                <option value="public">Public · listed in discovery</option>
-                <option value="unlisted">Unlisted · link only</option>
-              </select>
-            </label>
-          </div>
-          <label className="f-field">
-            <span className="f-label">Description (optional)</span>
-            <textarea className="f-textarea" value={description} onChange={(e) => setDescription(e.target.value)} />
-          </label>
-          <div className="f-grid-2">
-            <label className="f-field">
-              <span className="f-label">Tags (comma separated, optional)</span>
-              <input className="f-input" type="text" placeholder="nature, travel" value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
-            </label>
-            <label className="f-field">
-              <span className="f-label">Content warning (optional)</span>
-              <input className="f-input" type="text" value={contentWarning} onChange={(e) => setContentWarning(e.target.value)} />
-            </label>
-          </div>
-        </form>
-        )}
-        <div
-          className={'f-dropzone' + (dragging ? ' f-dropzone--active' : '')}
-          onDragOver={(e) => {
-            e.preventDefault()
-            setDragging(true)
-          }}
-          onDragLeave={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
-          }}
-          onDrop={(e) => {
-            e.preventDefault()
-            setDragging(false)
-            const files = Array.from(e.dataTransfer.files || [])
-            if (files.length) addFiles(files)
-          }}
-        >
-          <span className="f-dropzone-icon" aria-hidden="true"><ImageSquare size={24} /></span>
-          <p className="f-dropzone-title">Drop images here or paste from clipboard</p>
-          <p className="f-dropzone-sub">
-            PNG, JPEG, WebP or GIF · up to 20 MiB each · re-encoded to WebP (EXIF/GPS removed).
-            Public and immutable once published.
-          </p>
-          <input
-            ref={inputRef}
-            type="file"
-            accept={ACCEPT}
-            multiple
-            hidden
-            aria-label="Choose images to upload"
-            onChange={(e) => {
-              const files = Array.from(e.target.files || [])
-              e.target.value = ''
+      <div className="f-upload-layout">
+        <section className="f-card f-upload-main" aria-label="Upload images">
+          <div
+            className={'f-dropzone' + (dragging ? ' f-dropzone--active' : '')}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragging(false)
+              const files = Array.from(e.dataTransfer.files || [])
               if (files.length) addFiles(files)
             }}
-          />
-          <div className="f-actions">
-            <button
-              type="button"
-              className="f-btn f-btn--primary"
-              disabled={busy || session.status !== 'unlocked'}
-              onClick={() => inputRef.current?.click()}
-            >
-              <UploadSimple size={20} aria-hidden="true" />
-              Choose images
-            </button>
+          >
+            <span className="f-dropzone-icon" aria-hidden="true">
+              <ImageSquare size={26} />
+            </span>
+            <p className="f-dropzone-title">Drop images here, paste, or choose files</p>
+            <p className="f-dropzone-sub">
+              PNG, JPEG, WebP or GIF · up to 20 MiB each · re-encoded to WebP with EXIF/GPS removed.
+              Images are public and immutable once published.
+            </p>
+            <input
+              ref={inputRef}
+              type="file"
+              accept={ACCEPT}
+              multiple
+              hidden
+              aria-label="Choose images to upload"
+              onChange={(e) => {
+                const files = Array.from(e.target.files || [])
+                e.target.value = ''
+                if (files.length) addFiles(files)
+              }}
+            />
+            <div className="f-actions">
+              <button
+                type="button"
+                className="f-btn f-btn--primary"
+                disabled={busy}
+                onClick={() => inputRef.current?.click()}
+              >
+                <UploadSimple size={20} aria-hidden="true" />
+                Choose images
+              </button>
+            </div>
           </div>
-        </div>
 
-        {items.length > 0 && (
-          <div className="f-queue" aria-label="Upload queue">
-            {items.map((item) => {
-              const measured = item.progress
-              const pct = measured ? Math.min(100, Math.round((measured.doneBytes / measured.totalBytes) * 100)) : null
-              const showProgress =
-                item.runState === 'running' &&
-                (item.evidence.phase === 'publishing' || item.evidence.phase === 'acknowledged')
-              return (
-                <div key={item.id} className="f-queue-item">
-                  <img className="f-queue-thumb" src={item.thumbUrl} alt="" />
-                  <div className="f-queue-info">
-                    <div className="f-queue-head">
-                      <span className="f-queue-name" title={item.file.name}>{item.file.name}</span>
-                      <span className="f-meta">{formatBytes(item.file.size)}</span>
-                      <StatusBadge evidence={item.evidence} />
-                    </div>
-                    {showProgress && (
-                      <div
-                        className={'f-progress' + (measured ? '' : ' f-progress--indeterminate')}
-                        role="progressbar"
-                        aria-label={`Upload progress for ${item.file.name}`}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        {...(pct === null ? {} : { 'aria-valuenow': pct })}
-                      >
-                        <div className="f-progress-bar" style={pct === null ? undefined : { width: pct + '%' }} />
+          {items.length > 0 && (
+            <div className="f-queue" aria-label="Upload queue">
+              <div className="f-queue-bar">
+                <h2 className="f-section-title f-section-title--sm">
+                  {busy
+                    ? 'Publishing…'
+                    : `${items.length} image${items.length > 1 ? 's' : ''}`}
+                </h2>
+              </div>
+              {items.map((item) => {
+                const measured = item.progress
+                const pct = measured
+                  ? Math.min(100, Math.round((measured.doneBytes / measured.totalBytes) * 100))
+                  : null
+                const showProgress =
+                  item.runState === 'running' &&
+                  (item.evidence.phase === 'publishing' || item.evidence.phase === 'acknowledged')
+                return (
+                  <div key={item.id} className="f-queue-item">
+                    <img className="f-queue-thumb" src={item.thumbUrl} alt="" />
+                    <div className="f-queue-info">
+                      <div className="f-queue-head">
+                        <span className="f-queue-name" title={item.file.name}>
+                          {item.file.name}
+                        </span>
+                        <span className="f-meta">{formatBytes(item.file.size)}</span>
+                        <StatusBadge evidence={item.evidence} />
                       </div>
-                    )}
-                    {item.error && <p className="f-error-text">{item.error}</p>}
-                    {item.result && (
-                      <p className="f-meta">
-                        {item.result.width}×{item.result.height} ·{' '}
-                        <a
-                          href={
-                            item.result.authorId && item.result.postId
-                              ? '#/p/' + postRef(item.result.authorId, item.result.postId)
-                              : '#i=' + item.result.token
-                          }
+                      {showProgress && (
+                        <div
+                          className={'f-progress' + (measured ? '' : ' f-progress--indeterminate')}
+                          role="progressbar"
+                          aria-label={`Upload progress for ${item.file.name}`}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          {...(pct === null ? {} : { 'aria-valuenow': pct })}
                         >
-                          {item.result.postId ? 'Open post' : 'Open image page'}
-                        </a>
-                      </p>
-                    )}
-                  </div>
-                  <div className="f-actions">
-                    {item.runState === 'failed' && (
+                          <div
+                            className="f-progress-bar"
+                            style={pct === null ? undefined : { width: pct + '%' }}
+                          />
+                        </div>
+                      )}
+                      {item.error && (
+                        <p className="f-error-text" role="alert">
+                          {item.error}
+                        </p>
+                      )}
+                      {item.result && (
+                        <p className="f-meta">
+                          {item.result.width}×{item.result.height} ·{' '}
+                          <a
+                            href={
+                              item.result.authorId && item.result.postId
+                                ? '#/p/' + postRef(item.result.authorId, item.result.postId)
+                                : '#i=' + item.result.token
+                            }
+                          >
+                            {item.result.postId ? 'Open post' : 'Open image page'}
+                          </a>
+                        </p>
+                      )}
+                    </div>
+                    <div className="f-actions">
+                      {item.runState === 'failed' && (
+                        <IconButton
+                          label={`Retry upload for ${item.file.name}`}
+                          disabled={busy}
+                          onClick={() => retryItem(item.id)}
+                        >
+                          <ArrowsClockwise size={20} aria-hidden="true" />
+                        </IconButton>
+                      )}
+                      {item.runState === 'done' && item.result && (
+                        <button
+                          type="button"
+                          className="f-btn f-btn--secondary f-btn--sm"
+                          onClick={() => showShare(item.result!, item.evidence)}
+                        >
+                          Share
+                        </button>
+                      )}
                       <IconButton
-                        label={`Retry upload for ${item.file.name}`}
-                        disabled={busy}
-                        onClick={() => retryItem(item.id)}
+                        label={`Remove ${item.file.name} from queue`}
+                        className="f-btn--danger"
+                        disabled={item.runState === 'running'}
+                        onClick={() => removeItem(item.id)}
                       >
-                        <ArrowsClockwise size={20} aria-hidden="true" />
+                        <X size={20} aria-hidden="true" />
                       </IconButton>
-                    )}
-                    {item.runState === 'done' && item.result && (
-                      <button
-                        type="button"
-                        className="f-btn f-btn--secondary"
-                        onClick={() => showShare(item.result!, item.evidence)}
-                      >
-                        Share
-                      </button>
-                    )}
-                    <IconButton
-                      label={`Remove ${item.file.name} from queue`}
-                      className="f-btn--danger"
-                      disabled={item.runState === 'running'}
-                      onClick={() => removeItem(item.id)}
-                    >
-                      <X size={20} aria-hidden="true" />
-                    </IconButton>
+                    </div>
                   </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
+                )
+              })}
+            </div>
+          )}
 
-        <p className="f-hint" role="status" aria-live="polite">{status}</p>
-        <p className="f-hint">
-          Retry resumes the same upload where the node acknowledged it. Removing an item only clears it from this queue —
-          published images cannot be deleted from Freenet, and publication does not guarantee permanent retention.
-        </p>
-      </section>
+          <p className="f-hint" role="status" aria-live="polite">
+            {status}
+          </p>
+          <p className="f-hint">
+            Retry resumes the same upload where the node acknowledged it. Removing an item only clears
+            it from this queue — published images cannot be deleted from Freenet, and publication does
+            not guarantee permanent retention.
+          </p>
+        </section>
+
+        <details className="f-card f-upload-options">
+          <summary className="f-upload-options-summary">Post options (optional)</summary>
+          <form className="f-col" aria-label="Post details" onSubmit={(e) => e.preventDefault()}>
+            <label className="f-field">
+              <span className="f-label">Title</span>
+              <input
+                className="f-input"
+                type="text"
+                placeholder="Defaults to the file name"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </label>
+            <label className="f-field">
+              <span className="f-label">Description (optional)</span>
+              <textarea
+                className="f-textarea"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </label>
+            <label className="f-field">
+              <span className="f-label">Tags (comma separated, optional)</span>
+              <input
+                className="f-input"
+                type="text"
+                placeholder="nature, travel"
+                value={tagsText}
+                onChange={(e) => setTagsText(e.target.value)}
+              />
+            </label>
+            <fieldset className="f-field f-fieldset">
+              <legend className="f-label">Visibility</legend>
+              <div className="f-choice-grid">
+                <label className={'f-choice' + (visibility === 'public' ? ' f-choice--selected' : '')}>
+                  <input
+                    type="radio"
+                    name="post-visibility"
+                    checked={visibility === 'public'}
+                    onChange={() => setVisibility('public')}
+                  />
+                  <span>
+                    <strong>Public</strong>
+                    <span className="f-choice-desc">Listed in discovery indexes</span>
+                  </span>
+                </label>
+                <label className={'f-choice' + (visibility === 'unlisted' ? ' f-choice--selected' : '')}>
+                  <input
+                    type="radio"
+                    name="post-visibility"
+                    checked={visibility === 'unlisted'}
+                    onChange={() => setVisibility('unlisted')}
+                  />
+                  <span>
+                    <strong>Unlisted</strong>
+                    <span className="f-choice-desc">Link only · not in discovery</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+            <label className="f-field">
+              <span className="f-label">Content warning (optional)</span>
+              <input
+                className="f-input"
+                type="text"
+                value={contentWarning}
+                onChange={(e) => setContentWarning(e.target.value)}
+              />
+            </label>
+          </form>
+        </details>
+      </div>
 
       {share && (
-        <section className="f-card" aria-labelledby="share-title">
-          <h2 id="share-title" className="f-section-title">Share post</h2>
+        <section className="f-card f-share-card" aria-labelledby="share-title">
+          <div className="f-card-head">
+            <h2 id="share-title" className="f-section-title">Share post</h2>
+            <p className="f-hint">
+              Signed post on Freenet · the image lives in immutable FreeMedia objects bound to your
+              identity. Availability reflects the last check.
+            </p>
+          </div>
           <div className="f-share">
             <img className="f-share-preview" src={share.result.previewUrl} alt={share.result.name} />
             <div className="f-col">
               <div className="f-row">
                 <StatusBadge evidence={share.evidence} />
-                <span className="f-meta">{share.result.width}×{share.result.height}</span>
+                <span className="f-meta">
+                  {share.result.width}×{share.result.height}
+                </span>
               </div>
               <label className="f-field">
                 <span className="f-label">Post link</span>
@@ -497,15 +566,22 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
                 />
               </label>
               <div className="f-share-actions">
-                <CopyButton value={share.result.link} label="Copy post link" onCopied={confirmCopy} />
-                <a className="f-btn f-btn--secondary" href={'#/p/' + (share.result.authorId ?? '') + ':' + (share.result.postId ?? '')}>
-                  <ArrowSquareOut size={20} aria-hidden="true" />
+                <CopyButton
+                  value={share.result.link}
+                  label="Copy post link"
+                  copiedLabel="Copied link"
+                  onCopied={confirmCopy}
+                />
+                <a
+                  className="f-btn f-btn--secondary"
+                  href={
+                    '#/p/' + (share.result.authorId ?? '') + ':' + (share.result.postId ?? '')
+                  }
+                >
+                  <ArrowSquareOut size={18} aria-hidden="true" />
                   Open post
                 </a>
               </div>
-              <p className="f-hint">
-                Signed post on Freenet · the image lives in immutable FreeMedia objects bound to your identity, so share the post link. Uploaded and verified, availability reflects the last check.
-              </p>
               <ContractDetails evidence={share.evidence} />
             </div>
           </div>

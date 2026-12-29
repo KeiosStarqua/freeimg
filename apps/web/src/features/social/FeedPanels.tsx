@@ -1,16 +1,25 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   ArrowsClockwise,
+  BookmarkSimple,
   Compass,
   MagnifyingGlass,
   ShieldWarning,
   TrendUp,
   UserCircle,
   Users,
+  WarningCircle,
 } from '@phosphor-icons/react'
 import { parseFimgurRoute, postRef } from '@fimgur/core'
-import { EmptyState } from '../ui/components.tsx'
-import { IdentityName, PostGrid, loadIdentityState } from './components.tsx'
+import { EmptyState, CopyButton } from '../ui/components.tsx'
+import {
+  IdentityAvatar,
+  IdentityBanner,
+  IdentityName,
+  PostGrid,
+  PostGridSkeleton,
+  loadIdentityState,
+} from './components.tsx'
 import { useSession } from './session.tsx'
 import {
   collectDiscovery,
@@ -26,6 +35,7 @@ import {
   readRecentJournal,
   readFollowState,
   resolveHandleQuery,
+  searchIndexFeed,
   setBlock,
   setFollow,
   setMute,
@@ -72,6 +82,10 @@ async function moderateFeed(items: FeedItem[]): Promise<FeedItem[]> {
 
 const TOPICS = ['photography', 'art', 'anime', 'memes', 'gaming', 'nature'] as const
 
+function FeedSkeleton() {
+  return <PostGridSkeleton count={8} />
+}
+
 function FeedShell({
   title,
   subtitle,
@@ -90,24 +104,42 @@ function FeedShell({
   extra?: ReactNode
 }) {
   return (
-    <section className="f-explore" aria-labelledby="f-feed-title">
-      <div className="f-explore-head">
-        <div className="f-page-head">
+    <section className="f-page" aria-labelledby="f-feed-title">
+      <div className="f-page-head f-page-head--row">
+        <div>
           <h1 id="f-feed-title" className="f-page-title">{title}</h1>
           <p className="f-page-sub">{subtitle}</p>
         </div>
-        <div className="f-explore-controls">
+        <div className="f-page-actions">
           {onRefresh && (
-            <button type="button" className="f-btn f-btn--secondary" onClick={onRefresh} disabled={loading}>
+            <button
+              type="button"
+              className="f-btn f-btn--secondary"
+              onClick={onRefresh}
+              disabled={loading}
+              aria-busy={loading || undefined}
+            >
               <ArrowsClockwise size={18} aria-hidden="true" />
-              Refresh
+              <span>Refresh</span>
             </button>
           )}
         </div>
       </div>
       {extra}
-      {error && <p className="f-error-text">{error}</p>}
-      {loading ? <p className="f-hint" role="status">Reading contracts from Freenet…</p> : children}
+      {error && (
+        <div className="f-alert f-alert--error" role="alert">
+          <WarningCircle size={20} aria-hidden="true" />
+          <div>
+            <p>{error}</p>
+            {onRefresh && (
+              <button type="button" className="f-btn f-btn--secondary f-btn--sm" onClick={onRefresh}>
+                Try again
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {loading ? <FeedSkeleton /> : children}
     </section>
   )
 }
@@ -116,23 +148,56 @@ export function ExplorePanel() {
   const session = useSession()
   const ownId = session.identity?.publicKey
   const publishers = useMemo(() => knownPublishers(ownId), [ownId, session.status])
-  const feed = useLoad(async () => moderateFeed(await loadFeed(publishers, 'latest', 'all')), [publishers.join(','), session.status], [] as FeedItem[])
+  const [sort, setSort] = useState<'latest' | 'top'>('latest')
+  const feed = useLoad(
+    async () => {
+      const primary = await moderateFeed(await loadFeed(publishers, sort, 'all'))
+      if (primary.length || sort === 'latest') return primary
+      const fallback = await moderateFeed(await loadFeed(publishers, 'latest', 'all'))
+      return fallback.sort(
+        (a, b) =>
+          b.entry.scoreEstimate - a.entry.scoreEstimate || b.post.createdAt - a.post.createdAt,
+      )
+    },
+    [publishers.join(','), session.status, sort],
+    [] as FeedItem[],
+  )
   return (
     <FeedShell
       title="Explore"
-      subtitle="Public posts published to discovery indexes by the publishers you follow and your own identity."
+      subtitle="Public posts from the publishers you follow and your own identity."
       loading={feed.loading}
       error={feed.error}
       onRefresh={feed.refresh}
       extra={
-        <div className="f-chip-row" role="group" aria-label="Topics">
-          {TOPICS.map((topic) => (
-            <a key={topic} className="f-chip" href={'#/tag/' + topic}>
-              {topic}
-            </a>
-          ))}
-          <a className="f-chip" href="#/trending">Trending</a>
-          <a className="f-chip" href="#/following">Following</a>
+        <div className="f-toolbar">
+          <div className="f-segmented" role="group" aria-label="Sort posts">
+            <button
+              type="button"
+              className="f-segment"
+              aria-pressed={sort === 'latest'}
+              onClick={() => setSort('latest')}
+            >
+              Latest
+            </button>
+            <button
+              type="button"
+              className="f-segment"
+              aria-pressed={sort === 'top'}
+              onClick={() => setSort('top')}
+            >
+              Top
+            </button>
+          </div>
+          <div className="f-chip-row" role="group" aria-label="Topics">
+            {TOPICS.map((topic) => (
+              <a key={topic} className="f-chip" href={'#/tag/' + topic}>
+                {topic}
+              </a>
+            ))}
+            <a className="f-chip" href="#/trending">Trending</a>
+            <a className="f-chip" href="#/following">Following</a>
+          </div>
         </div>
       }
     >
@@ -142,8 +207,13 @@ export function ExplorePanel() {
         <EmptyState
           icon={<Compass size={28} aria-hidden="true" />}
           title="No public posts in your discovery indexes yet"
-          description="Follow a publisher or publish a post with tags. Discovery indexes are signed contract states, not a central server."
-          action={<a className="f-btn f-btn--primary" href="#upload">Upload a post</a>}
+          description="Publish a post with tags, follow an identity, or add an indexer publisher in Settings. Discovery indexes are signed contract states, not a central server."
+          action={
+            <div className="f-actions f-actions--center">
+              <a className="f-btn f-btn--primary" href="#upload">Upload a post</a>
+              <a className="f-btn f-btn--secondary" href="#settings">Add a publisher</a>
+            </div>
+          }
         />
       )}
     </FeedShell>
@@ -156,6 +226,8 @@ export function TrendingPanel() {
   const publishers = useMemo(() => knownPublishers(ownId), [ownId, session.status])
   const feed = useLoad(
     async () => {
+      const ranked = await moderateFeed(await loadFeed(publishers, 'trending', 'all', 60))
+      if (ranked.length) return ranked
       const items = await moderateFeed(await loadFeed(publishers, 'latest', 'all', 60))
       const scores = new Map<string, number>()
       for (const entry of await collectDiscovery(publishers, 'latest', 'all')) {
@@ -173,7 +245,7 @@ export function TrendingPanel() {
   return (
     <FeedShell
       title="Trending"
-      subtitle="Ranked by the scoreEstimate field in signed discovery entries, then by recency."
+      subtitle="Ranked by signed trending discovery indexes; falls back to score estimates in latest indexes when no indexer covers you."
       loading={feed.loading}
       error={feed.error}
       onRefresh={feed.refresh}
@@ -185,7 +257,7 @@ export function TrendingPanel() {
           icon={<TrendUp size={28} aria-hidden="true" />}
           title="Nothing to trend yet"
           description="Trending needs public discovery entries with score estimates from the publishers you follow."
-          action={<a className="f-btn f-btn--primary" href="#explore">Go to Explore</a>}
+          action={<a className="f-btn f-btn--primary" href="#/explore">Go to Explore</a>}
         />
       )}
     </FeedShell>
@@ -204,7 +276,9 @@ export function FollowingPanel() {
     async () => {
       const userItems = await moderateFeed(await loadFeed(following, 'latest', 'all'))
       const tagItems = (
-        await Promise.all(followingTags.map((tag) => loadFeed(publishers, 'tag', tag, 24).catch(() => [] as FeedItem[])))
+        await Promise.all(
+          followingTags.map((tag) => loadFeed(publishers, 'tag', tag, 24).catch(() => [] as FeedItem[])),
+        )
       ).flat()
       const merged = new Map<string, FeedItem>()
       for (const item of [...userItems, ...tagItems]) {
@@ -223,15 +297,30 @@ export function FollowingPanel() {
       loading={feed.loading}
       error={feed.error}
       onRefresh={feed.refresh}
+      extra={
+        followingTags.length > 0 ? (
+          <div className="f-chip-row" aria-label="Followed tags">
+            {followingTags.map((tag) => (
+              <a key={tag} className="f-chip" href={'#/tag/' + tag}>
+                #{tag}
+              </a>
+            ))}
+          </div>
+        ) : undefined
+      }
     >
       {feed.data.length ? (
         <PostGrid posts={feed.data.map((f) => f.post)} />
       ) : (
         <EmptyState
           icon={<Users size={28} aria-hidden="true" />}
-          title={following.length || followingTags.length ? 'No posts from followed identities or tags' : 'You are not following anyone yet'}
+          title={
+            following.length || followingTags.length
+              ? 'No posts from followed identities or tags'
+              : 'You are not following anyone yet'
+          }
           description="Open a profile and press Follow, or follow a tag from a tag page; signed social-edge records drive this feed."
-          action={<a className="f-btn f-btn--primary" href="#explore">Find profiles</a>}
+          action={<a className="f-btn f-btn--primary" href="#/explore">Find profiles</a>}
         />
       )}
     </FeedShell>
@@ -282,7 +371,8 @@ export function TagPanel({ tag }: { tag: string }) {
         <div className="f-row">
           <button
             type="button"
-            className="f-btn f-btn--secondary"
+            className={'f-btn ' + (followingTag ? 'f-btn--secondary' : 'f-btn--primary')}
+            aria-pressed={followingTag}
             disabled={!session.key || !valid}
             onClick={() => {
               if (!session.key) return
@@ -298,7 +388,11 @@ export function TagPanel({ tag }: { tag: string }) {
             {followingTag ? 'Following tag' : 'Follow tag'}
           </button>
           {!session.key && <span className="f-hint">Unlock an identity to follow tags.</span>}
-          {notice && <span className="f-hint" role="status">{notice}</span>}
+          {notice && (
+            <span className="f-inline-note" role="status">
+              {notice}
+            </span>
+          )}
         </div>
       }
     >
@@ -308,8 +402,8 @@ export function TagPanel({ tag }: { tag: string }) {
         <EmptyState
           icon={<MagnifyingGlass size={28} aria-hidden="true" />}
           title="No posts under this tag"
-          description="Tags are discovered from signed tag indexes published by the identity that created the post."
-          action={<a className="f-btn f-btn--primary" href="#explore">Back to Explore</a>}
+          description="Tags are discovered from signed tag indexes published by the identity that created the post or an indexer publisher."
+          action={<a className="f-btn f-btn--primary" href="#/explore">Back to Explore</a>}
         />
       )}
     </FeedShell>
@@ -327,6 +421,8 @@ export function SearchPanel({ query }: { query: string }) {
       const q = query.trim().toLowerCase()
       if (!q) return { items: [] as FeedItem[], handle: null as { owner: string; handle: string } | null }
       const handle = await resolveHandleQuery(q)
+      const indexed = await searchIndexFeed(publishers, q, 80).catch(() => null)
+      if (indexed) return { items: await moderateFeed(indexed), handle }
       const all = await loadFeed(publishers, 'latest', 'all', 80)
       const items = (await moderateFeed(all)).filter(({ post }) =>
         `${post.title}\n${post.description}\n${post.tags.join(' ')}`.toLowerCase().includes(q),
@@ -339,39 +435,45 @@ export function SearchPanel({ query }: { query: string }) {
   return (
     <FeedShell
       title="Search"
-      subtitle="Search titles, descriptions and tags across public posts from your discovery publishers, or resolve @handles."
+      subtitle="Search signed search indexes from your publishers (or scan their latest indexes), and resolve @handles."
       loading={result.loading}
       error={result.error}
       onRefresh={result.refresh}
       extra={
         <form
-          className="f-row"
+          className="f-search-inline"
+          role="search"
           onSubmit={(e) => {
             e.preventDefault()
             const q = text.trim()
             location.hash = '#/search?q=' + encodeURIComponent(q)
           }}
         >
+          <span className="f-search-icon" aria-hidden="true">
+            <MagnifyingGlass size={18} />
+          </span>
           <input
             className="f-input"
-            style={{ maxWidth: '28rem' }}
             type="search"
             placeholder="Search titles, tags, or @handle"
             aria-label="Search"
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
-          <button className="f-btn f-btn--primary">Search</button>
+          <button className="f-btn f-btn--primary" type="submit">Search</button>
         </form>
       }
     >
       {result.data.handle && (
-        <section className="f-card">
-          <p className="f-hint">Handle claim resolved</p>
-          <p>
-            <strong>@{result.data.handle.handle}</strong> →{' '}
-            <a href={'#/u/' + result.data.handle.owner}>{result.data.handle.owner}</a>
-          </p>
+        <section className="f-handle-card" aria-label="Resolved handle">
+          <IdentityAvatar identityId={result.data.handle.owner} size={44} />
+          <div className="f-handle-info">
+            <p className="f-meta">Handle claim resolved</p>
+            <p>
+              <strong>@{result.data.handle.handle}</strong>{' '}
+              <a href={'#/u/' + result.data.handle.owner}>View profile</a>
+            </p>
+          </div>
         </section>
       )}
       {result.data.items.length ? (
@@ -379,8 +481,19 @@ export function SearchPanel({ query }: { query: string }) {
       ) : (
         <EmptyState
           icon={<MagnifyingGlass size={28} aria-hidden="true" />}
-          title={query.trim() ? 'No matching posts' : 'Enter a search query'}
-          description="Search covers discovery indexes from publishers you follow plus your own identity."
+          title={query.trim() ? 'No matching posts' : 'Search Fimgur'}
+          description="Search covers discovery indexes from publishers you follow plus your own identity. Try a title, a tag, or an @handle."
+          action={
+            !query.trim() ? (
+              <div className="f-chip-row f-chip-row--center">
+                {TOPICS.slice(0, 4).map((topic) => (
+                  <a key={topic} className="f-chip" href={'#/tag/' + topic}>
+                    #{topic}
+                  </a>
+                ))}
+              </div>
+            ) : undefined
+          }
         />
       )}
     </FeedShell>
@@ -457,123 +570,194 @@ export function ProfilePanel({ identityId }: { identityId: string }) {
       setNotice(friendlySocialError(e))
     }
   }
-  return (
-    <FeedShell
-      title={id ? (id.displayName || '@' + id.username) : 'Profile'}
-      subtitle={id ? '@' + id.username + ' · ' + identityId : identityId}
-      loading={profile.loading}
-      error={profile.error}
-      onRefresh={profile.refresh}
-    >
-      {profile.data.identity ? (
-        <section className="f-card">
-          <div className="f-row" style={{ justifyContent: 'space-between' }}>
-            <div className="f-col">
-              <p className="f-meta">
-                <IdentityName id={identityId} link={false} showId /> · revision {id!.revision} · epoch {id!.deviceEpoch}
-              </p>
-              {id!.bio && <p>{id!.bio}</p>}
-              {id!.links.length > 0 && (
-                <ul className="f-list">
-                  {id!.links.map((link) => (
-                    <li key={link}>
-                      {/^https?:\/\//i.test(link) ? (
-                        <a href={link} target="_blank" rel="noopener noreferrer">{link}</a>
-                      ) : (
-                        <span className="f-mono">{link}</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <div className="f-actions">
-              {isSelf ? (
-                <a className="f-btn f-btn--primary" href="#settings">Edit profile</a>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="f-btn f-btn--primary"
-                    disabled={!session.key}
-                    onClick={() =>
-                      act(async () => {
-                        if (!session.key) throw Error('Unlock an identity to follow.')
-                        await setFollow(session.key, identityId, !following)
-                        setFollowing(!following)
-                      }, following ? 'Unfollowed.' : 'Followed.')
-                    }
-                  >
-                    {following ? 'Following' : 'Follow'}
-                  </button>
-                  <button
-                    type="button"
-                    className="f-btn f-btn--secondary"
-                    disabled={!session.key}
-                    onClick={() =>
-                      act(async () => {
-                        if (!session.key) throw Error('Unlock an identity to mute.')
-                        await setMute(session.key, identityId, !muted)
-                        setMuted(!muted)
-                      }, muted ? 'Unmuted.' : 'Muted.')
-                    }
-                  >
-                    {muted ? 'Unmute' : 'Mute'}
-                  </button>
-                  <button
-                    type="button"
-                    className="f-btn f-btn--danger"
-                    disabled={!session.key}
-                    onClick={() =>
-                      act(async () => {
-                        if (!session.key) throw Error('Unlock an identity to block.')
-                        await setBlock(session.key, identityId, !blocked)
-                        setBlocked(!blocked)
-                      }, blocked ? 'Unblocked.' : 'Blocked; their posts are hidden in feeds.')
-                    }
-                  >
-                    {blocked ? 'Unblock' : 'Block'}
-                  </button>
-                  <a className="f-btn f-btn--secondary" href={'#messages?to=' + identityId}>Message</a>
-                </>
-              )}
+
+  if (profile.loading) {
+    return (
+      <div className="f-page">
+        <div className="f-profile-hero f-skeleton-card" aria-hidden="true">
+          <div className="f-skeleton f-skeleton-banner" />
+          <div className="f-profile-identity">
+            <div className="f-skeleton f-skeleton-avatar" />
+            <div className="f-col" style={{ flex: 1 }}>
+              <div className="f-skeleton f-skeleton-line" style={{ width: '36%' }} />
+              <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '24%' }} />
+              <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '52%' }} />
             </div>
           </div>
-          {!session.key && !isSelf && <p className="f-hint">Unlock an identity in Settings to follow, mute, block or message.</p>}
-          {notice && <p className="f-hint" role="status">{notice}</p>}
-        </section>
+        </div>
+        <PostGridSkeleton count={8} />
+      </div>
+    )
+  }
+
+  return (
+    <section className="f-page" aria-labelledby="profile-title">
+      {profile.error && (
+        <div className="f-alert f-alert--error" role="alert">
+          <WarningCircle size={20} aria-hidden="true" />
+          <div>
+            <p>{profile.error}</p>
+            <button type="button" className="f-btn f-btn--secondary f-btn--sm" onClick={profile.refresh}>
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
+      {id ? (
+        <>
+          <div className="f-profile-hero">
+            <IdentityBanner identityId={identityId} alt={`${id.displayName || id.username} banner`} />
+            <div className="f-profile-identity">
+              <IdentityAvatar
+                identityId={identityId}
+                size={96}
+                link={false}
+                className="f-profile-avatar"
+              />
+              <div className="f-profile-text">
+                <h1 id="profile-title" className="f-page-title">
+                  {id.displayName || '@' + id.username}
+                </h1>
+                <p className="f-profile-handle">
+                  <strong>@{id.username}</strong>
+                  <span className="f-meta"> · {identityId.slice(0, 12)}…</span>
+                  <CopyButton value={identityId} label="Copy ID" copiedLabel="Copied" />
+                </p>
+                {id.bio && <p className="f-profile-bio">{id.bio}</p>}
+                {id.links.length > 0 && (
+                  <ul className="f-profile-links">
+                    {id.links.map((link) => (
+                      <li key={link}>
+                        {/^https?:\/\//i.test(link) ? (
+                          <a href={link} target="_blank" rel="noopener noreferrer">
+                            {link}
+                          </a>
+                        ) : (
+                          <span className="f-mono">{link}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div className="f-profile-actions">
+                {isSelf ? (
+                  <a className="f-btn f-btn--primary" href="#settings">Edit profile</a>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className={'f-btn ' + (following ? 'f-btn--secondary' : 'f-btn--primary')}
+                      aria-pressed={following}
+                      disabled={!session.key}
+                      onClick={() =>
+                        act(async () => {
+                          if (!session.key) throw Error('Unlock an identity to follow.')
+                          await setFollow(session.key, identityId, !following)
+                          setFollowing(!following)
+                        }, following ? 'Unfollowed.' : 'Followed.')
+                      }
+                    >
+                      {following ? 'Following' : 'Follow'}
+                    </button>
+                    <a className="f-btn f-btn--secondary" href={'#messages?to=' + identityId}>
+                      Message
+                    </a>
+                    <details className="f-menu">
+                      <summary className="f-btn f-btn--secondary">More</summary>
+                      <div className="f-menu-panel">
+                        <button
+                          type="button"
+                          className="f-menu-item"
+                          disabled={!session.key}
+                          onClick={() =>
+                            act(async () => {
+                              if (!session.key) throw Error('Unlock an identity to mute.')
+                              await setMute(session.key, identityId, !muted)
+                              setMuted(!muted)
+                            }, muted ? 'Unmuted.' : 'Muted.')
+                          }
+                        >
+                          {muted ? 'Unmute' : 'Mute'}
+                        </button>
+                        <button
+                          type="button"
+                          className="f-menu-item f-menu-item--danger"
+                          disabled={!session.key}
+                          onClick={() =>
+                            act(async () => {
+                              if (!session.key) throw Error('Unlock an identity to block.')
+                              await setBlock(session.key, identityId, !blocked)
+                              setBlocked(!blocked)
+                            }, blocked ? 'Unblocked.' : 'Blocked; their posts are hidden in feeds.')
+                          }
+                        >
+                          {blocked ? 'Unblock' : 'Block'}
+                        </button>
+                      </div>
+                    </details>
+                  </>
+                )}
+              </div>
+            </div>
+            {!session.key && !isSelf && (
+              <p className="f-hint f-profile-note">Unlock an identity in Settings to follow, mute, block or message.</p>
+            )}
+            {notice && (
+              <p className="f-inline-note" role="status">
+                {notice}
+              </p>
+            )}
+          </div>
+
+          <div className="f-section-head">
+            <h2 className="f-section-title">Posts</h2>
+            {profile.data.posts.length > 0 && (
+              <span className="f-meta">{profile.data.posts.length} verified</span>
+            )}
+          </div>
+          {profile.data.posts.length > 0 ? (
+            <PostGrid posts={profile.data.posts} />
+          ) : (
+            <EmptyState
+              icon={<UserCircle size={28} aria-hidden="true" />}
+              title="No public posts yet"
+              description="Public posts published by this identity appear here once they are readable from discovery indexes or the journal."
+              action={isSelf ? <a className="f-btn f-btn--primary" href="#upload">Upload a post</a> : undefined}
+            />
+          )}
+
+          {profile.data.journal.length > 0 && (
+            <details className="f-card f-advanced">
+              <summary>Activity log ({profile.data.journal.length})</summary>
+              <ul className="f-list f-activity-list">
+                {profile.data.journal.slice(0, 20).map((entry) => {
+                  const postId = parseJournalPostId(entry, identityId)
+                  return (
+                    <li key={entry.eventId} className="f-row f-activity-row">
+                      <span className="f-meta">{shortTime(entry.timestamp)}</span>
+                      <span className="f-chip-label">{entry.type}</span>
+                      {postId ? (
+                        <a href={'#/p/' + postRef(identityId, postId)}>post {postId}</a>
+                      ) : (
+                        <span className="f-mono">{entry.target}</span>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </details>
+          )}
+        </>
       ) : (
-        !profile.loading && (
-          <EmptyState
-            icon={<UserCircle size={28} aria-hidden="true" />}
-            title="Identity not found"
-            description="No identity state exists for this public key on the network yet."
-          />
-        )
+        <EmptyState
+          icon={<UserCircle size={28} aria-hidden="true" />}
+          title="Identity not found"
+          description="No identity state exists for this public key on the network yet."
+          action={<a className="f-btn f-btn--primary" href="#/explore">Back to Explore</a>}
+        />
       )}
-      {profile.data.posts.length > 0 && <PostGrid posts={profile.data.posts} />}
-      {profile.data.journal.length > 0 && (
-        <section className="f-card">
-          <h2 className="f-section-title">Journal</h2>
-          <ul className="f-list">
-            {profile.data.journal.slice(0, 20).map((entry) => {
-              const postId = parseJournalPostId(entry, identityId)
-              return (
-                <li key={entry.eventId} className="f-row">
-                  <span className="f-meta">{shortTime(entry.timestamp)}</span>
-                  <span>{entry.type}</span>
-                  {postId ? (
-                    <a href={'#/p/' + postRef(identityId, postId)}>post {postId}</a>
-                  ) : (
-                    <span className="f-mono">{entry.target}</span>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      )}
-    </FeedShell>
+    </section>
   )
 }
 
@@ -587,11 +771,21 @@ export function CollectionPanel({ owner, collectionId }: { owner: string; collec
         if (!state) return null
         const s = state as unknown as any
         if (s.visibility === 'private') throw Error('This collection is private; only its owner can decrypt it.')
-        return { name: s.name as string, description: s.description as string | undefined, visibility: s.visibility as string, entries: s.entries as any[] }
+        return {
+          name: s.name as string,
+          description: s.description as string | undefined,
+          visibility: s.visibility as string,
+          entries: s.entries as any[],
+        }
       }
       const plain = await readCollectionPlain(session.key!, owner, collectionId)
       if (!plain) return null
-      return { name: plain.name, description: plain.description, visibility: plain.visibility, entries: plain.entries }
+      return {
+        name: plain.name,
+        description: plain.description,
+        visibility: plain.visibility,
+        entries: plain.entries,
+      }
     },
     [owner, collectionId, session.key?.publicKeyHex, session.status],
     null as { name: string; description?: string; visibility: string; entries: any[] } | null,
@@ -614,7 +808,11 @@ export function CollectionPanel({ owner, collectionId }: { owner: string; collec
         if (!post) {
           if (!discovered) {
             discovered = new Map()
-            for (const e of await collectDiscovery(knownPublishers(session.identity?.publicKey), 'latest', 'all')) {
+            for (const e of await collectDiscovery(
+              knownPublishers(session.identity?.publicKey),
+              'latest',
+              'all',
+            )) {
               discovered.set(e.postId, e.authorId)
             }
           }
@@ -637,36 +835,63 @@ export function CollectionPanel({ owner, collectionId }: { owner: string; collec
     [] as PostState[],
   )
   return (
-    <FeedShell
-      title={result.data?.name || 'Collection'}
-      subtitle={
-        result.data
-          ? `${result.data.visibility} collection by ${owner}`
-          : 'A Fimgur social collection contract'
-      }
-      loading={result.loading}
-      error={result.error}
-      onRefresh={result.refresh}
-    >
+    <section className="f-page" aria-labelledby="collection-title">
+      <div className="f-page-head f-page-head--row">
+        <div>
+          <h1 id="collection-title" className="f-page-title">
+            {result.data?.name || (collectionId === 'bookmarks' ? 'Bookmarks' : 'Collection')}
+          </h1>
+          <p className="f-page-sub">
+            {result.data
+              ? `${result.data.visibility} collection by `
+              : 'A Fimgur social collection contract'}
+            {result.data && <IdentityName id={owner} />}
+          </p>
+        </div>
+        <div className="f-page-actions">
+          <button
+            type="button"
+            className="f-btn f-btn--secondary"
+            onClick={() => {
+              result.refresh()
+              posts.refresh()
+            }}
+            disabled={result.loading || posts.loading}
+          >
+            <ArrowsClockwise size={18} aria-hidden="true" />
+            Refresh
+          </button>
+        </div>
+      </div>
       {result.data?.description && <p className="f-hint">{result.data.description}</p>}
-      {!result.loading && !result.data ? (
+      {result.error && (
+        <div className="f-alert f-alert--error" role="alert">
+          <WarningCircle size={20} aria-hidden="true" />
+          <p>{result.error}</p>
+        </div>
+      )}
+      {result.loading ? (
+        <PostGridSkeleton count={6} />
+      ) : !result.data ? (
         <EmptyState
           icon={<ShieldWarning size={28} aria-hidden="true" />}
           title="Collection not found"
           description="No collection state exists at this contract key yet."
+          action={<a className="f-btn f-btn--primary" href="#albums">Your collections</a>}
         />
       ) : posts.loading ? (
-        <p className="f-hint">Loading posts…</p>
+        <PostGridSkeleton count={6} />
       ) : posts.data.length ? (
         <PostGrid posts={posts.data} />
       ) : (
         <EmptyState
-          icon={<ShieldWarning size={28} aria-hidden="true" />}
+          icon={<BookmarkSimple size={28} aria-hidden="true" />}
           title="This collection is empty"
           description="Add posts from a post page or publish a collection from Collections."
+          action={<a className="f-btn f-btn--primary" href="#/explore">Browse posts</a>}
         />
       )}
-    </FeedShell>
+    </section>
   )
 }
 
@@ -674,14 +899,18 @@ export function BookmarksPanel() {
   const session = useSession()
   if (!session.key) {
     return (
-      <FeedShell title="Bookmarks" subtitle="Encrypted private collection saved on this device's identity.">
+      <section className="f-page" aria-labelledby="bookmarks-title">
+        <div className="f-page-head">
+          <h1 id="bookmarks-title" className="f-page-title">Bookmarks</h1>
+          <p className="f-page-sub">Encrypted private collection saved on this device's identity.</p>
+        </div>
         <EmptyState
-          icon={<ShieldWarning size={28} aria-hidden="true" />}
+          icon={<BookmarkSimple size={28} aria-hidden="true" />}
           title="Unlock an identity to read bookmarks"
           description="Bookmarks are stored as an encrypted private collection only the owner key can decrypt."
           action={<a className="f-btn f-btn--primary" href="#settings">Open Settings</a>}
         />
-      </FeedShell>
+      </section>
     )
   }
   return <CollectionPanel owner={session.key.publicKeyHex} collectionId="bookmarks" />

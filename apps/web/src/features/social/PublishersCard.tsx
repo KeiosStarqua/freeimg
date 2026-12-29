@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Plus, X } from '@phosphor-icons/react'
-import { IconButton } from '../ui/components.tsx'
+import { CopyButton, IconButton } from '../ui/components.tsx'
 import { addPublisher, loadPublishers, removePublisher } from './store.ts'
 
 export function PublishersCard() {
@@ -22,29 +22,43 @@ export function PublishersCard() {
 
   return (
     <section className="f-card" aria-labelledby="publishers-title">
-      <h2 id="publishers-title" className="f-section-title">Discovery publishers</h2>
-      <p className="f-hint">
-        Explore, Trending, Tag and Search aggregate signed discovery-index states from your own identity, identities you follow, and any extra publisher keys added here.
-      </p>
+      <div className="f-card-head">
+        <h2 id="publishers-title" className="f-section-title">Discovery publishers</h2>
+        <p className="f-hint">
+          Explore, Trending, Top, Tags and Search aggregate signed discovery-index states from your own
+          identity, identities you follow, and any extra publisher or indexer keys added here.
+        </p>
+      </div>
       <div className="f-row">
         <input
-          className="f-input"
-          style={{ maxWidth: '32rem' }}
+          className="f-input f-mono"
+          style={{ flex: '1 1 16rem' }}
           placeholder="Publisher public key (64 hex)"
           aria-label="Discovery publisher public key"
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              add()
+            }
+          }}
         />
         <button type="button" className="f-btn f-btn--primary" onClick={add}>
           <Plus size={16} aria-hidden="true" /> Add publisher
         </button>
       </div>
-      {error && <p className="f-error-text">{error}</p>}
+      {error && (
+        <p className="f-error-text" role="alert">
+          {error}
+        </p>
+      )}
       {publishers.length > 0 && (
         <ul className="f-list">
           {publishers.map((p) => (
-            <li key={p} className="f-row">
+            <li key={p} className="f-key-row">
               <span className="f-mono">{p}</span>
+              <CopyButton value={p} label="Copy" copiedLabel="Copied" />
               <IconButton
                 label="Remove publisher"
                 onClick={() => {

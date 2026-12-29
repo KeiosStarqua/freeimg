@@ -1,31 +1,46 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowUp,
   ArrowDown,
+  ArrowUp,
+  ArrowsClockwise,
   BookmarkSimple,
   ChatCircle,
+  Folders,
+  ImageSquare,
+  PaperPlaneTilt,
   PencilSimple,
   Trash,
   Flag,
-  PaperPlaneTilt,
-  ImageSquare,
 } from '@phosphor-icons/react'
 import { postRef, socialMediaContext, uploadPublicImage } from '@fimgur/core'
 import { extractMentions } from '@fimgur/protocol'
 import { mediaClient } from '../media/client.ts'
 import { prepareBrowserImage } from '../media/image.ts'
 import { ViewerPanel } from '../viewer/ViewerPanel.tsx'
-import { Dialog, EmptyState, Toast } from '../ui/components.tsx'
-import { IdentityName, LazyMedia, loadIdentityState } from './components.tsx'
+import {
+  ConfirmDialog,
+  CopyButton,
+  Dialog,
+  EmptyState,
+  Toast,
+} from '../ui/components.tsx'
+import {
+  IdentityAvatar,
+  IdentityName,
+  LazyMedia,
+  loadIdentityState,
+} from './components.tsx'
 import { useSession } from './session.tsx'
 import {
   addCommentAuto,
+  addToPublicCollection,
   castVote,
   deleteSocialPost,
   editCommentAuto,
   loadBlocked,
   loadFollowing,
   loadModerators,
+  loadOwnCollections,
   moderationState,
   readAllComments,
   readCollectionPlain,
@@ -49,6 +64,7 @@ import {
 import { friendlySocialError, socialClient } from './transport.ts'
 import type { ModerationSummary } from '@fimgur/protocol'
 import type {
+  CollectionSummary,
   CommentRecord,
   IdentityState,
   MediaItem,
@@ -73,7 +89,10 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
   const [refresh, setRefresh] = useState(0)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [viewing, setViewing] = useState<MediaItem | null>(null)
-  const [viewingAttachment, setViewingAttachment] = useState<{ reference: Record<string, unknown>; authorId: string } | null>(null)
+  const [viewingAttachment, setViewingAttachment] = useState<{
+    reference: Record<string, unknown>
+    authorId: string
+  } | null>(null)
   const [ownVote, setOwnVote] = useState<-1 | 0 | 1>(0)
   const [tally, setTally] = useState<{ up: number; down: number; net: number; voters: number } | null>(null)
   const [tallyLoading, setTallyLoading] = useState(false)
@@ -90,6 +109,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
   const [editVisibility, setEditVisibility] = useState<'public' | 'unlisted'>('public')
   const [editWarning, setEditWarning] = useState('')
   const [revealed, setRevealed] = useState(false)
+  const [cwRevealed, setCwRevealed] = useState(false)
   const [reporting, setReporting] = useState(false)
   const [reportReason, setReportReason] = useState('')
   const [commentText, setCommentText] = useState('')
@@ -97,19 +117,31 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
   const [commentFile, setCommentFile] = useState<File | null>(null)
   const [commentOrder, setCommentOrder] = useState<'new' | 'old' | 'top' | 'best'>('new')
   const [commentVotes, setCommentVotes] = useState<Record<string, -1 | 0 | 1>>({})
-  const [commentTallies, setCommentTallies] = useState<Record<string, { up: number; down: number; net: number; voters: number }>>({})
+  const [commentTallies, setCommentTallies] = useState<
+    Record<string, { up: number; down: number; net: number; voters: number }>
+  >({})
   const [editingComment, setEditingComment] = useState<string | null>(null)
   const [editCommentText, setEditCommentText] = useState('')
   const [postingComment, setPostingComment] = useState(false)
+  const [collectionsOpen, setCollectionsOpen] = useState(false)
+  const [collectionList, setCollectionList] = useState<CollectionSummary[]>([])
+  const [collectionMembership, setCollectionMembership] = useState<Record<string, boolean>>({})
+  const [collectionsBusy, setCollectionsBusy] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const isOwn = key?.publicKeyHex === authorId
   const targetId = useMemo(() => voteTargetForPost({ authorId, postId }), [authorId, postId])
+  const postLink = useMemo(() => {
+    const base = typeof location === 'undefined' ? '' : location.href.split('#')[0]
+    return base + '#/p/' + authorId + ':' + postId
+  }, [authorId, postId])
 
   useEffect(() => {
     let alive = true
     setLoading(true)
     setError('')
+    setRevealed(false)
+    setCwRevealed(false)
     ;(async () => {
       try {
         const social = socialClient()
@@ -140,12 +172,12 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
           if (alive)
             setBookmarked(
               Boolean(
-                marks?.entries.some(
-                  (e: any) => e?.postId === postId && e?.authorId === authorId,
-                ),
+                marks?.entries.some((e: any) => e?.postId === postId && e?.authorId === authorId),
               ),
             )
-          const edges = await social.readSocialEdges(readerKey.publicKeyHex, 'user', authorId, 'mute').catch(() => [])
+          const edges = await social
+            .readSocialEdges(readerKey.publicKeyHex, 'user', authorId, 'mute')
+            .catch(() => [])
           if (alive) {
             const mine = (edges as any[]).filter((r) => r.targetId === authorId)
             mine.sort((a, b) => b.revision - a.revision)
@@ -180,10 +212,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     }
   }, [authorId, postId, targetId, refresh, session.key, session.status])
 
-  const mod = useMemo(
-    () => moderationState(summary, targetId),
-    [summary, targetId],
-  )
+  const mod = useMemo(() => moderationState(summary, targetId), [summary, targetId])
 
   async function run(action: () => Promise<void>, success?: string) {
     setBusy(true)
@@ -340,6 +369,45 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     }, deleted ? 'Comment tombstoned.' : 'Comment edited.')
   }
 
+  async function openCollections() {
+    if (!key) {
+      setNotice({ message: 'Unlock an identity to save into collections.', tone: 'error' })
+      return
+    }
+    const list = loadOwnCollections(key.publicKeyHex).filter((c) => c.visibility !== 'private')
+    setCollectionList(list)
+    setCollectionMembership({})
+    setCollectionsOpen(true)
+    setCollectionsBusy(true)
+    try {
+      const next: Record<string, boolean> = {}
+      for (const c of list) {
+        const plain = await readCollectionPlain(key, key.publicKeyHex, c.id).catch(() => null)
+        next[c.id] = Boolean(plain?.entries.some((e: any) => e?.postId === postId))
+      }
+      setCollectionMembership(next)
+    } finally {
+      setCollectionsBusy(false)
+    }
+  }
+
+  async function toggleInCollection(collectionId: string) {
+    if (!key) return
+    setCollectionsBusy(true)
+    try {
+      const result = await addToPublicCollection(key, collectionId, postId)
+      setCollectionMembership((prev) => ({ ...prev, [collectionId]: result.added }))
+      setNotice({
+        message: result.added ? 'Post added to collection.' : 'Post removed from collection.',
+        tone: 'success',
+      })
+    } catch (e) {
+      setNotice({ message: friendlySocialError(e), tone: 'error' })
+    } finally {
+      setCollectionsBusy(false)
+    }
+  }
+
   const orderedComments = useMemo(
     () =>
       sortedComments(comments, commentOrder, (c) => {
@@ -351,429 +419,650 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
 
   if (loading) {
     return (
-      <div className="f-page">
-        <p className="f-hint" role="status">Reading post contract from Freenet…</p>
+      <div className="f-page f-post-page">
+        <div className="f-post-layout" aria-hidden="true">
+          <div className="f-card f-skeleton-card">
+            <div className="f-skeleton f-skeleton-post-media" />
+            <div className="f-skeleton f-skeleton-line" style={{ width: '40%' }} />
+          </div>
+          <div className="f-card f-col">
+            <div className="f-skeleton f-skeleton-line" style={{ width: '64%' }} />
+            <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '42%' }} />
+            <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '88%' }} />
+            <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '72%' }} />
+          </div>
+        </div>
       </div>
     )
   }
   if (error) {
     return (
-      <div className="f-page">
+      <div className="f-page f-post-page">
         <EmptyState
           icon={<Flag size={28} aria-hidden="true" />}
           title="Could not load this post"
           description={error}
-          action={<button className="f-btn f-btn--primary" onClick={() => setRefresh((n) => n + 1)}>Retry</button>}
+          action={
+            <button className="f-btn f-btn--primary" onClick={() => setRefresh((n) => n + 1)}>
+              Retry
+            </button>
+          }
         />
       </div>
     )
   }
   if (!post) {
     return (
-      <div className="f-page">
+      <div className="f-page f-post-page">
         <EmptyState
           icon={<ImageSquare size={28} aria-hidden="true" />}
           title="Post not found"
-          description={'No post state exists for ' + authorId + ':' + postId + ' yet.'}
-          action={<a className="f-btn f-btn--primary" href="#explore">Back to Explore</a>}
+          description={`No post state exists for ${authorId}:${postId} yet.`}
+          action={<a className="f-btn f-btn--primary" href="#/explore">Back to Explore</a>}
         />
       </div>
     )
   }
-  const showGuard = (mod.hidden || mod.blur) && !revealed
+
+  const modGuard = (mod.hidden || mod.blur) && !revealed
+  const cwGuard = Boolean(post.contentWarning) && !cwRevealed && !revealed
+  const showGuard = modGuard || cwGuard || post.status === 'deleted'
+  const deleted = post.status === 'deleted'
+  const activeComments = comments.filter((c) => !c.deleted).length
+  const postDisplayTitle = deleted ? 'Deleted post' : post.title || 'Untitled'
 
   return (
-    <div className="f-page">
-      <article className="f-card f-post">
-        <div className="f-row" style={{ justifyContent: 'space-between' }}>
-          <div className="f-col">
-            <h1 className="f-page-title">{post.status === 'deleted' ? 'Deleted post' : post.title || 'Untitled'}</h1>
-            <p className="f-meta">
-              <IdentityName id={post.authorId} /> · {shortTime(post.createdAt)} · {post.visibility}
-              {post.status === 'deleted' ? ' · deleted' : ''} · rev {post.revision}
-            </p>
-          </div>
-          <div className="f-actions">
-            <a className="f-btn f-btn--secondary" href="#explore">Explore</a>
-            <button className="f-btn f-btn--secondary" onClick={() => void loadTally()} disabled={tallyLoading}>
-              {tallyLoading ? 'Loading tally…' : tally ? `▲ ${tally.up} · ▼ ${tally.down}` : 'Load vote tally'}
-            </button>
-          </div>
+    <div className="f-page f-post-page">
+      <div className="f-post-layout">
+        <div className="f-post-media-col">
+          <article className="f-card f-post-media-card" aria-label="Post media">
+            {deleted ? (
+              <div className="f-media-placeholder f-post-tombstone">
+                <ImageSquare size={32} aria-hidden="true" />
+                <span>This post was tombstoned on its contract. Its media objects on Freenet remain immutable.</span>
+              </div>
+            ) : modGuard || cwGuard ? (
+              <div className="f-post-guard">
+                <Flag size={28} aria-hidden="true" />
+                <h2 className="f-section-title">
+                  {modGuard ? 'Hidden by moderation' : 'Content warning'}
+                </h2>
+                {modGuard ? (
+                  <p className="f-hint">
+                    Moderation labels:{' '}
+                    {mod.labels.length ? mod.labels.join(', ') : mod.blur ? 'blur' : 'hidden'}.
+                  </p>
+                ) : (
+                  <p className="f-post-cw">{post.contentWarning}</p>
+                )}
+                <div className="f-actions f-actions--center">
+                  <button
+                    type="button"
+                    className="f-btn f-btn--primary"
+                    onClick={() => {
+                      if (modGuard) setRevealed(true)
+                      if (cwGuard) setCwRevealed(true)
+                    }}
+                  >
+                    Show content
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {post.contentWarning && (
+                  <p className="f-notice-warning">Content warning: {post.contentWarning}</p>
+                )}
+                {mod.hidden || mod.blur || mod.warn ? (
+                  <div className="f-notice-warning" role="status">
+                    Moderation{mod.labels.length ? ` (${mod.labels.join(', ')})` : ''}:
+                    {mod.hidden
+                      ? ' this post is hidden by a configured provider.'
+                      : mod.blur
+                        ? ' this post is marked blur.'
+                        : ' this post has a warning.'}
+                    {(mod.hidden || mod.blur) && (
+                      <button
+                        type="button"
+                        className="f-btn f-btn--secondary f-btn--sm"
+                        onClick={() => setRevealed(false)}
+                      >
+                        Hide again
+                      </button>
+                    )}
+                  </div>
+                ) : null}
+                <div className="f-post-media">
+                  {post.items.map((item) => (
+                    <LazyMedia
+                      key={item.id}
+                      reference={item.reference}
+                      context={socialMediaContext(post.authorId)}
+                      alt={item.altText || item.caption || post.title || 'Post image'}
+                      fit="contain"
+                      full
+                      onOpen={() => setViewing(item)}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </article>
         </div>
 
-        {post.status === 'deleted' ? (
-          <p className="f-hint">This post was tombstoned on its contract. The media objects on Freenet remain immutable.</p>
-        ) : (
-          <>
-            {post.contentWarning && (
-              <p className="f-notice-warning">Content warning: {post.contentWarning}</p>
-            )}
+        <div className="f-post-side-col">
+          <article className="f-card f-post-info" aria-labelledby="post-title">
+            <div className="f-post-author-row">
+              <IdentityAvatar identityId={post.authorId} size={40} />
+              <div className="f-post-author-text">
+                <IdentityName id={post.authorId} />
+                <span className="f-meta">
+                  {shortTime(post.createdAt)} · {post.visibility}
+                  {deleted ? ' · deleted' : ''} · revision {post.revision}
+                </span>
+              </div>
+            </div>
+
+            <h1 id="post-title" className="f-page-title f-post-title">
+              {postDisplayTitle}
+            </h1>
             {post.description && <p className="f-post-desc">{post.description}</p>}
-            {mod.hidden || mod.blur || mod.warn ? (
-              <div className="f-notice-warning">
-                <p>
-                  Moderation{mod.labels.length ? ` (${mod.labels.join(', ')})` : ''}:
-                  {mod.hidden ? ' this post is hidden by a configured provider.' : mod.blur ? ' this post is marked blur.' : ' this post has a warning.'}
-                </p>
-                {!revealed && (
-                  <button className="f-btn f-btn--secondary" onClick={() => setRevealed(true)}>
-                    Show anyway
-                  </button>
-                )}
-              </div>
-            ) : null}
-            {!showGuard && (
-              <div className="f-post-media">
-                {post.items.map((item) => (
-                  <LazyMedia
-                    key={item.id}
-                    reference={item.reference}
-                    context={socialMediaContext(post.authorId)}
-                    alt={item.altText || item.caption || post.title || 'Post image'}
-                    fit="contain"
-                    onOpen={() => setViewing(item)}
-                  />
-                ))}
-              </div>
-            )}
             {post.tags.length > 0 && (
               <div className="f-row">
                 {post.tags.map((tag) => (
-                  <a key={tag} className="f-tag" href={'#/tag/' + tag}>#{tag}</a>
+                  <a key={tag} className="f-tag" href={'#/tag/' + tag}>
+                    #{tag}
+                  </a>
                 ))}
               </div>
             )}
-          </>
-        )}
 
-        <div className="f-actions">
-          <button
-            type="button"
-            className={'f-btn' + (ownVote === 1 ? ' f-btn--primary' : ' f-btn--secondary')}
-            aria-pressed={ownVote === 1}
-            disabled={busy || post.status === 'deleted'}
-            onClick={() => void votePost(1)}
-          >
-            <ArrowUp size={16} aria-hidden="true" /> Upvote
-          </button>
-          <button
-            type="button"
-            className={'f-btn' + (ownVote === -1 ? ' f-btn--primary' : ' f-btn--secondary')}
-            aria-pressed={ownVote === -1}
-            disabled={busy || post.status === 'deleted'}
-            onClick={() => void votePost(-1)}
-          >
-            <ArrowDown size={16} aria-hidden="true" /> Downvote
-          </button>
-          <button
-            type="button"
-            className="f-btn f-btn--secondary"
-            disabled={busy || !key || post.status === 'deleted'}
-            aria-pressed={bookmarked}
-            onClick={() =>
-              void run(async () => {
-                if (!key) throw Error('Unlock an identity to bookmark.')
-                const now = await toggleBookmark(key, authorId, postId)
-                setBookmarked(now)
-              }, bookmarked ? 'Removed from private bookmarks.' : 'Saved to encrypted private bookmarks.')
-            }
-          >
-            <BookmarkSimple size={16} aria-hidden="true" /> {bookmarked ? 'Saved' : 'Bookmark'}
-          </button>
-          {!isOwn && (
-            <>
-              <button
-                type="button"
-                className="f-btn f-btn--secondary"
-                disabled={busy || !key}
-                onClick={() =>
-                  void run(async () => {
-                    if (!key) throw Error('Unlock an identity to follow.')
-                    await setFollow(key, authorId, !following)
-                    setFollowing(!following)
-                  }, following ? 'Unfollowed.' : 'Followed.')
-                }
-              >
-                {following ? 'Following' : 'Follow'}
-              </button>
-              <button
-                type="button"
-                className="f-btn f-btn--secondary"
-                disabled={busy || !key}
-                onClick={() =>
-                  void run(async () => {
-                    if (!key) throw Error('Unlock an identity to mute.')
-                    await setMute(key, authorId, !muted)
-                    setMuted(!muted)
-                  }, muted ? 'Unmuted.' : 'Muted.')
-                }
-              >
-                {muted ? 'Unmute' : 'Mute'}
-              </button>
-              <button
-                type="button"
-                className="f-btn f-btn--danger"
-                disabled={busy || !key}
-                onClick={() =>
-                  void run(async () => {
-                    if (!key) throw Error('Unlock an identity to block.')
-                    await setBlock(key, authorId, !blocked)
-                    setBlocked(!blocked)
-                  }, blocked ? 'Unblocked.' : 'Blocked; their posts are hidden in feeds.')
-                }
-              >
-                {blocked ? 'Unblock' : 'Block'}
-              </button>
-              <button
-                type="button"
-                className="f-btn f-btn--secondary"
-                disabled={busy || !key}
-                onClick={() => setReporting((v) => !v)}
-              >
-                <Flag size={16} aria-hidden="true" /> Report
-              </button>
-            </>
-          )}
-          {isOwn && post.status !== 'deleted' && (
-            <>
-              <button type="button" className="f-btn f-btn--secondary" disabled={busy} onClick={() => setEditing((v) => !v)}>
-                <PencilSimple size={16} aria-hidden="true" /> {editing ? 'Close editor' : 'Edit post'}
-              </button>
-              <button type="button" className="f-btn f-btn--danger" disabled={busy} onClick={() => setConfirmDelete(true)}>
-                <Trash size={16} aria-hidden="true" /> Delete
-              </button>
-            </>
-          )}
-        </div>
+            {!deleted && (
+              <div className="f-post-actions" role="group" aria-label="Post actions">
+                <button
+                  type="button"
+                  className={'f-btn ' + (ownVote === 1 ? 'f-btn--primary' : 'f-btn--secondary')}
+                  aria-pressed={ownVote === 1}
+                  disabled={busy}
+                  onClick={() => void votePost(1)}
+                >
+                  <ArrowUp size={16} aria-hidden="true" /> Upvote
+                </button>
+                <button
+                  type="button"
+                  className={'f-btn ' + (ownVote === -1 ? 'f-btn--primary' : 'f-btn--secondary')}
+                  aria-pressed={ownVote === -1}
+                  disabled={busy}
+                  onClick={() => void votePost(-1)}
+                >
+                  <ArrowDown size={16} aria-hidden="true" /> Downvote
+                </button>
+                <button
+                  type="button"
+                  className="f-btn f-btn--secondary"
+                  disabled={busy || !key}
+                  aria-pressed={bookmarked}
+                  onClick={() =>
+                    void run(async () => {
+                      if (!key) throw Error('Unlock an identity to bookmark.')
+                      const now = await toggleBookmark(key, authorId, postId)
+                      setBookmarked(now)
+                    }, bookmarked ? 'Removed from private bookmarks.' : 'Saved to encrypted private bookmarks.')
+                  }
+                >
+                  <BookmarkSimple size={16} aria-hidden="true" /> {bookmarked ? 'Saved' : 'Bookmark'}
+                </button>
+                <button
+                  type="button"
+                  className="f-btn f-btn--secondary"
+                  disabled={busy || !key}
+                  onClick={() => void openCollections()}
+                >
+                  <Folders size={16} aria-hidden="true" /> Collect
+                </button>
+                <CopyButton value={postLink} label="Copy link" copiedLabel="Copied link" />
+              </div>
+            )}
 
-        {reporting && (
-          <form
-            className="f-col"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void run(async () => {
-                if (!key) throw Error('Unlock an identity to report.')
-                const provider = loadModerators()[0] ?? key.publicKeyHex
-                await reportTarget(key, provider, targetId, reportReason)
-                setReportReason('')
-                setReporting(false)
-              }, 'Signed report record published to the moderation provider.')
-            }}
-          >
-            <label className="f-field">
-              <span className="f-label">Report reason (sent to {loadModerators()[0] ?? 'your identity as provider'})</span>
-              <textarea className="f-textarea" value={reportReason} onChange={(e) => setReportReason(e.target.value)} />
-            </label>
-            <div className="f-actions">
-              <button className="f-btn f-btn--primary" disabled={busy}>
-                Publish report
+            <div className="f-post-meta-row">
+              <button
+                type="button"
+                className="f-btn f-btn--ghost f-btn--sm"
+                onClick={() => void loadTally()}
+                disabled={tallyLoading}
+              >
+                <ArrowsClockwise size={14} aria-hidden="true" />
+                {tallyLoading
+                  ? 'Loading tally…'
+                  : tally
+                    ? `▲ ${tally.up} · ▼ ${tally.down} · ${tally.voters} voter${tally.voters === 1 ? '' : 's'}`
+                    : 'Load vote tally'}
               </button>
+              {!tally && (
+                <span className="f-meta">Tallies are read from all vote shards, never estimated.</span>
+              )}
             </div>
-          </form>
-        )}
 
-        {editing && (
-          <form
-            className="f-col"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void saveEdit()
-            }}
-          >
-            <label className="f-field">
-              <span className="f-label">Title</span>
-              <input className="f-input" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
-            </label>
-            <label className="f-field">
-              <span className="f-label">Description</span>
-              <textarea className="f-textarea" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} />
-            </label>
-            <div className="f-grid-2">
-              <label className="f-field">
-                <span className="f-label">Tags (comma separated)</span>
-                <input className="f-input" value={editTags} onChange={(e) => setEditTags(e.target.value)} />
-              </label>
-              <label className="f-field">
-                <span className="f-label">Visibility</span>
-                <select className="f-select" value={editVisibility} onChange={(e) => setEditVisibility(e.target.value as any)}>
-                  <option value="public">Public</option>
-                  <option value="unlisted">Unlisted</option>
+            {!isOwn && (
+              <details className="f-more">
+                <summary>Author actions</summary>
+                <div className="f-more-panel">
+                  <button
+                    type="button"
+                    className="f-btn f-btn--secondary"
+                    disabled={busy || !key}
+                    onClick={() =>
+                      void run(async () => {
+                        if (!key) throw Error('Unlock an identity to follow.')
+                        await setFollow(key, authorId, !following)
+                        setFollowing(!following)
+                      }, following ? 'Unfollowed.' : 'Followed.')
+                    }
+                  >
+                    {following ? 'Following' : 'Follow'}
+                  </button>
+                  <button
+                    type="button"
+                    className="f-btn f-btn--secondary"
+                    disabled={busy || !key}
+                    onClick={() =>
+                      void run(async () => {
+                        if (!key) throw Error('Unlock an identity to mute.')
+                        await setMute(key, authorId, !muted)
+                        setMuted(!muted)
+                      }, muted ? 'Unmuted.' : 'Muted.')
+                    }
+                  >
+                    {muted ? 'Unmute' : 'Mute'}
+                  </button>
+                  <button
+                    type="button"
+                    className="f-btn f-btn--danger"
+                    disabled={busy || !key}
+                    onClick={() =>
+                      void run(async () => {
+                        if (!key) throw Error('Unlock an identity to block.')
+                        await setBlock(key, authorId, !blocked)
+                        setBlocked(!blocked)
+                      }, blocked ? 'Unblocked.' : 'Blocked; their posts are hidden in feeds.')
+                    }
+                  >
+                    {blocked ? 'Unblock' : 'Block'}
+                  </button>
+                  <button
+                    type="button"
+                    className="f-btn f-btn--secondary"
+                    disabled={busy || !key}
+                    onClick={() => setReporting((v) => !v)}
+                  >
+                    <Flag size={16} aria-hidden="true" /> Report
+                  </button>
+                </div>
+              </details>
+            )}
+            {isOwn && !deleted && (
+              <div className="f-actions">
+                <button
+                  type="button"
+                  className="f-btn f-btn--secondary"
+                  disabled={busy}
+                  onClick={() => setEditing((v) => !v)}
+                >
+                  <PencilSimple size={16} aria-hidden="true" /> {editing ? 'Close editor' : 'Edit post'}
+                </button>
+                <button
+                  type="button"
+                  className="f-btn f-btn--danger"
+                  disabled={busy}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  <Trash size={16} aria-hidden="true" /> Delete
+                </button>
+              </div>
+            )}
+
+            {reporting && (
+              <form
+                className="f-col f-subpanel"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void run(async () => {
+                    if (!key) throw Error('Unlock an identity to report.')
+                    const provider = loadModerators()[0] ?? key.publicKeyHex
+                    await reportTarget(key, provider, targetId, reportReason)
+                    setReportReason('')
+                    setReporting(false)
+                  }, 'Signed report record published to the moderation provider.')
+                }}
+              >
+                <label className="f-field">
+                  <span className="f-label">
+                    Report reason (sent to {loadModerators()[0] ?? 'your identity as provider'})
+                  </span>
+                  <textarea
+                    className="f-textarea"
+                    value={reportReason}
+                    onChange={(e) => setReportReason(e.target.value)}
+                  />
+                </label>
+                <div className="f-actions">
+                  <button className="f-btn f-btn--primary" disabled={busy}>
+                    Publish report
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {editing && (
+              <form
+                className="f-col f-subpanel"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void saveEdit()
+                }}
+              >
+                <label className="f-field">
+                  <span className="f-label">Title</span>
+                  <input
+                    className="f-input"
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                  />
+                </label>
+                <label className="f-field">
+                  <span className="f-label">Description</span>
+                  <textarea
+                    className="f-textarea"
+                    value={editDesc}
+                    onChange={(e) => setEditDesc(e.target.value)}
+                  />
+                </label>
+                <div className="f-grid-2">
+                  <label className="f-field">
+                    <span className="f-label">Tags (comma separated)</span>
+                    <input
+                      className="f-input"
+                      value={editTags}
+                      onChange={(e) => setEditTags(e.target.value)}
+                    />
+                  </label>
+                  <label className="f-field">
+                    <span className="f-label">Visibility</span>
+                    <select
+                      className="f-select"
+                      value={editVisibility}
+                      onChange={(e) => setEditVisibility(e.target.value as any)}
+                    >
+                      <option value="public">Public</option>
+                      <option value="unlisted">Unlisted</option>
+                    </select>
+                  </label>
+                </div>
+                <label className="f-field">
+                  <span className="f-label">Content warning (optional)</span>
+                  <input
+                    className="f-input"
+                    value={editWarning}
+                    onChange={(e) => setEditWarning(e.target.value)}
+                  />
+                </label>
+                <div className="f-actions">
+                  <button className="f-btn f-btn--primary" disabled={busy}>
+                    Save changes
+                  </button>
+                </div>
+              </form>
+            )}
+          </article>
+
+          <section className="f-card f-comments" aria-labelledby="comments-title">
+            <div className="f-card-head f-card-head--row">
+              <h2 id="comments-title" className="f-section-title">
+                <ChatCircle size={18} aria-hidden="true" /> Comments ({activeComments})
+              </h2>
+              <label className="f-inline-field">
+                <span className="f-label">Sort</span>
+                <select
+                  className="f-select f-select--auto"
+                  value={commentOrder}
+                  onChange={(e) => setCommentOrder(e.target.value as any)}
+                >
+                  <option value="new">Newest</option>
+                  <option value="old">Oldest</option>
+                  <option value="top">Top</option>
+                  <option value="best">Best</option>
                 </select>
               </label>
             </div>
-            <label className="f-field">
-              <span className="f-label">Content warning (optional)</span>
-              <input className="f-input" value={editWarning} onChange={(e) => setEditWarning(e.target.value)} />
-            </label>
-            <div className="f-actions">
-              <button className="f-btn f-btn--primary" disabled={busy}>Save changes</button>
-            </div>
-          </form>
-        )}
-      </article>
 
-      <section className="f-card" aria-labelledby="comments-title">
-        <div className="f-row" style={{ justifyContent: 'space-between' }}>
-          <h2 id="comments-title" className="f-section-title">
-            <ChatCircle size={18} aria-hidden="true" /> Comments ({comments.filter((c) => !c.deleted).length})
-          </h2>
-          <label className="f-row">
-            <span className="f-label">Sort</span>
-            <select
-              className="f-select"
-              style={{ width: 'auto' }}
-              value={commentOrder}
-              onChange={(e) => setCommentOrder(e.target.value as any)}
-            >
-              <option value="new">Newest</option>
-              <option value="old">Oldest</option>
-              <option value="top">Top</option>
-              <option value="best">Best</option>
-            </select>
-          </label>
-        </div>
-
-        {orderedComments.length === 0 ? (
-          <p className="f-hint">No comments yet. Comments are signed records in comment-page contracts.</p>
-        ) : (
-          <ul className="f-comment-list">
-            {orderedComments.map((comment) => {
-              const target = voteTargetForComment(postId, comment)
-              const vote = commentVotes[target] ?? 0
-              const score = commentTallies[target]
-              const mine = key?.publicKeyHex === comment.authorId
-              return (
-                <li key={comment.authorId + '/' + comment.commentId} className="f-comment">
-                  <div className="f-row" style={{ justifyContent: 'space-between' }}>
-                    <span className="f-meta">
-                      <IdentityName id={comment.authorId} /> · {shortTime(comment.createdAt)}
-                      {comment.updatedAt ? ' · edited' : ''}
-                      {comment.parentId ? ' · reply' : ''}
-                    </span>
-                    <div className="f-actions">
-                      <button type="button" className="f-btn f-btn--ghost" disabled={!key || comment.deleted} onClick={() => void voteComment(comment, 1)} aria-pressed={vote === 1} aria-label="Upvote comment">
-                        <ArrowUp size={14} aria-hidden="true" />
-                      </button>
-                      <button type="button" className="f-btn f-btn--ghost" disabled={!key || comment.deleted} onClick={() => void voteComment(comment, -1)} aria-pressed={vote === -1} aria-label="Downvote comment">
-                        <ArrowDown size={14} aria-hidden="true" />
-                      </button>
-                      {score ? (
-                        <span className="f-meta" title={`${score.up} up, ${score.down} down`}>{score.net}</span>
-                      ) : (
-                        <button type="button" className="f-btn f-btn--ghost" onClick={() => void loadCommentScore(comment)}>
-                          Load score
-                        </button>
-                      )}
-                      {!comment.deleted && (
-                        <button type="button" className="f-btn f-btn--ghost" disabled={!key} onClick={() => setReplyTo(comment)}>
-                          Reply
-                        </button>
-                      )}
-                      {mine && !comment.deleted && (
-                        <>
+            {orderedComments.length === 0 ? (
+              <p className="f-hint">
+                No comments yet. Comments are signed records in comment-page contracts.
+              </p>
+            ) : (
+              <ul className="f-comment-list">
+                {orderedComments.map((comment) => {
+                  const target = voteTargetForComment(postId, comment)
+                  const vote = commentVotes[target] ?? 0
+                  const score = commentTallies[target]
+                  const mine = key?.publicKeyHex === comment.authorId
+                  const parentAuthor = comment.parentId ? comment.parentId.split(':')[0] : ''
+                  return (
+                    <li
+                      key={comment.authorId + '/' + comment.commentId}
+                      className={'f-comment' + (comment.parentId ? ' f-comment--reply' : '')}
+                    >
+                      <div className="f-comment-head">
+                        <IdentityAvatar identityId={comment.authorId} size={28} />
+                        <div className="f-comment-meta">
+                          <IdentityName id={comment.authorId} />
+                          <span className="f-meta">
+                            {shortTime(comment.createdAt)}
+                            {comment.updatedAt ? ' · edited' : ''}
+                            {parentAuthor ? ` · reply to ${parentAuthor.slice(0, 8)}…` : ''}
+                          </span>
+                        </div>
+                        <div className="f-comment-actions">
                           <button
                             type="button"
-                            className="f-btn f-btn--ghost"
-                            onClick={() => {
-                              setEditingComment(comment.commentId)
-                              setEditCommentText(comment.content)
-                            }}
+                            className="f-icon-action"
+                            disabled={!key || comment.deleted}
+                            onClick={() => void voteComment(comment, 1)}
+                            aria-pressed={vote === 1}
+                            aria-label="Upvote comment"
+                            title="Upvote comment"
                           >
-                            Edit
+                            <ArrowUp size={15} aria-hidden="true" />
                           </button>
-                          <button type="button" className="f-btn f-btn--ghost" onClick={() => void toggleCommentDeleted(comment, true)}>
-                            Delete
+                          <button
+                            type="button"
+                            className="f-icon-action"
+                            disabled={!key || comment.deleted}
+                            onClick={() => void voteComment(comment, -1)}
+                            aria-pressed={vote === -1}
+                            aria-label="Downvote comment"
+                            title="Downvote comment"
+                          >
+                            <ArrowDown size={15} aria-hidden="true" />
                           </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  {comment.deleted ? (
-                    <p className="f-hint">Comment deleted.</p>
-                  ) : editingComment === comment.commentId ? (
-                    <form
-                      className="f-col"
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        void run(async () => {
-                          await editCommentAuto(key!, postId, comment, { content: editCommentText })
-                          setEditingComment(null)
-                          setRefresh((n) => n + 1)
-                        }, 'Comment updated.')
-                      }}
-                    >
-                      <textarea className="f-textarea" value={editCommentText} onChange={(e) => setEditCommentText(e.target.value)} />
-                      <div className="f-actions">
-                        <button className="f-btn f-btn--primary" disabled={busy}>Save</button>
-                        <button type="button" className="f-btn f-btn--secondary" onClick={() => setEditingComment(null)}>Cancel</button>
+                          {score ? (
+                            <span
+                              className="f-meta f-comment-score"
+                              title={`${score.up} up, ${score.down} down`}
+                            >
+                              {score.net}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="f-btn f-btn--ghost f-btn--sm"
+                              onClick={() => void loadCommentScore(comment)}
+                            >
+                              Score
+                            </button>
+                          )}
+                          {!comment.deleted && (
+                            <button
+                              type="button"
+                              className="f-btn f-btn--ghost f-btn--sm"
+                              disabled={!key}
+                              onClick={() => setReplyTo(comment)}
+                            >
+                              Reply
+                            </button>
+                          )}
+                          {mine && !comment.deleted && (
+                            <>
+                              <button
+                                type="button"
+                                className="f-btn f-btn--ghost f-btn--sm"
+                                onClick={() => {
+                                  setEditingComment(comment.commentId)
+                                  setEditCommentText(comment.content)
+                                }}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                className="f-btn f-btn--ghost f-btn--sm"
+                                onClick={() => void toggleCommentDeleted(comment, true)}
+                              >
+                                Delete
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
-                    </form>
-                  ) : (
-                    <p className="f-comment-text">{comment.content}</p>
-                  )}
-                  {comment.attachment && !comment.deleted && (
-                    <div className="f-comment-attachment">
-                      <LazyMedia
-                        reference={comment.attachment}
-                        context={socialMediaContext(comment.authorId)}
-                        alt="Comment attachment"
-                        fit="contain"
-                        onOpen={() => setViewingAttachment({ reference: comment.attachment!, authorId: comment.authorId })}
-                      />
-                    </div>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        )}
-
-        {post.status !== 'deleted' && (
-          <form
-            className="f-col"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void submitComment()
-            }}
-          >
-            {replyTo && (
-              <p className="f-hint">
-                Replying to <IdentityName id={replyTo.authorId} link={false} />{' '}
-                <button type="button" className="f-btn f-btn--ghost" onClick={() => setReplyTo(null)}>Cancel reply</button>
-              </p>
+                      {comment.deleted ? (
+                        <p className="f-hint">Comment deleted.</p>
+                      ) : editingComment === comment.commentId ? (
+                        <form
+                          className="f-col"
+                          onSubmit={(e) => {
+                            e.preventDefault()
+                            void run(async () => {
+                              await editCommentAuto(key!, postId, comment, { content: editCommentText })
+                              setEditingComment(null)
+                              setRefresh((n) => n + 1)
+                            }, 'Comment updated.')
+                          }}
+                        >
+                          <textarea
+                            className="f-textarea"
+                            aria-label="Edit comment"
+                            value={editCommentText}
+                            onChange={(e) => setEditCommentText(e.target.value)}
+                          />
+                          <div className="f-actions">
+                            <button className="f-btn f-btn--primary f-btn--sm" disabled={busy}>
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              className="f-btn f-btn--secondary f-btn--sm"
+                              onClick={() => setEditingComment(null)}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <p className="f-comment-text">{comment.content}</p>
+                      )}
+                      {comment.attachment && !comment.deleted && (
+                        <div className="f-comment-attachment">
+                          <LazyMedia
+                            reference={comment.attachment}
+                            context={socialMediaContext(comment.authorId)}
+                            alt="Comment attachment"
+                            fit="contain"
+                            onOpen={() =>
+                              setViewingAttachment({
+                                reference: comment.attachment!,
+                                authorId: comment.authorId,
+                              })
+                            }
+                          />
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
             )}
-            <label className="f-field">
-              <span className="f-label">Write a comment</span>
-              <textarea className="f-textarea" value={commentText} onChange={(e) => setCommentText(e.target.value)} />
-            </label>
-            <div className="f-actions">
-              <input
-                ref={fileInput}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                hidden
-                aria-label="Comment image attachment"
-                onChange={(e) => setCommentFile(e.target.files?.[0] ?? null)}
-              />
-              <button type="button" className="f-btn f-btn--secondary" onClick={() => fileInput.current?.click()}>
-                <ImageSquare size={16} aria-hidden="true" /> {commentFile ? 'Change image' : 'Attach image'}
-              </button>
-              {commentFile && <span className="f-meta">{commentFile.name}</span>}
-              <button className="f-btn f-btn--primary" disabled={postingComment || busy || !key}>
-                <PaperPlaneTilt size={16} aria-hidden="true" /> Publish comment
-              </button>
-            </div>
-            {!key && <p className="f-hint">Unlock an identity in Settings to comment, vote and bookmark.</p>}
-          </form>
-        )}
-      </section>
+
+            {!deleted && (
+              <form
+                className="f-comment-form"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void submitComment()
+                }}
+              >
+                {replyTo && (
+                  <p className="f-reply-note">
+                    Replying to <IdentityName id={replyTo.authorId} link={false} />{' '}
+                    <button
+                      type="button"
+                      className="f-btn f-btn--ghost f-btn--sm"
+                      onClick={() => setReplyTo(null)}
+                    >
+                      Cancel reply
+                    </button>
+                  </p>
+                )}
+                <label className="f-field">
+                  <span className="f-label">Write a comment</span>
+                  <textarea
+                    className="f-textarea"
+                    placeholder={key ? 'Share a thought…' : 'Unlock an identity to comment'}
+                    value={commentText}
+                    onChange={(e) => setCommentText(e.target.value)}
+                  />
+                </label>
+                <div className="f-actions f-comment-actions--bar">
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    hidden
+                    aria-label="Comment image attachment"
+                    onChange={(e) => setCommentFile(e.target.files?.[0] ?? null)}
+                  />
+                  <button
+                    type="button"
+                    className="f-btn f-btn--secondary f-btn--sm"
+                    onClick={() => fileInput.current?.click()}
+                  >
+                    <ImageSquare size={16} aria-hidden="true" />{' '}
+                    {commentFile ? 'Change image' : 'Attach image'}
+                  </button>
+                  {commentFile && <span className="f-meta">{commentFile.name}</span>}
+                  <button
+                    className="f-btn f-btn--primary"
+                    disabled={postingComment || busy || !key}
+                    aria-busy={postingComment || undefined}
+                  >
+                    <PaperPlaneTilt size={16} aria-hidden="true" />{' '}
+                    {postingComment ? 'Publishing…' : 'Publish comment'}
+                  </button>
+                </div>
+                {!key && (
+                  <p className="f-hint">Unlock an identity in Settings to comment, vote and bookmark.</p>
+                )}
+              </form>
+            )}
+          </section>
+        </div>
+      </div>
 
       {viewing && (
         <ViewerPanel
           reference={viewing.reference}
           context={socialMediaContext(post.authorId)}
           title={viewing.altText || viewing.caption || post.title}
-          shareLink={location.href.split('#')[0] + '#/p/' + postRef(post.authorId, post.postId)}
+          shareLink={postLink}
           onClose={() => setViewing(null)}
         />
       )}
@@ -782,25 +1071,82 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
           reference={viewingAttachment.reference}
           context={socialMediaContext(viewingAttachment.authorId)}
           title="Comment attachment"
-          shareLink={location.href.split('#')[0] + '#/p/' + postRef(post.authorId, post.postId)}
+          shareLink={postLink}
           onClose={() => setViewingAttachment(null)}
         />
       )}
 
-      <Dialog
+      <ConfirmDialog
         open={confirmDelete}
         title="Delete this post?"
+        confirmLabel="Delete post"
+        busy={busy}
         onClose={() => setConfirmDelete(false)}
+        onConfirm={() => void removePost()}
+      >
+        <p className="f-hint">
+          This publishes a deleted state on the post contract and removes it from your discovery
+          indexes. Images already copied on Freenet cannot be erased.
+        </p>
+      </ConfirmDialog>
+
+      <Dialog
+        open={collectionsOpen}
+        title="Save to collection"
+        onClose={() => setCollectionsOpen(false)}
         footer={
           <>
-            <button type="button" className="f-btn f-btn--secondary" onClick={() => setConfirmDelete(false)}>Cancel</button>
-            <button type="button" className="f-btn f-btn--danger" disabled={busy} onClick={() => void removePost()}>Delete post</button>
+            <a
+              className="f-btn f-btn--secondary"
+              href="#albums"
+              onClick={() => setCollectionsOpen(false)}
+            >
+              Manage collections
+            </a>
+            <button
+              type="button"
+              className="f-btn f-btn--primary"
+              onClick={() => setCollectionsOpen(false)}
+            >
+              Done
+            </button>
           </>
         }
       >
-        <p className="f-hint">
-          This publishes a deleted state on the post contract and removes it from your discovery indexes. Images already copied on Freenet cannot be erased.
-        </p>
+        {collectionList.length === 0 ? (
+          <p className="f-hint">
+            You have no public or unlisted collections yet. Create one from Collections, then save this
+            post there.
+          </p>
+        ) : (
+          <ul className="f-list">
+            {collectionList.map((c) => {
+              const saved = Boolean(collectionMembership[c.id])
+              return (
+                <li key={c.id} className="f-collection-choice">
+                  <div>
+                    <strong>{c.name || c.id}</strong>
+                    <span className="f-meta">{c.visibility}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={'f-btn f-btn--sm ' + (saved ? 'f-btn--secondary' : 'f-btn--primary')}
+                    disabled={collectionsBusy}
+                    aria-pressed={saved}
+                    onClick={() => void toggleInCollection(c.id)}
+                  >
+                    {saved ? 'Remove' : 'Add'}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {collectionsBusy && (
+          <p className="f-hint" role="status">
+            Reading collection contracts…
+          </p>
+        )}
       </Dialog>
 
       {notice && <Toast message={notice.message} tone={notice.tone} onDismiss={() => setNotice(null)} />}

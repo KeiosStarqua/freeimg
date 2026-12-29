@@ -225,3 +225,50 @@ export function CopyButton({
     </Button>
   )
 }
+
+export function ConfirmDialog({
+  open,
+  title,
+  confirmLabel,
+  cancelLabel = 'Cancel',
+  busy = false,
+  tone = 'danger',
+  onConfirm,
+  onClose,
+  children,
+}: {
+  open: boolean
+  title: string
+  confirmLabel: string
+  cancelLabel?: string
+  busy?: boolean
+  tone?: 'danger' | 'primary'
+  onConfirm: () => void
+  onClose: () => void
+  children: ReactNode
+}) {
+  return (
+    <Dialog
+      open={open}
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="f-btn f-btn--secondary" onClick={onClose} disabled={busy}>
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            className={'f-btn ' + (tone === 'danger' ? 'f-btn--danger-solid' : 'f-btn--primary')}
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            {confirmLabel}
+          </button>
+        </>
+      }
+    >
+      {children}
+    </Dialog>
+  )
+}

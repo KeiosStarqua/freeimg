@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Bell,
   BookmarkSimple,
@@ -29,6 +29,7 @@ import { HistoryPanel, addHistory, loadHistory } from '../features/history/Histo
 import { AlbumsPanel } from '../features/albums/AlbumsPanel.tsx'
 import { useTheme, type ThemeChoice } from '../features/network/theme.ts'
 import { SessionProvider, useSession } from '../features/social/session.tsx'
+import { IdentityAvatar } from '../features/social/components.tsx'
 import { IdentityPanel } from '../features/social/IdentityPanel.tsx'
 import { ReleaseCard } from '../features/social/ReleaseCard.tsx'
 import { PublishersCard } from '../features/social/PublishersCard.tsx'
@@ -71,12 +72,12 @@ const VIEWS: View[] = [
 ]
 
 const TOPICS = [
-  { label: 'Photography', tag: 'photography', icon: <Camera size={20} /> },
-  { label: 'Art', tag: 'art', icon: <Palette size={20} /> },
-  { label: 'Anime', tag: 'anime', icon: <Cat size={20} /> },
-  { label: 'Memes', tag: 'memes', icon: <Smiley size={20} /> },
-  { label: 'Gaming', tag: 'gaming', icon: <GameController size={20} /> },
-  { label: 'Nature', tag: 'nature', icon: <Leaf size={20} /> },
+  { label: 'Photography', tag: 'photography', icon: <Camera size={18} /> },
+  { label: 'Art', tag: 'art', icon: <Palette size={18} /> },
+  { label: 'Anime', tag: 'anime', icon: <Cat size={18} /> },
+  { label: 'Memes', tag: 'memes', icon: <Smiley size={18} /> },
+  { label: 'Gaming', tag: 'gaming', icon: <GameController size={18} /> },
+  { label: 'Nature', tag: 'nature', icon: <Leaf size={18} /> },
 ] as const
 
 type ParsedRoute =
@@ -128,6 +129,7 @@ function FimgurShell() {
   const [historyVersion, setHistoryVersion] = useState(0)
   const [hasHistory, setHasHistory] = useState(() => loadHistory().length > 0)
   const { choice: theme, set: setTheme } = useTheme()
+  const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const onChange = () => setRoute(parseHash())
@@ -140,6 +142,21 @@ function FimgurShell() {
       setSearchText(route.route.query)
     }
   }, [route])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
+      const input = searchRef.current
+      if (!input || input.offsetParent === null) return
+      e.preventDefault()
+      input.focus()
+      input.select()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const uploaded = (r: {
     token: string
@@ -162,7 +179,7 @@ function FimgurShell() {
     setHasHistory(true)
   }
 
-  const view: View = route.kind === 'view' ? route.view : route.route.name === 'media' ? 'explore' : 'explore'
+  const view: View = route.kind === 'view' ? route.view : 'explore'
   const activeSide: string =
     route.kind === 'view'
       ? route.view
@@ -176,19 +193,23 @@ function FimgurShell() {
             ? 'bookmarks'
             : route.route.name === 'collection'
               ? 'albums'
-              : route.route.name === 'media'
-                ? 'explore'
-                : ''
+              : 'explore'
 
-  const sideLink = (viewTarget: View | string, label: string, icon: ReactNode, href?: string, active = activeSide === viewTarget) => (
+  const sideLink = (
+    target: View | string,
+    label: string,
+    icon: ReactNode,
+    href?: string,
+    active = activeSide === target,
+  ) => (
     <a
       className="f-side-link"
-      href={href ?? '#' + viewTarget}
+      href={href ?? '#' + target}
       aria-current={active ? 'page' : undefined}
       onClick={(e) => {
-        if (href || !VIEWS.includes(viewTarget as View)) return
+        if (href || !VIEWS.includes(target as View)) return
         e.preventDefault()
-        go(viewTarget as View)
+        go(target as View)
       }}
     >
       {icon}
@@ -200,13 +221,23 @@ function FimgurShell() {
     location.hash = '#/i/' + t
   }
 
+  const guest = session.ephemeral
   const identityLabel = session.identity
     ? `@${session.identity.username}`
-    : session.status === 'unlocked'
-      ? 'Identity pending publish'
-      : session.status === 'locked'
-        ? 'Identity locked'
-        : 'No identity yet'
+    : session.status === 'locked'
+      ? 'Guest · identity locked'
+      : session.status === 'unlocked'
+        ? 'Identity pending publish'
+        : 'Guest'
+  const identityStatus = session.identity
+    ? session.handle
+      ? `@${session.handle} · unlocked`
+      : 'Unlocked'
+    : session.status === 'locked'
+      ? 'Locked · uploads use guest key'
+      : guest
+        ? 'Temporary · save in Settings'
+        : 'Set up an identity'
 
   const mainContent = (() => {
     if (route.kind === 'social') {
@@ -233,14 +264,25 @@ function FimgurShell() {
     switch (view) {
       case 'upload':
         return (
-          <div className="f-page">
+          <div className="f-page f-page--upload">
             <div className="f-page-head">
-              <h1 className="f-page-title">Share freely on Freenet</h1>
+              <h1 className="f-page-title">Share an image</h1>
               <p className="f-page-sub">
-                Uploads become immutable FreeMedia objects plus a signed social post contract. Links carry a stable post reference, never the image bytes.
+                Pick an image and it publishes as a signed post on Freenet. No setup needed.
               </p>
             </div>
-            {session.status !== 'unlocked' && <IdentityPanel />}
+            {session.status === 'locked' && (
+              <p className="f-notice" role="status">
+                Your saved identity is locked, so uploads sign with a temporary guest key.{' '}
+                <a href="#settings">Unlock identity</a>
+              </p>
+            )}
+            {session.status === 'no-vault' && session.ephemeral && (
+              <p className="f-notice" role="status">
+                Uploads sign with a temporary guest identity.{' '}
+                <a href="#settings">Save an identity</a> to keep your name and history.
+              </p>
+            )}
             <UploadPanel onUploaded={uploaded} />
             {hasHistory && <HistoryPanel version={historyVersion} onOpen={openViewer} />}
           </div>
@@ -252,7 +294,9 @@ function FimgurShell() {
           <div className="f-page">
             <div className="f-page-head">
               <h1 className="f-page-title">My uploads</h1>
-              <p className="f-page-sub">Images uploaded from this device. Thumbnails load from Freenet when reachable; availability reflects what was actually retrieved.</p>
+              <p className="f-page-sub">
+                References kept on this device. Thumbnails load from Freenet when reachable, and status reflects what was actually retrieved.
+              </p>
             </div>
             <HistoryPanel version={historyVersion} hideHeader label="My uploads" onOpen={openViewer} />
           </div>
@@ -264,7 +308,13 @@ function FimgurShell() {
       case 'notifications':
         return <NotificationsPanel />
       case 'messages':
-        return <MessagesPanel initialRecipient={new URLSearchParams(route.kind === 'view' ? route.query : '').get('to') ?? ''} />
+        return (
+          <MessagesPanel
+            initialRecipient={
+              new URLSearchParams(route.kind === 'view' ? route.query : '').get('to') ?? ''
+            }
+          />
+        )
       case 'moderation':
         return <ModerationPanel />
       case 'settings':
@@ -272,35 +322,42 @@ function FimgurShell() {
           <div className="f-page f-page--reading">
             <div className="f-page-head">
               <h1 className="f-page-title">Settings</h1>
-              <p className="f-page-sub">Identity vault, social contracts, appearance and local storage for this browser.</p>
+              <p className="f-page-sub">
+                Your encrypted identity vault, connected publishers, release registry, and appearance for this browser.
+              </p>
             </div>
             <IdentityPanel />
             <PublishersCard />
-            <ReleaseCard />
-            <section className="f-card">
-              <h2 className="f-section-title">Appearance</h2>
-              <div className="f-field">
-                <span className="f-label">Theme</span>
-                <div className="f-row" role="group" aria-label="Theme">
-                  {THEME_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      className="f-chip"
-                      aria-pressed={theme === opt.value}
-                      onClick={() => setTheme(opt.value)}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+            <section className="f-card" aria-labelledby="appearance-title">
+              <div className="f-card-head">
+                <h2 id="appearance-title" className="f-section-title">Appearance</h2>
                 <p className="f-hint">Your choice is stored in this browser only.</p>
               </div>
+              <div className="f-segmented" role="group" aria-label="Theme">
+                {THEME_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className="f-segment"
+                    aria-pressed={theme === opt.value}
+                    onClick={() => setTheme(opt.value)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </section>
-            <section className="f-card">
-              <h2 className="f-section-title">Storage &amp; network</h2>
+            <ReleaseCard />
+            <section className="f-card" aria-labelledby="storage-title">
+              <div className="f-card-head">
+                <h2 id="storage-title" className="f-section-title">Storage &amp; network</h2>
+              </div>
               <p className="f-hint">
-                The encrypted identity vault lives in the {session.backend === 'delegate' ? 'Freenet node user-vault delegate' : 'browser local storage (dev mode)'}; image bytes are never stored locally. History keeps share references, names, dimensions and timestamps in localStorage.
+                The encrypted identity vault lives in the{' '}
+                {session.backend === 'delegate'
+                  ? 'Freenet node user-vault delegate'
+                  : 'browser local storage (dev mode)'}
+                ; image bytes are never stored locally. History keeps share references, names, dimensions and timestamps in localStorage.
               </p>
               <p className="f-hint">
                 Fimgur talks to your local Freenet node. A successful retrieval means the content was available when last checked; published contracts and images cannot be erased from the network.
@@ -313,10 +370,21 @@ function FimgurShell() {
 
   return (
     <div className="fimgur">
+      <a className="f-skip-link" href="#main">Skip to content</a>
       <header className="f-header">
         <div className="f-header-inner">
-          <a className="f-brand" href="#explore" onClick={(e) => { e.preventDefault(); go('explore') }}>
-            <span className="f-brand-mark" aria-hidden="true"><ImageIcon size={20} weight="fill" /></span>
+          <a
+            className="f-brand"
+            href="#explore"
+            aria-label="Fimgur home"
+            onClick={(e) => {
+              e.preventDefault()
+              go('explore')
+            }}
+          >
+            <span className="f-brand-mark" aria-hidden="true">
+              <ImageIcon size={20} weight="fill" />
+            </span>
             <span>fimgur<span className="f-brand-dot">.</span></span>
           </a>
           <form
@@ -327,24 +395,39 @@ function FimgurShell() {
               location.hash = '#/search?q=' + encodeURIComponent(searchText.trim())
             }}
           >
-            <span className="f-search-icon" aria-hidden="true"><MagnifyingGlass size={20} /></span>
+            <span className="f-search-icon" aria-hidden="true">
+              <MagnifyingGlass size={18} />
+            </span>
             <input
+              ref={searchRef}
               className="f-input f-search-input"
               type="search"
-              placeholder="Search posts and tags, or @handle"
-              aria-label="Search posts and tags"
+              placeholder="Search posts, tags, or @handle"
+              aria-label="Search posts, tags, or @handle"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
             />
+            <kbd className="f-search-key" aria-hidden="true">/</kbd>
           </form>
           <div className="f-header-actions">
             <a
-              className="f-btn f-btn--primary"
+              className="f-btn f-btn--primary f-upload-cta"
               href="#upload"
-              onClick={(e) => { e.preventDefault(); go('upload') }}
+              onClick={(e) => {
+                e.preventDefault()
+                go('upload')
+              }}
             >
               <Plus size={18} weight="bold" aria-hidden="true" />
               <span>Upload</span>
+            </a>
+            <a
+              className="f-btn f-btn--icon f-btn--ghost f-mobile-search"
+              href="#/search?q="
+              aria-label="Search"
+              title="Search"
+            >
+              <MagnifyingGlass size={22} aria-hidden="true" />
             </a>
             <a
               className="f-btn f-btn--icon f-btn--ghost"
@@ -365,13 +448,19 @@ function FimgurShell() {
               <ChatCircleDots size={22} aria-hidden="true" />
             </a>
             <a
-              className="f-btn f-btn--icon f-btn--ghost f-avatar"
+              className="f-header-avatar"
               href={session.identity ? '#/u/' + session.identity.publicKey : '#settings'}
-              aria-label="Identity and settings"
+              aria-label={session.identity ? `Your profile ${identityLabel}` : 'Identity and settings'}
               title={identityLabel}
               aria-current={view === 'settings' ? 'page' : undefined}
             >
-              <UserCircle size={28} weight="fill" aria-hidden="true" />
+              {session.identity ? (
+                <IdentityAvatar identityId={session.identity.publicKey} size={36} link={false} />
+              ) : (
+                <span className="f-avatar-fallback" aria-hidden="true">
+                  <UserCircle size={30} weight="fill" />
+                </span>
+              )}
             </a>
           </div>
         </div>
@@ -379,55 +468,125 @@ function FimgurShell() {
 
       <div className="f-shell">
         <aside className="f-sidebar">
-          <nav className="f-side-nav" aria-label="Main navigation">
-            {sideLink('explore', 'Explore', <Compass size={20} aria-hidden="true" />)}
-            {sideLink('trending', 'Trending', <TrendUp size={20} aria-hidden="true" />, '#/trending')}
-            {sideLink('following', 'Following', <Users size={20} aria-hidden="true" />, '#/following')}
-            {sideLink('bookmarks', 'Bookmarks', <BookmarkSimple size={20} aria-hidden="true" />)}
-            {sideLink('library', 'My uploads', <Images size={20} aria-hidden="true" />)}
-            {sideLink('albums', 'Collections', <Folders size={20} aria-hidden="true" />)}
-            {sideLink('notifications', 'Notifications', <Bell size={20} aria-hidden="true" />)}
-            {sideLink('messages', 'Messages', <ChatCircleDots size={20} aria-hidden="true" />)}
-            {sideLink('moderation', 'Moderation', <ShieldWarning size={20} aria-hidden="true" />)}
-          </nav>
-          <div className="f-side-section">
-            <p className="f-side-title">Topics</p>
-            <nav className="f-side-nav" aria-label="Topics">
-              {TOPICS.map((topic) => (
-                <a key={topic.tag} className="f-side-link" href={'#/tag/' + topic.tag}>
-                  {topic.icon}
-                  <span>{topic.label}</span>
-                </a>
-              ))}
+          <div className="f-sidebar-scroll">
+            <nav className="f-side-nav" aria-label="Main navigation">
+              <div className="f-side-group">
+                <p className="f-side-title">Browse</p>
+                {sideLink('explore', 'Explore', <Compass size={20} aria-hidden="true" />)}
+                {sideLink('trending', 'Trending', <TrendUp size={20} aria-hidden="true" />, '#/trending')}
+                {sideLink('following', 'Following', <Users size={20} aria-hidden="true" />, '#/following')}
+              </div>
+              <div className="f-side-group">
+                <p className="f-side-title">Your space</p>
+                {sideLink('bookmarks', 'Bookmarks', <BookmarkSimple size={20} aria-hidden="true" />)}
+                {sideLink('library', 'My uploads', <Images size={20} aria-hidden="true" />)}
+                {sideLink('albums', 'Collections', <Folders size={20} aria-hidden="true" />)}
+              </div>
+              <div className="f-side-group">
+                <p className="f-side-title">Inbox</p>
+                {sideLink('notifications', 'Notifications', <Bell size={20} aria-hidden="true" />)}
+                {sideLink('messages', 'Messages', <ChatCircleDots size={20} aria-hidden="true" />)}
+              </div>
+              <div className="f-side-group">
+                <p className="f-side-title">Trust</p>
+                {sideLink('moderation', 'Moderation', <ShieldWarning size={20} aria-hidden="true" />)}
+              </div>
             </nav>
+            <div className="f-side-section">
+              <p className="f-side-title">Topics</p>
+              <nav className="f-side-nav" aria-label="Topics">
+                {TOPICS.map((topic) => (
+                  <a key={topic.tag} className="f-side-link f-side-link--topic" href={'#/tag/' + topic.tag}>
+                    {topic.icon}
+                    <span>{topic.label}</span>
+                  </a>
+                ))}
+              </nav>
+            </div>
           </div>
-          <p className="f-sidebar-foot">
-            <span className="f-side-status-dot" aria-hidden="true" />
-            <span>{identityLabel}</span>
-          </p>
+          <a
+            className="f-side-identity"
+            href={session.identity ? '#/u/' + session.identity.publicKey : '#settings'}
+          >
+            {session.identity ? (
+              <IdentityAvatar identityId={session.identity.publicKey} size={36} link={false} />
+            ) : (
+              <span className="f-avatar-fallback" aria-hidden="true">
+                <UserCircle size={30} weight="fill" />
+              </span>
+            )}
+            <span className="f-side-identity-text">
+              <strong>{session.identity ? '@' + session.identity.username : identityLabel}</strong>
+              <span>
+                <span
+                  className={'f-status-dot' + (session.identity ? ' f-status-dot--online' : '')}
+                  aria-hidden="true"
+                />
+                {identityStatus}
+              </span>
+            </span>
+          </a>
         </aside>
 
-        <main className="f-main" id="main">
+        <main className="f-main" id="main" tabIndex={-1}>
           {mainContent}
         </main>
       </div>
 
       <nav className="f-bottom-nav" aria-label="Mobile navigation">
-        <a className="f-bottom-link" href="#explore" aria-current={view === 'explore' ? 'page' : undefined} onClick={(e) => { e.preventDefault(); go('explore') }}>
-          <Compass size={20} aria-hidden="true" /><span>Explore</span>
+        <a
+          className="f-bottom-link"
+          href="#explore"
+          aria-current={view === 'explore' ? 'page' : undefined}
+          onClick={(e) => {
+            e.preventDefault()
+            go('explore')
+          }}
+        >
+          <Compass size={20} aria-hidden="true" />
+          <span>Explore</span>
         </a>
-        <a className="f-bottom-link" href="#upload" aria-current={view === 'upload' ? 'page' : undefined} onClick={(e) => { e.preventDefault(); go('upload') }}>
-          <UploadSimple size={20} aria-hidden="true" /><span>Upload</span>
+        <a
+          className="f-bottom-link"
+          href="#upload"
+          aria-current={view === 'upload' ? 'page' : undefined}
+          onClick={(e) => {
+            e.preventDefault()
+            go('upload')
+          }}
+        >
+          <UploadSimple size={20} aria-hidden="true" />
+          <span>Upload</span>
         </a>
-        <a className="f-bottom-link" href="#library" aria-current={view === 'library' ? 'page' : undefined} onClick={(e) => { e.preventDefault(); go('library') }}>
-          <Images size={20} aria-hidden="true" /><span>My uploads</span>
+        <a
+          className="f-bottom-link"
+          href="#library"
+          aria-current={view === 'library' ? 'page' : undefined}
+          onClick={(e) => {
+            e.preventDefault()
+            go('library')
+          }}
+        >
+          <Images size={20} aria-hidden="true" />
+          <span>Uploads</span>
         </a>
-        <a className="f-bottom-link" href="#settings" aria-current={view === 'settings' ? 'page' : undefined} onClick={(e) => { e.preventDefault(); go('settings') }}>
-          <GearSix size={20} aria-hidden="true" /><span>Settings</span>
+        <a
+          className="f-bottom-link"
+          href="#settings"
+          aria-current={view === 'settings' ? 'page' : undefined}
+          onClick={(e) => {
+            e.preventDefault()
+            go('settings')
+          }}
+        >
+          <GearSix size={20} aria-hidden="true" />
+          <span>Settings</span>
         </a>
       </nav>
 
-      {route.kind === 'social' && route.route.name === 'media' && <ViewerPanel token={route.route.token} />}
+      {route.kind === 'social' && route.route.name === 'media' && (
+        <ViewerPanel token={route.route.token} />
+      )}
     </div>
   )
 }
