@@ -1,50 +1,82 @@
-import { useState } from 'react'
-import { Compass } from 'lucide-react'
-import { loadHistory } from '../history/HistoryPanel.tsx'
+import { CaretDown, Compass, SquaresFour, TrendUp } from '@phosphor-icons/react'
+import { HistoryPanel } from '../history/HistoryPanel.tsx'
 import { EmptyState } from '../ui/components.tsx'
 
-export function ExplorePanel() {
-  const [hasLibrary] = useState(() => loadHistory().length > 0)
+const TOPICS = ['All', 'Photography', 'Art', 'Anime', 'Memes', 'Gaming', 'Nature'] as const
 
+export function ExplorePanel({
+  version,
+  hasUploads,
+  onOpen,
+}: {
+  version: number
+  hasUploads: boolean
+  onOpen: (token: string) => void
+}) {
   return (
-    <section className="f-section f-section--plain" aria-labelledby="f-explore-title">
-      <div className="f-page-head">
-        <h2 id="f-explore-title" className="f-page-title">Explore</h2>
-        <p className="f-page-sub">Discover images shared on Freenet.</p>
-      </div>
-      <div className="f-card">
-        <div className="f-row" role="group" aria-label="Sort order">
-          <button type="button" className="f-chip" aria-pressed="true" disabled>
-            New
+    <section className="f-explore" aria-labelledby="f-explore-title">
+      <div className="f-explore-head">
+        <div className="f-page-head">
+          <h1 id="f-explore-title" className="f-page-title">Explore</h1>
+          <p className="f-page-sub">Discover something worth sharing.</p>
+        </div>
+        <div className="f-explore-controls">
+          <button
+            type="button"
+            className="f-select-btn"
+            disabled
+            aria-label="Grid view — only the grid view is available"
+            title="Only the grid view is available"
+          >
+            <SquaresFour size={20} aria-hidden="true" />
+            <CaretDown size={16} aria-hidden="true" />
           </button>
-          <button type="button" className="f-chip" disabled title="Popular requires a public index with observable ranking">
-            Popular
+          <button
+            type="button"
+            className="f-select-btn"
+            disabled
+            aria-label="Trending — requires a public index"
+            title="Trending requires a public index"
+          >
+            <TrendUp size={20} aria-hidden="true" />
+            <span>Trending</span>
+            <CaretDown size={16} aria-hidden="true" />
           </button>
         </div>
-        <label className="f-field">
-          <span className="f-label">Search public images</span>
-          <input
-            className="f-input"
-            type="search"
-            placeholder="Search is unavailable"
-            disabled
-            aria-describedby="f-explore-hint"
-          />
-        </label>
-        <p id="f-explore-hint" className="f-hint">
-          Sorting, topic filters, and search require a public index that does not exist in this client. No rankings or counts are shown.
-        </p>
       </div>
-      <EmptyState
-        icon={<Compass size={28} aria-hidden="true" />}
-        title="No public index is available in this client"
-        description="Your device's uploads appear in Library, and #i= links open directly in the viewer."
-        action={
-          <a className="f-btn f-btn--primary" href={hasLibrary ? '#library' : '#upload'}>
-            {hasLibrary ? 'Go to Library' : 'Upload an image'}
-          </a>
-        }
-      />
+
+      <div className="f-chip-row" role="group" aria-label="Topics">
+        {TOPICS.map((topic, index) => (
+          <button
+            key={topic}
+            type="button"
+            className="f-chip"
+            aria-pressed={index === 0}
+            disabled
+            aria-label={`${topic}${index === 0 ? '' : ' — requires a public index'}`}
+            title={index === 0 ? undefined : 'Topics require a public index'}
+          >
+            {topic}
+          </button>
+        ))}
+      </div>
+
+      <p className="f-explore-note">
+        Public discovery is unavailable in this client — showing images uploaded from this device.
+      </p>
+
+      {hasUploads ? (
+        <HistoryPanel version={version} hideHeader label="Your uploads" onOpen={onOpen} />
+      ) : (
+        <EmptyState
+          icon={<Compass size={28} aria-hidden="true" />}
+          title="No uploads on this device yet"
+          description="Search, topics, and trending need a public index that does not exist in this client. Upload an image to create a shareable Freenet link, then find it here."
+          action={
+            <a className="f-btn f-btn--primary" href="#upload">Upload an image</a>
+          }
+        />
+      )}
     </section>
   )
 }

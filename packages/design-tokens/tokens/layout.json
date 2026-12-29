@@ -3,6 +3,7 @@
     "target": { "$type": "dimension", "$value": { "value": 44, "unit": "px" } },
     "controlHeight": { "$type": "dimension", "$value": { "value": 44, "unit": "px" } },
     "headerHeight": { "$type": "dimension", "$value": { "value": 64, "unit": "px" } },
+    "sidebarWidth": { "$type": "dimension", "$value": { "value": 264, "unit": "px" } },
     "gridGap": { "$type": "dimension", "$value": { "value": 16, "unit": "px" } },
     "contentMax": { "$type": "dimension", "$value": { "value": 1600, "unit": "px" } },
     "readingMax": { "$type": "dimension", "$value": { "value": 760, "unit": "px" } }

@@ -32,7 +32,7 @@ Two confirmed run modes: `http://127.0.0.1:8789` loopback bridge to a local node
 
 ## Brand Commitments
 
-- Design System v1 is the binding visual authority: midnight navy surfaces, soft iris accent, Inter with system sans fallback, Lucide icons, 4px spacing grid, 44px minimum targets.
+- Design System v1 is the binding visual authority: midnight navy surfaces, soft iris accent, Inter with system sans fallback, Phosphor icons, 4px spacing grid, 44px minimum targets.
 - UI copy in English. Apple HIG and WCAG 2.2 AA. Dark, light, and system theme with local preference.
 
 ## Evidence on Hand

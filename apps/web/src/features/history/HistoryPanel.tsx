@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FIMGUR_CONTEXT, decodeShareToken } from '@fimgur/core'
-import { ImageOff, Images, RefreshCw } from 'lucide-react'
+import { ArrowsClockwise, ImageBroken, Images } from '@phosphor-icons/react'
 import { mediaClient } from '../media/client.ts'
 import { statusFromError, type NetworkEvidence } from '../network/status.ts'
 import { CopyButton, EmptyState, StatusBadge } from '../ui/components.tsx'
@@ -49,10 +49,12 @@ export function HistoryPanel({
   version,
   onOpen,
   hideHeader,
+  label = 'Library',
 }: {
   version: number
   onOpen?: (token: string) => void
   hideHeader?: boolean
+  label?: string
 }) {
   const [items, setItems] = useState<HistoryItem[]>([])
   const [urls, setUrls] = useState<Record<string, string>>({})
@@ -163,7 +165,7 @@ export function HistoryPanel({
   const base = typeof location === 'undefined' ? '' : location.href.split('#')[0]
 
   return (
-    <section className="f-section f-section--plain" aria-label="Library">
+    <section className="f-section f-section--plain" aria-label={label}>
       {!hideHeader && (
         <div className="f-page-head">
           <h2 id="f-library-title" className="f-section-title">Library</h2>
@@ -204,11 +206,11 @@ export function HistoryPanel({
                     <div className="f-media-placeholder">
                       {state.phase === 'local'
                         ? <span className="f-skeleton" aria-hidden="true" />
-                        : <ImageOff size={28} aria-hidden="true" />}
+                        : <ImageBroken size={28} aria-hidden="true" />}
                     </div>
                   )}
                   <span className="f-media-status">
-                    <StatusBadge evidence={state} />
+                    <StatusBadge evidence={state} compact />
                   </span>
                 </button>
                 <div className="f-media-caption">
@@ -218,7 +220,7 @@ export function HistoryPanel({
                     <div className="f-actions">
                       {state.phase !== 'local' && state.phase !== 'verified' && (
                         <button type="button" className="f-btn f-btn--ghost" onClick={() => retry(item.token)}>
-                          <RefreshCw size={14} aria-hidden="true" />
+                          <ArrowsClockwise size={16} aria-hidden="true" />
                           Retry
                         </button>
                       )}

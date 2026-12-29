@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ExternalLink, ImagePlus, RotateCcw, Upload, X } from 'lucide-react'
+import { ArrowSquareOut, ArrowsClockwise, ImageSquare, UploadSimple, X } from '@phosphor-icons/react'
 import { uploadPublicImage } from '@fimgur/core'
 import { mediaClient } from '../media/client.ts'
 import { prepareBrowserImage } from '../media/image.ts'
@@ -274,7 +274,7 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
             if (files.length) addFiles(files)
           }}
         >
-          <span className="f-dropzone-icon" aria-hidden="true"><ImagePlus size={24} /></span>
+          <span className="f-dropzone-icon" aria-hidden="true"><ImageSquare size={24} /></span>
           <p className="f-dropzone-title">Drop images here or paste from clipboard</p>
           <p className="f-dropzone-sub">
             PNG, JPEG, WebP or GIF · up to 20 MiB each · re-encoded to WebP (EXIF/GPS removed).
@@ -300,7 +300,7 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
               disabled={busy}
               onClick={() => inputRef.current?.click()}
             >
-              <Upload size={20} aria-hidden="true" />
+              <UploadSimple size={20} aria-hidden="true" />
               Choose images
             </button>
           </div>
@@ -350,7 +350,7 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
                         disabled={busy}
                         onClick={() => retryItem(item.id)}
                       >
-                        <RotateCcw size={20} aria-hidden="true" />
+                        <ArrowsClockwise size={20} aria-hidden="true" />
                       </IconButton>
                     )}
                     {item.runState === 'done' && item.result && (
@@ -408,7 +408,7 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
               <div className="f-share-actions">
                 <CopyButton value={share.result.link} label="Copy link" onCopied={confirmCopy} />
                 <a className="f-btn f-btn--secondary" href={'#i=' + share.result.token}>
-                  <ExternalLink size={20} aria-hidden="true" />
+                  <ArrowSquareOut size={20} aria-hidden="true" />
                   Open image page
                 </a>
               </div>

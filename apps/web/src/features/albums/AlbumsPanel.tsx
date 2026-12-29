@@ -1,4 +1,4 @@
-import { Album } from 'lucide-react'
+import { Folders } from '@phosphor-icons/react'
 import { EmptyState } from '../ui/components.tsx'
 
 export function AlbumsPanel() {
@@ -10,7 +10,7 @@ export function AlbumsPanel() {
       </div>
       <div className="f-album-grid">
         <EmptyState
-          icon={<Album size={28} aria-hidden="true" />}
+          icon={<Folders size={28} aria-hidden="true" />}
           title="No albums yet"
           description="Albums are not stored by this client yet — images are shared individually by link."
           action={<a className="f-btn f-btn--secondary" href="#library">Go to Library</a>}

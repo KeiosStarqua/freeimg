@@ -8,11 +8,11 @@ SPA Fimgur dùng TanStack Start (React 19, TanStack Router, Vite 8, SPA mode gi�
 
 - `vite.config.ts`: plugin TanStack Start SPA + plugin nạp `.wasm` thành `Uint8Array`; `FIMGUR_WEBSITE=1` đổi outDir `dist-container`.
 - `src/router.tsx`, `src/routes/__root.tsx`, `src/routes/index.tsx`, `src/routes/$.tsx`, `src/server.ts`: router/layout/shell; root giữ basepath `/v1/contract/web/<key>` cho website container.
-- `src/app/FimgurApp.tsx`: app shell (header 64px, bottom nav, views upload/explore/library/albums/settings), đọc `#i=<token>` cho viewer và `#<view>` cho điều hướng.
+- `src/app/FimgurApp.tsx`: app shell (64px top bar, 264px desktop sidebar, 4-item bottom nav on mobile, views upload/explore/library/albums/settings, default view Explore), reads `#i=<token>` for viewer and `#<view>` for navigation. Search, notifications, Trending/Following/Bookmarks, and topics are disabled with index-unavailable labels because no discovery backend exists.
 - `src/features/media/`: transport (loopback HTTP có token hoặc websocket trực tiếp ở website mode), chuẩn bị ảnh WebP + thumbnail, client `FreeMedia` lazy và thông báo lỗi.
-- `src/features/upload/`, `viewer/`, `history/`, `explore/`, `albums/`: các panel tính năng; lịch sử chỉ lưu token/name/dims trong localStorage, thumbnail tải thật từ Freenet.
+- `src/features/upload/`, `viewer/`, `history/`, `explore/`, `albums/`: các panel tính năng; lịch sử chỉ lưu token/name/dims trong localStorage, thumbnail tải thật từ Freenet. `ExplorePanel` hiển thị gallery của các upload cục bộ (cùng `HistoryPanel`, lazy thumbnail, empty state khi chưa có) thay vì bịa nội dung/đếm tương tác.
 - `src/features/network/`: ánh xạ evidence→status và lưu chọn theme; `src/features/ui/components.tsx`: adapter dùng `@fimgur/ui` cho các primitive/pattern dùng chung (StatusBadge→NetworkStatus, EmptyState, Toast, Dialog, IconButton, CopyButton→Button, ContractDetails).
-- `src/styles/app.css`: style thuần theo Design System v1, import `?raw` cùng `@fimgur/design-tokens/tokens.css?raw` và inline để website container tự chứa.
+- `src/styles/app.css`: style thuần theo Design System v1 (top bar, sidebar `--f-sidebar-width`, Explore grid, card, responsive bottom nav), import `?raw` cùng `@fimgur/design-tokens/tokens.css?raw` và inline để website container tự chứa.
 - `scripts/build-website.ts`: build `dist-container` rồi inline JS/CSS thành `dist-website/index.html` cho `fdev website update`.
 
 ## Local Contracts

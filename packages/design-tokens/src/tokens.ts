@@ -163,6 +163,7 @@ export const layout = {
   target: '44px',
   controlHeight: '44px',
   headerHeight: '64px',
+  sidebarWidth: '264px',
   gridGap: '16px',
   contentMax: '1600px',
   readingMax: '760px',

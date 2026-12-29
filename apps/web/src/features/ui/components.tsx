@@ -38,7 +38,7 @@ export function StatusBadge({
     <NetworkStatus
       status={evidence.phase}
       label={compact ? SHORT_LABELS[evidence.phase] ?? SHORT_LABELS.unknown : statusLabel(evidence.phase)}
-      detail={evidence.detail || undefined}
+      detail={compact ? undefined : evidence.detail || undefined}
       className={className}
       title={evidence.detail || undefined}
     />

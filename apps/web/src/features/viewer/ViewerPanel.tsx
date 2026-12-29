@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, ImageOff, Maximize2, Minimize2, RefreshCw, X, ZoomIn, ZoomOut } from 'lucide-react'
+import {
+  ArrowsClockwise,
+  ArrowsIn,
+  ArrowsOut,
+  DownloadSimple,
+  ImageBroken,
+  MagnifyingGlassMinus,
+  MagnifyingGlassPlus,
+  X,
+} from '@phosphor-icons/react'
 import { FIMGUR_CONTEXT, decodeShareToken } from '@fimgur/core'
 import { mediaClient } from '../media/client.ts'
 import { describeShareError, formatBytes, statusFromError, type NetworkEvidence } from '../network/status.ts'
@@ -203,7 +212,7 @@ export function ViewerPanel({ token }: { token: string }) {
 
   const retry = (
     <button type="button" className="f-btn f-btn--primary" onClick={() => setAttempt((n) => n + 1)}>
-      <RefreshCw size={16} aria-hidden="true" />
+      <ArrowsClockwise size={16} aria-hidden="true" />
       Retry
     </button>
   )
@@ -233,7 +242,7 @@ export function ViewerPanel({ token }: { token: string }) {
             />
           ) : state.isError ? (
             <EmptyState
-              icon={<ImageOff size={24} aria-hidden="true" />}
+              icon={<ImageBroken size={24} aria-hidden="true" />}
               title="Could not display this image"
               description={state.message}
               action={retry}
@@ -253,7 +262,7 @@ export function ViewerPanel({ token }: { token: string }) {
           )}
           <div className="f-viewer-toolbar f-zoom-controls">
             <IconButton label="Zoom out" onClick={() => changeZoom(-0.25)} disabled={zoom <= 0.5}>
-              <ZoomOut size={20} aria-hidden="true" />
+              <MagnifyingGlassMinus size={20} aria-hidden="true" />
             </IconButton>
             <button
               type="button"
@@ -265,13 +274,13 @@ export function ViewerPanel({ token }: { token: string }) {
               {Math.round(zoom * 100)}%
             </button>
             <IconButton label="Zoom in" onClick={() => changeZoom(0.25)} disabled={zoom >= 4}>
-              <ZoomIn size={20} aria-hidden="true" />
+              <MagnifyingGlassPlus size={20} aria-hidden="true" />
             </IconButton>
             <IconButton
               label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
               onClick={toggleFullscreen}
             >
-              {isFullscreen ? <Minimize2 size={20} aria-hidden="true" /> : <Maximize2 size={20} aria-hidden="true" />}
+              {isFullscreen ? <ArrowsIn size={20} aria-hidden="true" /> : <ArrowsOut size={20} aria-hidden="true" />}
             </IconButton>
           </div>
         </div>
@@ -312,7 +321,7 @@ export function ViewerPanel({ token }: { token: string }) {
           <div className="f-actions">
             {state.downloadUrl && (
               <a className="f-btn f-btn--primary" href={state.downloadUrl} download={state.downloadName}>
-                <Download size={16} aria-hidden="true" />
+                <DownloadSimple size={16} aria-hidden="true" />
                 Download original
               </a>
             )}
