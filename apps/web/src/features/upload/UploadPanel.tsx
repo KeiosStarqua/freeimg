@@ -7,7 +7,7 @@ import {
   X,
 } from '@phosphor-icons/react'
 import { postRef } from '@fimgur/core'
-import { formatBytes } from '../network/status.ts'
+import { formatBytes, formatDuration } from '../network/status.ts'
 import {
   ContractDetails,
   CopyButton,
@@ -168,6 +168,7 @@ export function UploadPanel() {
                       {item.result && (
                         <p className="f-meta">
                           {item.result.width}×{item.result.height} ·{' '}
+                          {formatDuration(item.result.elapsedMs)} ·{' '}
                           <a
                             href={
                               item.result.authorId && item.result.postId
@@ -313,7 +314,8 @@ export function UploadPanel() {
               <div className="f-row">
                 <StatusBadge evidence={share.evidence} />
                 <span className="f-meta">
-                  {share.result.width}×{share.result.height}
+                  {share.result.width}×{share.result.height} ·{' '}
+                  {formatDuration(share.result.elapsedMs)}
                 </span>
               </div>
               <label className="f-field">

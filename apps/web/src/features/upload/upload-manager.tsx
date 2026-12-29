@@ -16,6 +16,7 @@ import { friendlySocialError } from '../social/transport.ts'
 import {
   describeShareError,
   formatBytes,
+  formatDuration,
   statusFromError,
   statusLabel,
   type NetworkEvidence,
@@ -31,6 +32,7 @@ export type UploadResult = {
   height: number
   postId?: string
   authorId?: string
+  elapsedMs: number
 }
 
 export type UploadRunState = 'pending' | 'running' | 'done' | 'failed'
@@ -127,6 +129,7 @@ export function UploadProvider({
       const item = itemsRef.current.find((x) => x.id === id)
       if (!item) return
       const options = item.options
+      const startedAt = performance.now()
       let verifiedBytes: number | undefined
       patch(id, {
         runState: 'running',
@@ -188,7 +191,9 @@ export function UploadProvider({
           ...(verifiedBytes !== undefined ? { verifiedBytes } : {}),
           checkedAt: Date.now(),
         })
+        const elapsedMs = Math.round(performance.now() - startedAt)
         const result: UploadResult = {
+          elapsedMs,
           token: out.shareToken,
           link: location.href.split('#')[0] + '#/p/' + postRef(key.publicKeyHex, published.postId),
           previewUrl: URL.createObjectURL(new Blob([image.bytes], { type: image.mime })),
@@ -206,8 +211,13 @@ export function UploadProvider({
         })
         setShare({ result, evidence })
         onUploadedRef.current?.(result)
-        setStatus('Uploaded, verified and published as a social post.')
-        setNotice({ message: `${result.name} uploaded and published as a post.`, tone: 'success' })
+        setStatus(
+          `Uploaded, verified and published as a social post in ${formatDuration(elapsedMs)}.`,
+        )
+        setNotice({
+          message: `${result.name} uploaded and published as a post in ${formatDuration(elapsedMs)}.`,
+          tone: 'success',
+        })
       } catch (e) {
         const message = e instanceof Error && !(e as any).code ? friendlySocialError(e) : describeShareError(e)
         patch(id, {
