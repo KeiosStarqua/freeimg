@@ -175,7 +175,11 @@ export class FreenetSocialTransport implements SocialTransport {
   }
 
   async rawClient(): Promise<FreenetWsClient> {
-    if (this.client) return this.client
+    if (this.client) {
+      const ws = (this.client as any).ws
+      if (!ws || ws.readyState === undefined || ws.readyState === 1) return this.client
+      this.resetClient()
+    }
     if (!this.connect) throw new ProtocolError('OFFLINE', 'No Freenet connection')
     this.client = await this.connect()
     return this.client

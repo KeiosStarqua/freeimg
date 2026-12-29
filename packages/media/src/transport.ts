@@ -111,7 +111,11 @@ export class FreenetMediaTransport {
     this.stats = { puts: 0, gets: 0, bytesPut: 0, bytesGet: 0 }
   }
   async rawClient() {
-    if (this.client) return this.client
+    if (this.client) {
+      const ws = this.client.ws
+      if (!ws || ws.readyState === undefined || ws.readyState === 1) return this.client
+      this.resetClient()
+    }
     if (!this.connect) throw new MediaError('OFFLINE', 'No Freenet connection')
     this.client = await this.connect()
     return this.client

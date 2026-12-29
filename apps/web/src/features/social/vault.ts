@@ -9,17 +9,22 @@ export type VaultBackend = 'delegate' | 'local'
 
 const LOCAL_KEY = 'fimgur.vault.v1'
 
-let delegatePromise: Promise<UserVaultDelegate> | null = null
+function commandUrl() {
+  return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/v1/contract/command'
+}
 
-function vaultDelegate(): Promise<UserVaultDelegate> {
-  if (!delegatePromise) {
-    const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/v1/contract/command'
-    delegatePromise = connectUserVaultDelegate({ url, wasm: delegateWasm, timeoutMs: 8000 })
-    delegatePromise.catch(() => {
-      delegatePromise = null
-    })
+// The gateway can close a websocket after a delegate response, so each vault
+// operation uses a fresh short-lived delegate connection and closes it after.
+async function withDelegate<T>(fn: (delegate: UserVaultDelegate) => Promise<T>): Promise<T> {
+  let delegate: UserVaultDelegate | null = null
+  try {
+    delegate = await connectUserVaultDelegate({ url: commandUrl(), wasm: delegateWasm, timeoutMs: 8000 })
+    return await fn(delegate)
+  } finally {
+    try {
+      ;(delegate?.client as any)?.ws?.close()
+    } catch {}
   }
-  return delegatePromise
 }
 
 function localGet(): string | null {
@@ -33,7 +38,7 @@ function localGet(): string | null {
 export async function loadVault(): Promise<{ blob: string | null; backend: VaultBackend }> {
   if (__FIMGUR_WEBSITE__) {
     try {
-      const blob = await (await vaultDelegate()).get()
+      const blob = await withDelegate((delegate) => delegate.get())
       return { blob, backend: 'delegate' }
     } catch (e) {
       // A node without the delegate or an unreachable delegate still lets a
@@ -45,11 +50,13 @@ export async function loadVault(): Promise<{ blob: string | null; backend: Vault
 }
 
 export async function saveVault(blob: string, preferred: VaultBackend): Promise<VaultBackend> {
+  let delegateError: unknown = null
   if (preferred === 'delegate' || __FIMGUR_WEBSITE__) {
     try {
-      await (await vaultDelegate()).set(blob)
+      await withDelegate((delegate) => delegate.set(blob))
       return 'delegate'
     } catch (e) {
+      delegateError = e
       if (preferred === 'delegate' && !__FIMGUR_WEBSITE__) throw e
       // fall through to local storage in a browser that permits it
     }
@@ -58,14 +65,15 @@ export async function saveVault(blob: string, preferred: VaultBackend): Promise<
     localStorage.setItem(LOCAL_KEY, blob)
     return 'local'
   } catch {
-    throw new Error('Could not persist the identity vault in this browser.')
+    const detail = delegateError instanceof Error ? ` (${delegateError.message})` : ''
+    throw new Error('Could not persist the identity vault in this browser' + detail + '.')
   }
 }
 
 export async function clearVault(backend: VaultBackend): Promise<void> {
   if (backend === 'delegate' || __FIMGUR_WEBSITE__) {
     try {
-      await (await vaultDelegate()).clear()
+      await withDelegate((delegate) => delegate.clear())
     } catch (e) {
       if (backend === 'delegate' && !__FIMGUR_WEBSITE__) throw e
     }
