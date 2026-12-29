@@ -13,16 +13,20 @@ Fimgur là dịch vụ lưu ảnh kiểu Imgur chạy trên Freenet. Ảnh đư�
 
 ```
 contracts/media-object/       Rust/WASM contract bất biến (FMOB v1)
+contracts/social-object/      Rust/WASM contract Fimgur Social Protocol (13 kinds)
+delegates/user-vault/         Rust/WASM delegate giữ encrypted identity vault
 packages/media/               @fimgur/media — FreeMedia v1 client (copy từ Freecord)
-packages/core/                @fimgur/core — context Fimgur + share link + upload flow
-packages/contract-artifacts/  fimgur-media-object.wasm + artifacts.json
-apps/web/                     TanStack Start SPA (upload, viewer, lịch sử)
+packages/protocol/            @fimgur/protocol — Fimgur Social Protocol SDK
+packages/core/                @fimgur/core — context Fimgur + share link + stable social routes
+packages/contract-artifacts/  wasm artifacts + artifacts.json
+apps/web/                     TanStack Start SPA (identity/post/feed/comment/vote/collection/message/moderation)
 apps/cli/                     CLI upload/download
-tools/dev-server/             loopback server 127.0.0.1:8789 + bridge /media/put|get
+tools/dev-server/             loopback server 127.0.0.1:8789 + bridge /media/* và /social/*
 tools/lab/                    spawn peer Freenet cô lập cho test
-tools/scripts/                build contract + setup binary
+tools/scripts/                build contract/delegate + setup binary
 tests/                        node:test unit + peer smoke
 docs/free-media/              spec, ADR, threat model
+docs/fimgur-protocol/         spec social protocol + vault delegate
 ```
 
 ## Yêu cầu
@@ -75,14 +79,20 @@ Không có server trung tâm, không xoá được ảnh khỏi mạng, không h
 ## Kiểm chứng
 
 ```bash
-pnpm test                                  # 17 unit FreeMedia + 3 test core/server
+pnpm test                                  # media + protocol + shapec/vault/server tests
 node tests/media/peer-smoke.ts             # peer Freenet thật: PUT/GET, private + public image
+node tests/protocol/peer-smoke.ts          # peer thật: identity/post/comment/vote
 pnpm --filter @fimgur/web typecheck        # TypeScript strict
 pnpm run build:web                         # Vite SPA loopback (dist/client + dist/server)
 pnpm run build:website                     # website container một file
 cargo test -p fimgur-media-object          # 6 Rust test (chạy qua pueue group rust)
+cargo test -p fimgur-social-object         # 7 Rust test
+cargo test -p fimgur-user-vault            # 8 Rust test
 ```
 
-Artifact wasm: `packages/contract-artifacts/dist/fimgur-media-object.wasm`, blake3 `0ec077312ec9305646932a55485299c5b26efa7c966ff2d29779eacd6d276f7b` (trùng byte với FreeMedia v1 của Freecord; `WASM_CODE_HASH_HEX` trong `packages/media/src/protocol.ts`).
+Artifact wasm:
+- `packages/contract-artifacts/dist/fimgur-media-object.wasm`, blake3 `0ec077312ec9305646932a55485299c5b26efa7c966ff2d29779eacd6d276f7b` (trùng byte với FreeMedia v1 của Freecord; `WASM_CODE_HASH_HEX` trong `packages/media/src/protocol.ts`).
+- `packages/contract-artifacts/dist/fimgur-social-object.wasm`, blake3 `d7d2ed66603cce954aa8ca8b1a1fcbeb0297513b1b2fd3ea17a159d8c542924b`.
+- `packages/contract-artifacts/dist/fimgur-user-vault.wasm`, blake3 `2b4dd456ae0330f2740eaf628bc3faf7b657fa48921a2816775db95e0ebb1de4`.
 
 Ghi chú: peer test dùng thư mục tạm cô lập. Nếu chưa tải `.bin/freenet`, `tools/lab/peer.ts` tự dùng `../freecord/.bin/freenet` nếu có.

@@ -305,14 +305,38 @@ upload social; `FIMGUR_CONTEXT` hiện tại vẫn được giữ cho upload/URL
 5. Upload thành công không phụ thuộc indexer online; client có thể gửi lại
    publication event sau.
 
-## 5. Chưa triển khai trong đợt này
+## 5. User vault delegate
 
-Phần contract logic + SDK đã có; các lớp ứng dụng sau chưa nằm trong repo:
+Identity key được mã hoá trong browser rồi lưu trong Freenet delegate
+`fimgur-user-vault` (crate `delegates/user-vault`, artifact
+`packages/contract-artifacts/dist/fimgur-user-vault.wasm`, blake3
+`2b4dd456ae0330f2740eaf628bc3faf7b657fa48921a2816775db95e0ebb1de4`).
 
-- `apps/indexer` daemon thu thập event, verify, tính ranking và publish index.
-- Web UI cho post/comment/vote/follow/search/notification/inbox (web hiện vẫn
-  là upload/viewer gallery cục bộ, các bề mặt discovery báo unavailable).
-- `delegates/user-vault` lưu private key/state mã hoá phía máy người dùng.
+- Wire protocol (JSON UTF-8 ≤ 16 KiB, `deny_unknown_fields`):
+  `{"op":"get"}` → `{"ok":true,"vault":string|null}`;
+  `{"op":"set","vault":"<1..12000 [A-Za-z0-9_-]>"}` → `{"ok":true}`;
+  `{"op":"clear"}` → `{"ok":true}`. Lỗi → `{"ok":false,"error":"origin|size|request|vault|store"}`.
+- Secret key = `fimgur.user.vault.v1:` ‖ bytes `ContractInstanceId` của
+  `MessageOrigin::WebApp`; origin khác `WebApp` bị từ chối. Mỗi website
+  contract chỉ đọc được vault của chính nó.
+- Browser (`apps/web`) tạo envelope
+  `{v:1,kdf:{alg:"pbkdf2-sha256",iterations:310000,salt},cipher:{alg:"aes-256-gcm",nonce,ciphertext}}`
+  từ passphrase (PBKDF2-SHA256 + AES-256-GCM qua WebCrypto), base64url toàn bộ
+  rồi mới gửi delegate; seed/passphrase thô không rời browser. Payload chứa
+  Ed25519 seed và device key seeds (nếu có).
+- Website container dùng delegate (`VaultDelegate` client trong
+  `packages/protocol/src/vault.ts`); dev loopback dùng localStorage cùng định
+  dạng ciphertext. Đổi byte wasm delegate làm đổi delegate key → vault cũ
+  không đọc lại được: coi artifact là frozen.
+
+## 6. Chưa triển khai trong đợt này
+
+Contract logic, SDK, vault delegate và web UI đã có; các lớp sau chưa nằm
+trong repo:
+
+- `apps/indexer` daemon thu thập event, verify, tính ranking và publish index
+  (web hiện tự publish/đọc discovery index theo từng identity và publisher
+  local được follow/cấu hình).
 - `FreeMedia Keeper` (manifest tracking, shard health, republish, backup).
 - CLI commands cho social flow.
 - Multi-peer stress test và tuning cap thực tế trên nhiều Freenet peer.
