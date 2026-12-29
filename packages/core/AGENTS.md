@@ -2,15 +2,28 @@
 
 ## Purpose
 
-Logic dùng chung web + CLI cho Fimgur: upload ảnh public qua FreeMedia và mã hoá/kiểm tra link chia sẻ.
+Logic dùng chung web + CLI cho Fimgur: upload ảnh public qua FreeMedia, mã
+hoá/kiểm tra share link legacy `#i=`, và stable URL routes cho Fimgur Social
+Protocol.
 
 ## Ownership
 
-- `src/index.ts`: `FIMGUR_CONTEXT` (`conversationId`/`authorId` = `fimgur`, `epoch` 0), `DEFAULT_BASE_URL`, `encodeShareToken`/`decodeShareToken` (base64url JSON reference, chỉ chấp nhận descriptor public), `shareUrl`, `parseShareInput` (URL/`#i=`/token), `uploadPublicImage` (prepare → upload → reference/token).
+- `src/index.ts`: `FIMGUR_CONTEXT` (`conversationId`/`authorId` = `fimgur`,
+  `epoch` 0), `DEFAULT_BASE_URL`, `socialMediaContext` (context FreeMedia gắn
+  identity), `encodeShareToken`/`decodeShareToken` (base64url JSON reference,
+  chỉ chấp nhận descriptor public), `shareUrl`, `parseShareInput`
+  (URL/`#i=`/token), `uploadPublicImage` (prepare → upload → reference/token,
+  nhận `context` tuỳ chọn; mặc định `FIMGUR_CONTEXT`), `FimgurRoute`,
+  `postRef`/`collectionRef`, `stableUrl`, `parseFimgurRoute` cho routes
+  `#/p/<author>:<post>`, `#/i/<token>`, `#/u/<identity>`, `#/tag/<tag>`,
+  `#/c/<owner>:<collection>`, `#/search?q=`, `#/following`, `#/trending`.
 
 ## Local Contracts
 
+- Giữ tương thích ngược `/#i=<token>` và `FIMGUR_CONTEXT` cho upload cũ.
 - Từ chối reference private hoặc descriptor không hợp lệ (`MediaError`).
+- Composite ref dùng `<64 hex owner/author>:<local id>`; ID được validate
+  trước khi build/parse URL.
 - Không lưu trạng thái toàn cục; mọi thứ inject qua tham số.
 
 ## Work Guidance

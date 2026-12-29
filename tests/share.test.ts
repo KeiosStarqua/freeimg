@@ -13,6 +13,11 @@ import {
   encodeShareToken,
   decodeShareToken,
   parseShareInput,
+  parseFimgurRoute,
+  postRef,
+  collectionRef,
+  socialMediaContext,
+  stableUrl,
 } from '../packages/core/src/index.ts'
 
 const pattern = (n: number, seed = 1) => {
@@ -62,4 +67,46 @@ test('share tokens reject private media references', async () => {
   )
   const reference = encodeReference(job.descriptor)
   assert.throws(() => encodeShareToken(reference), /public/i)
+})
+
+test('stable social routes parse and roundtrip without breaking legacy share links', async () => {
+  const author = 'a'.repeat(64)
+  const base = 'http://127.0.0.1:8789/'
+  assert.equal(postRef(author, 'post-1'), author + ':post-1')
+  assert.equal(collectionRef(author, 'faves'), author + ':faves')
+  const routes = [
+    { name: 'post' as const, authorId: author, postId: 'post-1' },
+    { name: 'identity' as const, identityId: author },
+    { name: 'tag' as const, tag: 'nature' },
+    { name: 'collection' as const, owner: author, collectionId: 'faves' },
+    { name: 'search' as const, query: 'mountain photos' },
+    { name: 'following' as const },
+    { name: 'trending' as const },
+  ]
+  for (const route of routes) {
+    const url = stableUrl(route, base)
+    assert.deepEqual(parseFimgurRoute(url), route, url)
+  }
+  // Media route accepts the same public share token as legacy #i=.
+  const transport = new MemoryMediaTransport()
+  const fm = new FreeMedia({ transport, retryAttempts: 1, sleepFn: async () => {} })
+  const out = await uploadPublicImage(fm, {
+    name: 'photo.webp',
+    mime: 'image/webp',
+    bytes: pattern(2000, 3),
+    width: 40,
+    height: 30,
+  })
+  const mediaUrl = stableUrl({ name: 'media', token: out.shareToken }, base)
+  const parsed = parseFimgurRoute(mediaUrl)
+  assert.deepEqual(parsed, { name: 'media', token: out.shareToken })
+  assert.deepEqual(parseShareInput(urlFrom(parsed)), out.reference)
+  assert.throws(() => parseFimgurRoute(base + '#/i/not-a-token'), /share token/i)
+  function urlFrom(route: any) {
+    return base + '#i=' + route.token
+  }
+  // Invalid composite refs are rejected.
+  assert.throws(() => stableUrl({ name: 'post', authorId: 'bad', postId: 'p' }), /author/i)
+  assert.throws(() => parseFimgurRoute(base + '#/u/' + 'f'.repeat(63)), /identity/i)
+  assert.deepEqual(socialMediaContext(author), { conversationId: 'fimgur', authorId: author, epoch: 0 })
 })
