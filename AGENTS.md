@@ -155,3 +155,7 @@ The parent owns the root workspace config (`Cargo.toml`, `package.json`, `pnpm-w
 - `pnpm run build:web` · `pnpm run build:website` · `pnpm --filter @fimgur/web typecheck`
 - `bash tools/scripts/contract.sh` (build wasm; Rust/cargo chạy qua pueue group `rust`).
 - Artifact hash phải khớp `WASM_CODE_HASH_HEX` trong `packages/media/src/protocol.ts` và `packages/contract-artifacts/artifacts.json`.
+
+### Auto deploy frontend
+
+- Sau khi thay đổi frontend (`apps/web`), tự động publish bản cập nhật lên Freenet: `pnpm run build:website` rồi `fdev -p 7509 website update ./apps/web/dist-website --key fimgur --timeout 45` (key live `fimgur`, peer cục bộ cổng 7509). Báo URL/kết quả publish nếu thành công; nếu peer/key không dùng được thì báo rõ chưa publish.

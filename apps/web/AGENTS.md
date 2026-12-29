@@ -27,7 +27,7 @@ SPA Fimgur dùng TanStack Start (React 19, TanStack Router, Vite 8, SPA mode gi�
 ## Work Guidance
 
 - Sửa giao diện/luồng: chạy `pnpm --filter @fimgur/web typecheck`, `pnpm run build:web`, `pnpm run build:website`.
-- Website container publish (khi cần): `fdev -p 7509 website update ./apps/web/dist-website --key fimgur --timeout 45`.
+- Auto deploy: sau khi thay đổi `apps/web` và kiểm chứng xong, tự chạy `pnpm run build:website` rồi `fdev -p 7509 website update ./apps/web/dist-website --key fimgur --timeout 45`; báo URL/kết quả, nếu peer/key không dùng được thì báo rõ chưa publish.
 
 ## Verification
 
