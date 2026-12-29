@@ -1,0 +1,115 @@
+/* Fimgur Design System v1.0 — semantic tokens; no framework required. */
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --f-bg-canvas: #0D1017;
+  --f-bg-surface: #171C26;
+  --f-bg-elevated: #222936;
+  --f-bg-hover: #2B3342;
+  --f-border: #343B4A;
+  --f-border-control: #737C90;
+  --f-text: #F4F5FA;
+  --f-text-secondary: #A1A8B9;
+  --f-brand: #AA9BFF;
+  --f-brand-hover: #C1B6FF;
+  --f-on-brand: #18132E;
+  --f-success: #4ADEA6;
+  --f-warning: #F5BD61;
+  --f-error: #FF7D8B;
+  --f-info: #78B7FF;
+  --f-focus: #AA9BFF;
+  --f-overlay: rgb(4 6 11 / 92%);
+  --f-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --f-bg-canvas: #F6F7FB;
+  --f-bg-surface: #FFFFFF;
+  --f-bg-elevated: #EEF0F6;
+  --f-bg-hover: #E4E7F0;
+  --f-border: #D6DAE3;
+  --f-border-control: #747D90;
+  --f-text: #171B25;
+  --f-text-secondary: #565F70;
+  --f-brand: #5944C8;
+  --f-brand-hover: #4934B4;
+  --f-on-brand: #FFFFFF;
+  --f-success: #096B4C;
+  --f-warning: #925800;
+  --f-error: #B4233B;
+  --f-info: #1758AE;
+  --f-focus: #5944C8;
+  --f-overlay: rgb(4 6 11 / 92%);
+  --f-shadow: 0 8px 24px rgb(20 24 40 / 12%);
+}
+:root {
+  --f-font-sans: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --f-font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --f-text-xs: .75rem;
+  --f-text-sm: .875rem;
+  --f-text-base: 1rem;
+  --f-text-lg: 1.125rem;
+  --f-text-xl: 1.375rem;
+  --f-text-2xl: 1.75rem;
+  --f-text-3xl: 2.25rem;
+  --f-leading-tight: 1.2;
+  --f-leading-normal: 1.5;
+  --f-weight-normal: 400;
+  --f-weight-medium: 500;
+  --f-weight-semibold: 600;
+  --f-weight-bold: 700;
+  --f-space-1: .25rem;
+  --f-space-2: .5rem;
+  --f-space-3: .75rem;
+  --f-space-4: 1rem;
+  --f-space-5: 1.25rem;
+  --f-space-6: 1.5rem;
+  --f-space-8: 2rem;
+  --f-space-10: 2.5rem;
+  --f-space-12: 3rem;
+  --f-radius-sm: 6px;
+  --f-radius-md: 10px;
+  --f-radius-lg: 14px;
+  --f-radius-xl: 20px;
+  --f-radius-pill: 9999px;
+  --f-target: 44px;
+  --f-control-height: 44px;
+  --f-header-height: 64px;
+  --f-grid-gap: 16px;
+  --f-content-max: 1600px;
+  --f-reading-max: 760px;
+  --f-duration-fast: 120ms;
+  --f-duration-normal: 180ms;
+  --f-duration-slow: 240ms;
+  --f-ease-out: cubic-bezier(.2,.8,.2,1);
+  --f-z-header: 20;
+  --f-z-popover: 40;
+  --f-z-dialog: 60;
+  --f-z-toast: 80;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --f-bg-canvas: #F6F7FB;
+    --f-bg-surface: #FFFFFF;
+    --f-bg-elevated: #EEF0F6;
+    --f-bg-hover: #E4E7F0;
+    --f-border: #D6DAE3;
+    --f-border-control: #747D90;
+    --f-text: #171B25;
+    --f-text-secondary: #565F70;
+    --f-brand: #5944C8;
+    --f-brand-hover: #4934B4;
+    --f-on-brand: #FFFFFF;
+    --f-success: #096B4C;
+    --f-warning: #925800;
+    --f-error: #B4233B;
+    --f-info: #1758AE;
+    --f-focus: #5944C8;
+    --f-shadow: 0 8px 24px rgb(20 24 40 / 12%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --f-duration-fast: 0ms; --f-duration-normal: 0ms; --f-duration-slow: 0ms; }
+}
+.fimgur :focus-visible { outline: 2px solid var(--f-focus); outline-offset: 3px; }
+.fimgur { color: var(--f-text); background: var(--f-bg-canvas); font-family: var(--f-font-sans); }

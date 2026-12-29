@@ -1,5 +1,7 @@
 import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { tokensCss } from '@fimgur/design-tokens'
+import uiCss from '@fimgur/ui/theme.css?raw'
 import appCss from '../styles/app.css?raw'
 
 export const Route = createRootRoute({
@@ -20,7 +22,7 @@ function RootDocument({ children }: { children: ReactNode }) {
     <html lang="en">
       <head>
         <HeadContent />
-        <style dangerouslySetInnerHTML={{ __html: appCss }} />
+        <style dangerouslySetInnerHTML={{ __html: tokensCss + '\n' + uiCss + '\n' + appCss }} />
       </head>
       <body>
         {children}
