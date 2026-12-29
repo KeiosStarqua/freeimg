@@ -6,7 +6,9 @@
   "exports": {
     "./theme.css": "./src/styles/theme.css",
     "./globals.css": "./src/styles/globals.css",
+    "./components/*.tsx": "./src/components/*.tsx",
     "./components/*": "./src/components/*.tsx",
+    "./patterns/*.tsx": "./src/patterns/*.tsx",
     "./patterns/*": "./src/patterns/*.tsx",
     "./lib/utils": "./src/lib/utils.ts"
   },

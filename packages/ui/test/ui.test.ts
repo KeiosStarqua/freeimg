@@ -21,7 +21,9 @@ test('exports point to existing files', () => {
   assert.equal(existsSync(join(root, 'src/styles/theme.css')), true)
   assert.equal(existsSync(join(root, 'src/styles/globals.css')), true)
   assert.equal(pkg.exports['./components/*'], './src/components/*.tsx')
+  assert.equal(pkg.exports['./components/*.tsx'], './src/components/*.tsx')
   assert.equal(pkg.exports['./patterns/*'], './src/patterns/*.tsx')
+  assert.equal(pkg.exports['./patterns/*.tsx'], './src/patterns/*.tsx')
   for (const name of components) {
     assert.ok(existsSync(join(root, `src/components/${name}.tsx`)), `missing component ${name}`)
   }

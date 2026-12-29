@@ -23,14 +23,18 @@ export function NetworkStatus({
   status,
   label,
   detail,
+  className,
+  title,
 }: {
   status: NetworkStatusState
   label?: string
   detail?: string
+  className?: string
+  title?: string
 }) {
   const text = [label ?? statusLabels[status], detail].filter(Boolean).join(' · ')
   return (
-    <span className={cn('fui-network-status')} data-status={status} role="status">
+    <span className={cn('fui-network-status', className)} data-status={status} role="status" title={title}>
       <span className="fui-network-dot" aria-hidden="true" />
       <span>{text}</span>
     </span>

@@ -128,6 +128,10 @@ Design every UI against the [Apple Human Interface Guidelines](https://developer
 
 Use [Phosphor Icons](https://github.com/phosphor-icons/homepage#phosphor-icons) for every icon in the UI. Pick the official package for the stack (React: `@phosphor-icons/react`, Vue: `@phosphor-icons/vue`, web: `@phosphor-icons/web`, or the matching port). Do not mix in another icon set.
 
+#### Design tokens
+
+Apply `@fimgur/design-tokens` (`--f-*` variables) to every component in `packages/ui` (both `src/components/` and `src/patterns/`) and to all styles in `apps/web`. Never hardcode hex/rgb colors or introduce a parallel token set; `apps/web` loads `@fimgur/ui/theme.css` (the bridge to `--f-*`) after `@fimgur/design-tokens/tokens.css`.
+
 ## Child DOX Index
 
 - `contracts/media-object/AGENTS.md` — `contracts/`: Freenet immutable object contract (Rust/WASM) and its build and hash rules. Parent owns the repo-wide layout.
@@ -137,7 +141,7 @@ Use [Phosphor Icons](https://github.com/phosphor-icons/homepage#phosphor-icons) 
 - `tools/AGENTS.md` — `tools/`: build scripts, local peer lab, dev server. Parent owns repo-wide layout.
 - `packages/core/AGENTS.md` — `@fimgur/core`: Fimgur upload flow, share token/URL codec. Parent owns workspace layout.
 - `packages/design-tokens/AGENTS.md` — `@fimgur/design-tokens`: DTCG JSON source, compiler và generated CSS/TS. Parent owns workspace layout và 2 draft design docs ở root.
-- `packages/ui/AGENTS.md` — `@fimgur/ui`: React primitive/pattern dùng lại, theme bridge sang `--f-*`; chưa nối vào `apps/web`. Parent owns workspace layout.
+- `packages/ui/AGENTS.md` — `@fimgur/ui`: React primitive/pattern dùng lại, theme bridge sang `--f-*`, đã nối vào `apps/web`. Parent owns workspace layout.
 - `apps/web/AGENTS.md` — TanStack Start SPA: upload/viewer/lịch sử, website container build. Parent owns workspace layout.
 - `apps/cli/AGENTS.md` — CLI upload/download với peer cục bộ. Parent owns workspace layout.
 
