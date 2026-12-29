@@ -65,6 +65,15 @@ export function socialClient(): FimgurSocial {
   return client
 }
 
+// Best-effort journal/notification writes get their own connection so slow
+// background contracts never block interactive reads or comment writes.
+let backgroundClient: FimgurSocial | null = null
+
+export function backgroundSocialClient(): FimgurSocial {
+  if (!backgroundClient) backgroundClient = new FimgurSocial(createSocialTransport())
+  return backgroundClient
+}
+
 const SOCIAL_HINTS: Record<string, string> = {
   OFFLINE: 'Start or reconnect your local Freenet node, then retry.',
   TIMEOUT: 'The Freenet node timed out; retry when it responds.',

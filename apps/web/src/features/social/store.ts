@@ -22,7 +22,7 @@ import {
   type ModerationSummary,
 } from '@fimgur/protocol'
 import type { FimgurSocial } from '@fimgur/protocol'
-import { socialClient, isTooLarge } from './transport.ts'
+import { backgroundSocialClient, isTooLarge, socialClient } from './transport.ts'
 import { readSentMessages, saveSentMessage } from './outbox.ts'
 import { prekeyStoreFor } from './prekeys.ts'
 import type {
@@ -281,13 +281,13 @@ export async function appendJournalSafe(
   target: string,
 ) {
   try {
-    await socialClient().appendJournal(key, monthSegment(0, 1), { type, target })
+    await backgroundSocialClient().appendJournal(key, monthSegment(0, 1), { type, target })
   } catch (e) {
     // Contract size limits can require a new segment; journal is non-critical
     // for the primary action, so surface only as an ignored best-effort.
     if (isTooLarge(e)) {
       try {
-        await socialClient().appendJournal(key, monthSegment(0, 2), { type, target })
+        await backgroundSocialClient().appendJournal(key, monthSegment(0, 2), { type, target })
       } catch {}
     }
   }
@@ -433,7 +433,7 @@ export function sortedComments(records: CommentRecord[], order: 'new' | 'old' | 
 export async function addCommentAuto(
   key: KeyPair,
   postId: string,
-  input: { content: string; parentId?: string; attachment?: Record<string, unknown> },
+  input: { commentId?: string; content: string; parentId?: string; attachment?: Record<string, unknown> },
 ) {
   const social = socialClient()
   let lastError: unknown
@@ -651,7 +651,7 @@ export async function sendNotificationBestEffort(
   if (input.recipientId === key.publicKeyHex) return true
   for (const segment of [monthSegment(0, 1), monthSegment(0, 2), monthSegment(0, 3)]) {
     try {
-      await socialClient().sendNotification(key, segment, input)
+      await backgroundSocialClient().sendNotification(key, segment, input)
       return true
     } catch (e) {
       if (isTooLarge(e)) continue

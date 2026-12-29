@@ -13,7 +13,7 @@ import {
   Flag,
 } from '@phosphor-icons/react'
 import { postRef, socialMediaContext, uploadPublicImage } from '@fimgur/core'
-import { extractMentions } from '@fimgur/protocol'
+import { extractMentions, randomId } from '@fimgur/protocol'
 import { mediaClient } from '../media/client.ts'
 import { prepareBrowserImage } from '../media/image.ts'
 import { ViewerPanel } from '../viewer/ViewerPanel.tsx'
@@ -307,6 +307,11 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
       setNotice({ message: 'Write a comment or attach an image.', tone: 'error' })
       return
     }
+    const text = commentText.trim()
+    const parent = replyTo ? `${replyTo.authorId}:${replyTo.commentId}` : undefined
+    const mentioned = extractMentions(commentText)
+    const replyTarget = replyTo
+    const commentId = randomId()
     setPostingComment(true)
     try {
       let attachment: Record<string, unknown> | undefined
@@ -317,51 +322,76 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
         })
         attachment = out.reference
       }
-      const result = await addCommentAuto(key, postId, {
-        content: commentText.trim(),
-        ...(replyTo ? { parentId: `${replyTo.authorId}:${replyTo.commentId}` } : {}),
+      // Show the comment immediately; the Freenet contract write and
+      // best-effort notifications continue in the background.
+      const optimistic: CommentRecord = {
+        commentId,
+        postId,
+        authorId: key.publicKeyHex,
+        content: text,
+        revision: 1,
+        createdAt: Date.now(),
+        deleted: false,
+        ...(parent ? { parentId: parent } : {}),
         ...(attachment ? { attachment } : {}),
-      })
-      const created = result.record as unknown as CommentRecord
+        signature: '',
+      }
       setComments((prev) => [
-        ...prev.filter((c) => !(c.authorId === created.authorId && c.commentId === created.commentId)),
-        created,
+        ...prev.filter((c) => !(c.authorId === optimistic.authorId && c.commentId === optimistic.commentId)),
+        optimistic,
       ])
       setCommentText('')
       setCommentFile(null)
       setReplyTo(null)
       if (fileInput.current) fileInput.current.value = ''
-      setNotice({ message: 'Comment published.', tone: 'success' })
-      // Notifications are best-effort; sending them must not hold the comment
-      // composer in "Publishing…" or block rendering the new comment.
+      setNotice({ message: 'Comment posted.', tone: 'success' })
+      setPostingComment(false)
       void (async () => {
-        const warnings: string[] = []
-        const ref = postRef(authorId, postId)
-        if (authorId !== key.publicKeyHex) {
-          if (!(await sendNotificationBestEffort(key, { recipientId: authorId, type: 'comment', targetId: ref })))
-            warnings.push('post author notification')
-        }
-        if (replyTo && replyTo.authorId !== key.publicKeyHex) {
-          if (!(await sendNotificationBestEffort(key, { recipientId: replyTo.authorId, type: 'reply', targetId: ref })))
-            warnings.push('reply notification')
-        }
-        for (const handle of extractMentions(commentText)) {
-          const resolved = await resolveHandleQuery(handle)
-          if (resolved && resolved.owner !== key.publicKeyHex) {
-            if (!(await sendNotificationBestEffort(key, { recipientId: resolved.owner, type: 'mention', targetId: ref })))
-              warnings.push('@' + handle + ' notification')
-          }
-        }
-        if (warnings.length) {
-          setNotice({
-            message: `Comment published; could not deliver: ${warnings.join(', ')}.`,
-            tone: 'info',
+        try {
+          const result = await addCommentAuto(key, postId, {
+            commentId,
+            content: text,
+            ...(parent ? { parentId: parent } : {}),
+            ...(attachment ? { attachment } : {}),
           })
+          const created = result.record as unknown as CommentRecord
+          setComments((prev) =>
+            prev.map((c) =>
+              c.authorId === created.authorId && c.commentId === created.commentId ? created : c,
+            ),
+          )
+          const warnings: string[] = []
+          const ref = postRef(authorId, postId)
+          if (authorId !== key.publicKeyHex) {
+            if (!(await sendNotificationBestEffort(key, { recipientId: authorId, type: 'comment', targetId: ref })))
+              warnings.push('post author notification')
+          }
+          if (replyTarget && replyTarget.authorId !== key.publicKeyHex) {
+            if (!(await sendNotificationBestEffort(key, { recipientId: replyTarget.authorId, type: 'reply', targetId: ref })))
+              warnings.push('reply notification')
+          }
+          for (const handle of mentioned) {
+            const resolved = await resolveHandleQuery(handle)
+            if (resolved && resolved.owner !== key.publicKeyHex) {
+              if (!(await sendNotificationBestEffort(key, { recipientId: resolved.owner, type: 'mention', targetId: ref })))
+                warnings.push('@' + handle + ' notification')
+            }
+          }
+          if (warnings.length) {
+            setNotice({
+              message: `Comment published; could not deliver: ${warnings.join(', ')}.`,
+              tone: 'info',
+            })
+          }
+        } catch (e) {
+          setComments((prev) =>
+            prev.filter((c) => !(c.authorId === key.publicKeyHex && c.commentId === commentId)),
+          )
+          setNotice({ message: friendlySocialError(e), tone: 'error' })
         }
       })()
     } catch (e) {
       setNotice({ message: friendlySocialError(e), tone: 'error' })
-    } finally {
       setPostingComment(false)
     }
   }
