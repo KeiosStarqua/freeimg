@@ -146,7 +146,7 @@ function FeedShell({
 
 export function ExplorePanel() {
   const session = useSession()
-  const ownId = session.identity?.publicKey
+  const ownId = session.key?.publicKeyHex
   const publishers = useMemo(() => knownPublishers(ownId), [ownId, session.status])
   const [sort, setSort] = useState<'latest' | 'top'>('latest')
   const feed = useLoad(
@@ -222,7 +222,7 @@ export function ExplorePanel() {
 
 export function TrendingPanel() {
   const session = useSession()
-  const ownId = session.identity?.publicKey
+  const ownId = session.key?.publicKeyHex
   const publishers = useMemo(() => knownPublishers(ownId), [ownId, session.status])
   const feed = useLoad(
     async () => {
@@ -269,8 +269,8 @@ export function FollowingPanel() {
   const following = useMemo(() => loadFollowing(), [session.status])
   const followingTags = useMemo(() => loadFollowingTags(), [session.status])
   const publishers = useMemo(
-    () => knownPublishers(session.identity?.publicKey),
-    [session.identity?.publicKey, session.status],
+    () => knownPublishers(session.key?.publicKeyHex),
+    [session.key?.publicKeyHex, session.status],
   )
   const feed = useLoad(
     async () => {
@@ -329,7 +329,7 @@ export function FollowingPanel() {
 
 export function TagPanel({ tag }: { tag: string }) {
   const session = useSession()
-  const ownId = session.identity?.publicKey
+  const ownId = session.key?.publicKeyHex
   const valid = /^[a-z0-9_-]{1,32}$/.test(tag)
   const publishers = useMemo(() => knownPublishers(ownId), [ownId, session.status])
   const [followingTag, setFollowingTag] = useState(false)
@@ -412,7 +412,7 @@ export function TagPanel({ tag }: { tag: string }) {
 
 export function SearchPanel({ query }: { query: string }) {
   const session = useSession()
-  const ownId = session.identity?.publicKey
+  const ownId = session.key?.publicKeyHex
   const [text, setText] = useState(query)
   useEffect(() => setText(query), [query])
   const publishers = useMemo(() => knownPublishers(ownId), [ownId, session.status])
@@ -507,8 +507,8 @@ function parseJournalPostId(entry: JournalEntry, authorId: string): string | nul
 
 export function ProfilePanel({ identityId }: { identityId: string }) {
   const session = useSession()
-  const isSelf = session.identity?.publicKey === identityId
-  const ownKeyPub = session.identity?.publicKey
+  const isSelf = session.key?.publicKeyHex === identityId
+  const ownKeyPub = session.key?.publicKeyHex
   const profile = useLoad(
     async () => {
       const identity = await loadIdentityState(identityId)
@@ -809,7 +809,7 @@ export function CollectionPanel({ owner, collectionId }: { owner: string; collec
           if (!discovered) {
             discovered = new Map()
             for (const e of await collectDiscovery(
-              knownPublishers(session.identity?.publicKey),
+              knownPublishers(session.key?.publicKeyHex),
               'latest',
               'all',
             )) {
