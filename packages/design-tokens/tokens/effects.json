@@ -1,0 +1,7 @@
+{
+  "effects": {
+    "overlay": { "$type": "css", "$value": "rgb(4 6 11 / 92%)" },
+    "shadowDark": { "$type": "css", "$value": "0 8px 24px rgb(0 0 0 / 30%)" },
+    "shadowLight": { "$type": "css", "$value": "0 8px 24px rgb(20 24 40 / 12%)" }
+  }
+}

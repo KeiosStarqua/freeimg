@@ -258,6 +258,8 @@ importers:
         specifier: workspace:*
         version: link:../media
 
+  packages/design-tokens: {}
+
   packages/media:
     dependencies:
       '@freenetorg/freenet-stdlib':

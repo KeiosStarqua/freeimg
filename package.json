@@ -15,6 +15,8 @@
     "build:web": "pnpm --filter @fimgur/web build",
     "build:website": "pnpm --filter @fimgur/web build:website",
     "build:contract": "bash tools/scripts/contract.sh",
+    "build:tokens": "pnpm --filter @fimgur/design-tokens build",
+    "test:tokens": "pnpm --filter @fimgur/design-tokens test",
     "test": "node --test tests/media/*.test.ts tests/*.test.ts",
     "test:media": "node --test tests/media/*.test.ts",
     "test:media:peer": "node tests/media/peer-smoke.ts",

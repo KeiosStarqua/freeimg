@@ -136,6 +136,7 @@ Use [Phosphor Icons](https://github.com/phosphor-icons/homepage#phosphor-icons) 
 - `tests/media/AGENTS.md` — `tests/`: node:test unit tests and the local peer smoke test. Parent owns repo-wide layout.
 - `tools/AGENTS.md` — `tools/`: build scripts, local peer lab, dev server. Parent owns repo-wide layout.
 - `packages/core/AGENTS.md` — `@fimgur/core`: Fimgur upload flow, share token/URL codec. Parent owns workspace layout.
+- `packages/design-tokens/AGENTS.md` — `@fimgur/design-tokens`: DTCG JSON source, compiler và generated CSS/TS. Parent owns workspace layout và 2 draft design docs ở root.
 - `apps/web/AGENTS.md` — TanStack Start SPA: upload/viewer/lịch sử, website container build. Parent owns workspace layout.
 - `apps/cli/AGENTS.md` — CLI upload/download với peer cục bộ. Parent owns workspace layout.
 
@@ -144,6 +145,7 @@ The parent owns the root workspace config (`Cargo.toml`, `package.json`, `pnpm-w
 ## Commands
 
 - `pnpm install` · `pnpm start` (dev server 127.0.0.1:8789) · `pnpm test` · `node tests/media/peer-smoke.ts`
+- `pnpm run build:tokens` / `pnpm run test:tokens` (`@fimgur/design-tokens` DTCG build & check)
 - `pnpm run build:web` · `pnpm run build:website` · `pnpm --filter @fimgur/web typecheck`
 - `bash tools/scripts/contract.sh` (build wasm; Rust/cargo chạy qua pueue group `rust`).
 - Artifact hash phải khớp `WASM_CODE_HASH_HEX` trong `packages/media/src/protocol.ts` và `packages/contract-artifacts/artifacts.json`.

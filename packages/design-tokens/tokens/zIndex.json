@@ -1,0 +1,8 @@
+{
+  "zIndex": {
+    "header": { "$type": "number", "$value": 20 },
+    "popover": { "$type": "number", "$value": 40 },
+    "dialog": { "$type": "number", "$value": 60 },
+    "toast": { "$type": "number", "$value": 80 }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "themes": {
+    "dark": {
+      "bgCanvas": { "$type": "color", "$value": "#0D1017" },
+      "bgSurface": { "$type": "color", "$value": "#171C26" },
+      "bgElevated": { "$type": "color", "$value": "#222936" },
+      "bgHover": { "$type": "color", "$value": "#2B3342" },
+      "border": { "$type": "color", "$value": "#343B4A" },
+      "borderControl": { "$type": "color", "$value": "#737C90" },
+      "text": { "$type": "color", "$value": "#F4F5FA" },
+      "textSecondary": { "$type": "color", "$value": "#A1A8B9" },
+      "brand": { "$type": "color", "$value": "#AA9BFF" },
+      "brandHover": { "$type": "color", "$value": "#C1B6FF" },
+      "onBrand": { "$type": "color", "$value": "#18132E" },
+      "success": { "$type": "color", "$value": "#4ADEA6" },
+      "warning": { "$type": "color", "$value": "#F5BD61" },
+      "error": { "$type": "color", "$value": "#FF7D8B" },
+      "info": { "$type": "color", "$value": "#78B7FF" },
+      "focus": { "$type": "color", "$value": "#AA9BFF" }
+    }
+  }
+}
