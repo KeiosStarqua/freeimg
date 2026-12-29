@@ -1,0 +1,529 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { blake3 } from '@noble/hashes/blake3.js'
+import {
+  bytesToHex,
+  CAPS,
+  FimgurSocial,
+  MemorySocialTransport,
+  ProtocolError,
+  SIGNATURE_DOMAINS,
+  SOCIAL_WASM_CODE_HASH_HEX,
+  TAGS,
+  buildCollectionState,
+  buildCommentRecord,
+  buildIdentityState,
+  buildPostState,
+  buildSocialEdgeRecord,
+  buildVoteRecord,
+  canonicalJson,
+  commentPageParams,
+  decodeState,
+  decryptPrivateMessage,
+  generateKeyPair,
+  handleKey,
+  isTargetHidden,
+  keyPairFromSeed,
+  makeDeviceGrant,
+  mergeStates,
+  openPrivateCollection,
+  paramsFor,
+  parseCanonicalJson,
+  parseParams,
+  resolveHandleClaim,
+  sha256Bytes,
+  socialGraphParams,
+  socialShard,
+  summarizeModeration,
+  tallyVotes,
+  trendingScoreMilli,
+  validateStateBytes,
+  voteBucketParams,
+  voteShard,
+} from '../../packages/protocol/src/index.ts'
+
+const seed = (label: string) => sha256Bytes(new TextEncoder().encode(label))
+const keys = (label: string) => keyPairFromSeed(seed(label))
+
+test('canonical JSON, params and contracts hash vectors match expectations', () => {
+  assert.equal(
+    canonicalJson({ b: 1, a: 'line\n"x"', arr: [true, null, -1] }),
+    '{"a":"line\\n\\"x\\"","arr":[true,null,-1],"b":1}',
+  )
+  assert.deepEqual(parseCanonicalJson(new TextEncoder().encode('{"a":1,"b":[2,3]}')), { a: 1, b: [2, 3] })
+  assert.throws(() => parseCanonicalJson(new TextEncoder().encode('{"a": 1}')), ProtocolError)
+  assert.throws(() => parseCanonicalJson(new TextEncoder().encode('{"a":1.5}')), ProtocolError)
+  assert.throws(() => canonicalJson({ a: Number.MAX_SAFE_INTEGER + 1 }), ProtocolError)
+  assert.equal(SOCIAL_WASM_CODE_HASH_HEX.length, 64)
+  const wasm = readFileSync(
+    fileURLToPath(new URL('../../packages/contract-artifacts/dist/fimgur-social-object.wasm', import.meta.url)),
+  )
+  assert.equal(bytesToHex(blake3(wasm)), SOCIAL_WASM_CODE_HASH_HEX)
+  assert.ok(wasm.length > 0)
+
+  const alice = keys('alice')
+  const postParams = paramsFor.post(alice.publicKeyHex, 'post-1')
+  const decoded = parseParams(postParams)
+  assert.equal(decoded.kind, 'post')
+  assert.deepEqual(decoded.args, [alice.publicKeyHex, 'post-1'])
+  assert.throws(() => parseParams(new TextEncoder().encode(JSON.stringify([TAGS.post, 'bad', 'p']))), ProtocolError)
+  assert.throws(() => parseParams(new TextEncoder().encode('[1]')), ProtocolError)
+  assert.equal(voteShard(alice.publicKeyHex).length, 2)
+  assert.equal(socialShard('tag', 'nature'), socialShard('tag', 'nature'))
+  assert.notEqual(socialShard('tag', 'nature'), socialShard('tag', 'art'))
+})
+
+test('identity contract handles device grants and revision merges', async () => {
+  const transport = new MemorySocialTransport()
+  const social = new FimgurSocial(transport)
+  const root = keys('identity-root')
+  const device = keys('identity-device')
+  const grant = makeDeviceGrant(root.secretKey, root.publicKeyHex, device.publicKeyHex)
+  const identity = await social.publishIdentity(root, {
+    username: 'alice',
+    displayName: 'Alice',
+    bio: 'hello',
+    links: ['https://example.org'],
+    avatar: { kind: 'media', v: 1, binding: 'x', descriptor: 'y' },
+    devices: [grant],
+  })
+  assert.equal(identity.state!.version, 1)
+  assert.equal((await social.readIdentity(root.publicKeyHex))!.username, 'alice')
+
+  const viaDevice = await social.updateIdentity(device, { root: root.publicKeyHex, bio: 'from device' })
+  assert.equal((viaDevice.state as any).signer, device.publicKeyHex)
+  assert.equal((await social.readIdentity(root.publicKeyHex))!.bio, 'from device')
+
+  // A device key not granted by root cannot publish under the root identity.
+  const mallory = keys('identity-mallory')
+  const params = paramsFor.identity(root.publicKeyHex)
+  assert.throws(
+    () => buildIdentityState(params, { username: 'alice', signer: mallory.publicKeyHex, revision: 9 }, mallory),
+    ProtocolError,
+  )
+  const forged = {
+    version: 1,
+    publicKey: root.publicKeyHex,
+    username: 'alice',
+    displayName: '',
+    bio: '',
+    links: [],
+    devices: [],
+    signer: mallory.publicKeyHex,
+    revision: 9,
+    signature: '0'.repeat(128),
+  }
+  assert.equal(validateStateBytes(params, new TextEncoder().encode(canonicalJson(forged))), false)
+
+  // Revision 3 supersedes; stale revision 2 is ignored deterministically.
+  const updated = await social.updateIdentity(root, {
+    username: 'alice',
+    displayName: 'Alice 3',
+    bio: 'root again',
+    devices: [grant],
+  })
+  const rev = (updated.state as any).revision
+  assert.equal(rev, 3)
+  const stale = buildIdentityState(params, { username: 'alice', revision: 2, devices: [grant] }, root)
+  const merged = mergeStates(parseParams(params), new TextEncoder().encode(canonicalJson(updated.state)), [
+    new TextEncoder().encode(canonicalJson(stale)),
+  ])
+  assert.equal((decodeState(params, merged).value as any).revision, 3)
+})
+
+test('post contract stores ordered media references and rejects tampering', async () => {
+  const transport = new MemorySocialTransport()
+  const social = new FimgurSocial(transport)
+  const alice = keys('post-alice')
+  const ref = (binding: string) => ({ kind: 'media', v: 1, binding, descriptor: 'AA' })
+  const published = await social.publishPost(alice, {
+    title: 'Mountain Adventures',
+    description: 'Two photos',
+    tags: ['Travel', 'nature', 'travel'],
+    items: [
+      { id: 'img1', reference: ref('a'), width: 800, height: 600, caption: 'first', altText: 'mountain' },
+      { id: 'img2', reference: ref('b'), kind: 'gif', width: 320, height: 240 },
+    ],
+    visibility: 'public',
+    contentWarning: 'none',
+  })
+  assert.equal(published.postId.length > 0, true)
+  const post = await social.readPost(alice.publicKeyHex, published.postId)
+  assert.deepEqual(post!.tags, ['nature', 'travel'])
+  assert.equal((post!.items as any[]).length, 2)
+  assert.equal((post!.items as any[])[0].id, 'img1')
+
+  const edited = await social.updatePost(alice, published.postId, { title: 'Mountain Adventures 2' })
+  assert.equal((edited.state as any).revision, 2)
+  assert.equal((await social.readPost(alice.publicKeyHex, published.postId))!.title, 'Mountain Adventures 2')
+
+  const deleted = await social.deletePost(alice, published.postId)
+  assert.equal((deleted.state as any).status, 'deleted')
+  const deletedPost = await social.readPost(alice.publicKeyHex, published.postId)
+  assert.equal(deletedPost!.status, 'deleted')
+
+  // Tampering with the title after signing fails canonical validation.
+  const bad = { ...deletedPost!, title: 'tampered' }
+  assert.equal(validateStateBytes(paramsFor.post(alice.publicKeyHex, published.postId), new TextEncoder().encode(canonicalJson(bad))), false)
+  // Unlisted posts are accepted and carry the flag.
+  const unlisted = await social.publishPost(alice, {
+    title: 'secret',
+    items: [{ id: 'i', reference: ref('c'), width: 10, height: 10 }],
+    visibility: 'unlisted',
+  })
+  assert.equal((await social.readPost(alice.publicKeyHex, unlisted.postId))!.visibility, 'unlisted')
+})
+
+test('comments use CRDT record logs, replies and tombstones', async () => {
+  const transport = new MemorySocialTransport()
+  const social = new FimgurSocial(transport)
+  const alice = keys('comment-alice')
+  const bob = keys('comment-bob')
+  const slot = { epoch: 0, shard: '00', segment: '2026-12/00001' }
+  const a = await social.addComment(alice, 'post-1', { commentId: 'c1', content: 'first' }, slot)
+  const b = await social.addComment(bob, 'post-1', { commentId: 'c1', content: 'hello', parentId: `${alice.publicKeyHex}:c1` }, slot)
+  assert.equal((a.record as any).postId, 'post-1')
+  assert.equal((b.record as any).parentId, `${alice.publicKeyHex}:c1`)
+  let page = await social.readCommentPage('post-1', slot)
+  assert.equal(page.length, 2)
+  const sorted = page.map((r) => `${r.authorId}/${r.commentId}`)
+  assert.deepEqual(sorted, [...sorted].sort())
+
+  // Edit bumps revision in place.
+  const edited = await social.editComment(alice, 'post-1', 'c1', { content: 'edited' }, slot)
+  assert.equal((edited.record as any).revision, 2)
+  page = await social.readCommentPage('post-1', slot)
+  assert.equal(page.find((r) => r.authorId === alice.publicKeyHex)!.content, 'edited')
+
+  // Tombstone wipes content while keeping the key.
+  await social.editComment(alice, 'post-1', 'c1', { deleted: true }, slot)
+  page = await social.readCommentPage('post-1', slot)
+  const tomb = page.find((r) => r.authorId === alice.publicKeyHex)!
+  assert.equal(tomb.deleted, true)
+  assert.equal(tomb.content, '')
+
+  // A record signed for another post cannot enter this page.
+  const wrongParams = commentPageParams('post-2', slot)
+  const wrongRecord = await buildCommentRecordForTest(social, wrongParams, bob, 'post-2')
+  await assert.rejects(() => social.putRecord(commentPageParams('post-1', slot), wrongRecord), ProtocolError)
+})
+
+async function buildCommentRecordForTest(_social: any, _params: Uint8Array, _key: any, _postId: string) {
+  return buildCommentRecord(_params, { postId: _postId, content: 'other page' }, _key)
+}
+
+test('comment pages enforce the 512 KiB cap without dropping records', async () => {
+  const transport = new MemorySocialTransport()
+  const social = new FimgurSocial(transport)
+  const alice = keys('cap-alice')
+  const slot = { epoch: 0, shard: '00', segment: '2026-12/00001' }
+  const attachment = {
+    kind: 'media',
+    v: 1,
+    binding: 'x'.repeat(1000),
+    descriptor: 'y'.repeat(2800),
+  }
+  const big = 'x'.repeat(8000)
+  let accepted = 0
+  let err: unknown = null
+  for (let i = 0; i < 80; i++) {
+    try {
+      await social.addComment(alice, 'cap-post', { commentId: `c${i}`, content: big, attachment }, slot)
+      accepted++
+    } catch (e) {
+      err = e
+      break
+    }
+  }
+  assert.ok(accepted > 20 && accepted < 80, `accepted ${accepted}`)
+  assert.ok(err instanceof ProtocolError && (err as ProtocolError).code === 'TOO_LARGE')
+  const page = await social.readCommentPage('cap-post', slot)
+  assert.equal(page.length, accepted)
+})
+
+test('votes are signed per voter, sharded and LWW by revision', async () => {
+  const transport = new MemorySocialTransport()
+  const social = new FimgurSocial(transport)
+  const voters = Array.from({ length: 6 }, (_, i) => keys('voter-' + i))
+  const results = []
+  for (const voter of voters) {
+    results.push(await social.castVote(voter, 'post-1', 1))
+  }
+  const up = await social.castVote(voters[0], 'post-1', -1)
+  assert.equal(up.revision, 2)
+  const cancel = await social.castVote(voters[1], 'post-1', 0)
+  assert.equal(cancel.revision, 2)
+  const allRecords: any[] = []
+  const seen = new Set<string>()
+  for (const voter of voters) {
+    const shard = voteShard(voter.publicKeyHex)
+    if (seen.has(shard)) continue
+    seen.add(shard)
+    allRecords.push(...(await social.readVoteBucket('post-1', voter.publicKeyHex)))
+  }
+  const tally = tallyVotes(allRecords)
+  assert.equal(tally.up, 4)
+  assert.equal(tally.down, 1)
+  assert.equal(tally.net, 3)
+
+  // Shard mismatch is rejected at build time.
+  const alice = voters[0]
+  const wrongBucket = paramsFor.vote('post-1', voteShard(alice.publicKeyHex) === '00' ? '01' : '00')
+  assert.throws(
+    () => buildVoteRecord(wrongBucket, { targetId: 'post-1', value: 1, revision: 1 }, alice),
+    ProtocolError,
+  )
+  // Target scope mismatch and forged signatures are rejected.
+  assert.throws(
+    () => buildVoteRecord(voteBucketParams('other', alice.publicKeyHex), { targetId: 'post-1', value: 1, revision: 1 }, alice),
+    ProtocolError,
+  )
+  // Vote revision stale ignored by memory contract merge.
+  const params = voteBucketParams('post-1', alice.publicKeyHex)
+  const stale = buildVoteRecord(params, { targetId: 'post-1', value: 1, revision: 1 }, alice)
+  const bytes = new TextEncoder().encode(canonicalJson({ version: 1, kind: 'vote', records: [stale] }))
+  const merged = mergeStates(parseParams(params), await transport.get(params), [bytes])
+  const rec = (decodeState(params, merged).value as any).records[0]
+  assert.equal(rec.value, -1)
+})
+
+test('journal, handle registry and social graph records', async () => {
+  const transport = new MemorySocialTransport()
+  const social = new FimgurSocial(transport)
+  const alice = keys('journal-alice')
+  const bob = keys('journal-bob')
+  const seg = '2026-12/00001'
+  await social.appendJournal(alice, seg, {
+    eventId: 'evt-1',
+    type: 'post.created',
+    target: 'post-1',
+    timestamp: 1000,
+    sequence: 1,
+  })
+  await social.appendJournal(alice, seg, {
+    eventId: 'evt-2',
+    type: 'post.updated',
+    target: 'post-1',
+    timestamp: 2000,
+    sequence: 2,
+  })
+  const journal = await social.readJournal(alice.publicKeyHex, seg)
+  assert.equal(journal.length, 2)
+  assert.deepEqual(journal.map((e) => e.eventId), ['evt-1', 'evt-2'])
+
+  await social.claimHandle('alice', alice, 1)
+  await social.claimHandle('alice', bob, 1)
+  const claims = await social.read(paramsFor.handle('alice'))
+  const resolvedSpecific = resolveHandleClaim((claims as any).records, handleKey('alice', alice.publicKeyHex))
+  assert.equal(resolvedSpecific!.owner, alice.publicKeyHex)
+  const any = resolveHandleClaim((claims as any).records, 'alice')
+  assert.ok(any && typeof any.owner === 'string')
+
+  await social.setSocialEdge(alice, { targetType: 'user', targetId: bob.publicKeyHex, active: true })
+  let edges = await social.readSocialEdges(alice.publicKeyHex, 'user', bob.publicKeyHex)
+  assert.equal(edges.length, 1)
+  assert.equal(edges[0].active, true)
+  const unfollow = await social.setSocialEdge(alice, { targetType: 'user', targetId: bob.publicKeyHex, active: false })
+  assert.equal(unfollow.revision, 2)
+  edges = await social.readSocialEdges(alice.publicKeyHex, 'user', bob.publicKeyHex)
+  assert.equal(edges[0].active, false)
+  await social.setSocialEdge(alice, { targetType: 'tag', targetId: 'nature', active: true })
+  assert.equal((await social.readSocialEdges(alice.publicKeyHex, 'tag', 'nature'))[0].active, true)
+  // A social record for another target cannot be injected into this bucket.
+  const wrongParams = socialGraphParams(alice.publicKeyHex, 'tag', 'art')
+  const wrong = buildSocialEdgeRecord(wrongParams, { targetType: 'tag', targetId: 'art', active: true }, alice)
+  await assert.rejects(
+    () => social.putRecord(socialGraphParams(alice.publicKeyHex, 'tag', 'nature'), wrong),
+    ProtocolError,
+  )
+})
+
+test('collections support public entries and encrypted private payloads', async () => {
+  const transport = new MemorySocialTransport()
+  const social = new FimgurSocial(transport)
+  const alice = keys('collection-alice')
+  await social.publishCollection(alice, 'faves', {
+    name: 'Favorites',
+    description: 'saved posts',
+    visibility: 'public',
+    entries: [
+      { postId: 'p2', addedAt: 2, position: 'b' },
+      { postId: 'p1', addedAt: 1, position: 'a' },
+    ],
+  })
+  const col = await social.readCollection(alice.publicKeyHex, 'faves')
+  assert.equal(col!.name, 'Favorites')
+  assert.deepEqual((col!.entries as any[]).map((e) => e.postId), ['p1', 'p2'])
+
+  const privParams = paramsFor.collection(alice.publicKeyHex, 'private-folder')
+  const priv = buildCollectionState(
+    privParams,
+    {
+      name: 'Secret folder',
+      description: 'hidden',
+      visibility: 'private',
+      entries: [{ postId: 'p3', addedAt: 3, position: 'a' }],
+    },
+    alice,
+  )
+  assert.equal(priv.name, '')
+  assert.deepEqual(priv.entries, [])
+  assert.ok(priv.encrypted)
+  const opened = openPrivateCollection(
+    alice.secretKey,
+    alice.publicKeyHex,
+    'private-folder',
+    priv.encrypted as any,
+  )
+  assert.equal(opened.name, 'Secret folder')
+  assert.equal(opened.entries[0].postId, 'p3')
+  // Wrong owner/context fails authentication.
+  assert.throws(
+    () => openPrivateCollection(alice.secretKey, alice.publicKeyHex, 'other-folder', priv.encrypted as any),
+    ProtocolError,
+  )
+  await social.putDocument(privParams, priv)
+  assert.ok(await social.readCollection(alice.publicKeyHex, 'private-folder'))
+})
+
+test('notifications, encrypted private inbox, moderation and release registry', async () => {
+  const transport = new MemorySocialTransport()
+  const social = new FimgurSocial(transport)
+  const alice = keys('inbox-alice')
+  const bob = keys('inbox-bob')
+  const mod = keys('moderator')
+
+  await social.sendNotification(bob, '00001', {
+    eventId: 'notif-1',
+    recipientId: alice.publicKeyHex,
+    type: 'comment',
+    targetId: 'post-1',
+  })
+  const notifications = await social.readNotifications(alice.publicKeyHex, '00001')
+  assert.equal(notifications.length, 1)
+  assert.equal(notifications[0].senderId, bob.publicKeyHex)
+
+  await social.sendPrivateMessage(bob, '00001', {
+    messageId: 'msg-1',
+    recipientId: alice.publicKeyHex,
+    plaintext: 'secret hello',
+  })
+  const inbox = await social.readPrivateInbox(alice, alice.publicKeyHex, '00001')
+  assert.equal(inbox.length, 1)
+  assert.equal(inbox[0].plaintext, 'secret hello')
+  // Sender can decrypt its own sent message too.
+  const sentView = await social.readPrivateInbox(bob, alice.publicKeyHex, '00001')
+  assert.equal(sentView[0].plaintext, 'secret hello')
+  // A third party cannot decrypt.
+  const eve = keys('inbox-eve')
+  assert.throws(
+    () => decryptPrivateMessage(eve.secretKey, inbox[0].record as any),
+    ProtocolError,
+  )
+
+  await social.putModerationRecord(mod, mod.publicKeyHex, {
+    recordId: 'label-1',
+    kind: 'label',
+    targetId: 'post-1',
+    label: 'hide',
+  })
+  await social.putModerationRecord(bob, mod.publicKeyHex, {
+    recordId: 'report-1',
+    kind: 'report',
+    targetId: 'post-1',
+    label: 'spam',
+    reason: 'looks like spam',
+  })
+  const modRecords = await social.readModeration(mod.publicKeyHex)
+  assert.equal(modRecords.length, 2)
+  const summary = summarizeModeration(modRecords)
+  assert.equal(isTargetHidden(summary, 'post-1'), true)
+  assert.equal(summary.reports.length, 1)
+  // Non-provider cannot sign labels in the provider's contract.
+  await assert.rejects(
+    () =>
+      social.putModerationRecord(bob, mod.publicKeyHex, {
+        kind: 'label',
+        targetId: 'post-2',
+        label: 'spam',
+      }),
+    ProtocolError,
+  )
+
+  await social.publishRelease(mod, 'fimgur-social-object', {
+    currentVersion: 2,
+    wasmHash: SOCIAL_WASM_CODE_HASH_HEX,
+    migrations: [
+      { from: 1, to: 2, wasmHash: SOCIAL_WASM_CODE_HASH_HEX },
+    ],
+  })
+  const release = await social.readRelease('fimgur-social-object', mod.publicKeyHex)
+  assert.equal(release!.currentVersion, 2)
+  assert.equal((release!.migrations as any[]).length, 1)
+})
+
+test('discovery index and trend score helper', async () => {
+  const transport = new MemorySocialTransport()
+  const social = new FimgurSocial(transport)
+  const alice = keys('discovery-alice')
+  const indexer = keys('discovery-indexer')
+  const bucket = '2026-12-30'
+  const params = paramsFor.discovery('latest', indexer.publicKeyHex, bucket, '00')
+  const score = trendingScoreMilli(10, 1, 4, 12)
+  assert.ok(score > 0)
+  await social.publishDiscoveryIndex(indexer, params, {
+    entries: [
+      {
+        postId: 'p2',
+        authorId: alice.publicKeyHex,
+        title: 'Second',
+        tags: ['b', 'a'],
+        createdAt: 2000,
+        postRevision: 1,
+        scoreEstimate: score,
+      },
+      {
+        postId: 'p1',
+        authorId: alice.publicKeyHex,
+        title: 'First',
+        tags: ['a'],
+        createdAt: 1000,
+        postRevision: 1,
+        scoreEstimate: 0,
+      },
+    ],
+  })
+  const state = await social.readDiscoveryIndex(params)
+  assert.equal((state!.entries as any[]).length, 2)
+  assert.deepEqual((state!.entries as any[]).map((e) => e.postId), ['p1', 'p2'])
+  // An index state signed by a different publisher key is rejected.
+  const wrongParams = paramsFor.discovery('latest', alice.publicKeyHex, bucket, '00')
+  await assert.rejects(
+    () =>
+      social.publishDiscoveryIndex(indexer, wrongParams, {
+        entries: [],
+      }),
+    ProtocolError,
+  )
+})
+
+test('record-log merge is commutative across concurrent writers', () => {
+  const alice = keys('merge-alice')
+  const bob = keys('merge-bob')
+  const params = commentPageParams('post-merge', { epoch: 0, shard: '00', segment: '00001' })
+  const p = parseParams(params)
+  const a = buildCommentRecord(params, { commentId: 'a1', postId: 'post-merge', content: 'from a', createdAt: 10 }, alice)
+  const b = buildCommentRecord(params, { commentId: 'b1', postId: 'post-merge', content: 'from b', createdAt: 5 }, bob)
+  const sa = new TextEncoder().encode(canonicalJson({ version: 1, kind: 'comment', records: [a] }))
+  const sb = new TextEncoder().encode(canonicalJson({ version: 1, kind: 'comment', records: [b] }))
+  const ab = mergeStates(p, sa, [sb])
+  const ba = mergeStates(p, sb, [sa])
+  assert.deepEqual(ab, ba)
+  const merged = decodeState(params, ab).value as any
+  assert.equal(merged.records.length, 2)
+  const again = mergeStates(p, ab, [sb])
+  assert.deepEqual(again, ab)
+  assert.equal(CAPS.comment, 512 * 1024)
+})

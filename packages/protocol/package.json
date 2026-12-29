@@ -1,0 +1,26 @@
+{
+  "name": "@fimgur/protocol",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./canonical": "./src/canonical.ts",
+    "./crypto": "./src/crypto.ts",
+    "./params": "./src/params.ts",
+    "./schema": "./src/schema.ts",
+    "./build": "./src/build.ts",
+    "./transport": "./src/transport.ts",
+    "./social": "./src/social.ts",
+    "./projections": "./src/projections.ts"
+  },
+  "scripts": {
+    "test": "node --test ../../tests/protocol/*.test.ts"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.5.0",
+    "@noble/curves": "2.5.2",
+    "@noble/hashes": "2.5.1",
+    "@freenetorg/freenet-stdlib": "0.4.0"
+  }
+}

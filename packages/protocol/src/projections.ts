@@ -1,0 +1,159 @@
+// Pure projections over verified contract records: vote tallies, trending,
+// handle resolution, discovery entries and moderation filters.
+type Obj = Record<string, unknown>
+
+export interface VoteTally {
+  up: number
+  down: number
+  net: number
+  voters: number
+}
+
+/** Collapse vote records (possibly from several buckets) by voter LWW. */
+export function tallyVotes(records: Obj[]): VoteTally {
+  const latest = new Map<string, Obj>()
+  for (const r of records) {
+    const voter = r.voterId as string
+    const prev = latest.get(voter)
+    if (!prev || (r.revision as number) > (prev.revision as number)) latest.set(voter, r)
+    else if ((r.revision as number) === (prev.revision as number)) {
+      // deterministic tie break by canonical-ish JSON
+      if (JSON.stringify(r) > JSON.stringify(prev)) latest.set(voter, r)
+    }
+  }
+  let up = 0
+  let down = 0
+  for (const r of latest.values()) {
+    if (r.value === 1) up++
+    else if (r.value === -1) down++
+  }
+  return { up, down, net: up - down, voters: latest.size }
+}
+
+/** All vote bucket shards, 00..ff. */
+export function voteShards(): string[] {
+  const out: string[] = []
+  for (let i = 0; i < 256; i++) out.push(i.toString(16).padStart(2, '0'))
+  return out
+}
+
+/** Trending score from the protocol design (age in hours). */
+export function trendingScore(up: number, down: number, comments: number, ageHours: number): number {
+  const age = Math.max(0, ageHours)
+  return (up - down + 0.5 * comments) / Math.pow(age + 2, 1.3)
+}
+
+/** Fixed-point milli-score stored in DiscoveryEntry.scoreEstimate. */
+export function trendingScoreMilli(up: number, down: number, comments: number, ageHours: number): number {
+  return Math.max(0, Math.round(trendingScore(up, down, comments, ageHours) * 1000))
+}
+
+export function handleSuffix(owner: string): string {
+  return owner.slice(0, 4)
+}
+
+export function handleKey(handle: string, owner: string): string {
+  return `${handle}~${handleSuffix(owner)}`
+}
+
+/**
+ * Resolve a handle claim. Query may be "name" or "name~suffix"; claims are
+ * records from a handle registry contract. Highest revision wins, ties broken
+ * by owner key for determinism.
+ */
+export function resolveHandleClaim(records: Obj[], query?: string): Obj | null {
+  let name = query
+  let suffix: string | undefined
+  if (query && query.includes('~')) {
+    const idx = query.lastIndexOf('~')
+    name = query.slice(0, idx)
+    suffix = query.slice(idx + 1)
+  }
+  const candidates = records.filter((r) => {
+    if (name && r.handle !== name) return false
+    if (suffix && !(r.owner as string).startsWith(suffix)) return false
+    return true
+  })
+  if (!candidates.length) return null
+  candidates.sort((a, b) => {
+    const rev = (b.revision as number) - (a.revision as number)
+    if (rev) return rev
+    return a.owner < b.owner ? -1 : a.owner > b.owner ? 1 : 0
+  })
+  return candidates[0]
+}
+
+export interface DiscoverySourcePost {
+  postId: string
+  authorId: string
+  title: string
+  tags: string[]
+  createdAt: number
+  revision: number
+  items?: { reference?: Obj; kind?: string }[]
+}
+
+export function discoveryEntryFromPost(
+  post: DiscoverySourcePost,
+  scoreEstimate = 0,
+  thumbnail?: Obj,
+): Obj {
+  const entry: Obj = {
+    postId: post.postId,
+    authorId: post.authorId,
+    title: post.title,
+    tags: [...post.tags].sort(),
+    createdAt: post.createdAt,
+    postRevision: post.revision,
+    scoreEstimate,
+  }
+  const thumb = thumbnail ?? post.items?.[0]?.reference
+  if (thumb !== undefined) entry.thumbnail = thumb
+  return entry
+}
+
+export interface ModerationSummary {
+  labels: Record<string, string[]>
+  reports: Obj[]
+}
+
+export function summarizeModeration(records: Obj[]): ModerationSummary {
+  const labels: Record<string, string[]> = {}
+  const reports: Obj[] = []
+  for (const r of records) {
+    if (r.kind === 'label') {
+      const target = r.targetId as string
+      const list = labels[target] ?? []
+      const label = r.label as string
+      if (!list.includes(label)) list.push(label)
+      labels[target] = list
+    } else if (r.kind === 'report') {
+      reports.push(r)
+    }
+  }
+  return { labels, reports }
+}
+
+export function isTargetHidden(summary: ModerationSummary, targetId: string): boolean {
+  const labels = summary.labels[targetId] ?? []
+  return labels.includes('hide') || labels.includes('spam') || labels.includes('nsfw')
+}
+
+export function sortJournalEntries(entries: Obj[]): Obj[] {
+  return [...entries].sort((a, b) => {
+    const t = (b.timestamp as number) - (a.timestamp as number)
+    if (t) return t
+    return (b.sequence as number) - (a.sequence as number)
+  })
+}
+
+export function sortComments(
+  records: Obj[],
+  order: 'new' | 'old' = 'new',
+): Obj[] {
+  return [...records].sort((a, b) => {
+    const ca = (a.createdAt as number) || 0
+    const cb = (b.createdAt as number) || 0
+    return order === 'new' ? cb - ca : ca - cb
+  })
+}
