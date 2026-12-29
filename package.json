@@ -17,12 +17,17 @@
     "build:contract": "bash tools/scripts/contract.sh",
     "build:tokens": "pnpm --filter @fimgur/design-tokens build",
     "test:tokens": "pnpm --filter @fimgur/design-tokens test",
-    "test": "node --test tests/media/*.test.ts tests/protocol/*.test.ts tests/*.test.ts",
+    "test": "node --test tests/media/*.test.ts tests/protocol/*.test.ts tests/cli/*.test.ts tests/indexer/*.test.ts tests/*.test.ts",
     "test:media": "node --test tests/media/*.test.ts",
     "test:protocol": "node --test tests/protocol/*.test.ts",
     "test:media:peer": "node tests/media/peer-smoke.ts",
     "test:protocol:peer": "node tests/protocol/peer-smoke.ts",
-    "typecheck": "pnpm --filter @fimgur/web typecheck"
+    "typecheck": "pnpm --filter @fimgur/web typecheck",
+    "cli": "node apps/cli/src/index.ts",
+    "indexer": "node apps/indexer/src/index.ts",
+    "test:cli": "node --test tests/cli/*.test.ts",
+    "test:indexer": "node --test tests/indexer/*.test.ts",
+    "test:stress": "node tests/protocol/stress.ts"
   },
   "dependencies": {
     "@noble/ciphers": "2.5.0",

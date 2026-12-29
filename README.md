@@ -19,12 +19,13 @@ packages/media/               @fimgur/media — FreeMedia v1 client (copy từ F
 packages/protocol/            @fimgur/protocol — Fimgur Social Protocol SDK
 packages/core/                @fimgur/core — context Fimgur + share link + stable social routes
 packages/contract-artifacts/  wasm artifacts + artifacts.json
-apps/web/                     TanStack Start SPA (identity/post/feed/comment/vote/collection/message/moderation)
-apps/cli/                     CLI upload/download
+apps/web/                     TanStack Start SPA (identity/vault, avatar/banner, post/feed/comment/vote/collection/notifications/forward-secret messages/moderation/release)
+apps/cli/                     CLI upload/download + social flow + FreeMedia Keeper
+apps/indexer/                discovery indexer daemon (verify post, rank, publish latest/trending/top/tag/search)
 tools/dev-server/             loopback server 127.0.0.1:8789 + bridge /media/* và /social/*
 tools/lab/                    spawn peer Freenet cô lập cho test
 tools/scripts/                build contract/delegate + setup binary
-tests/                        node:test unit + peer smoke
+tests/                        node:test unit, peer smoke, multi-peer stress
 docs/free-media/              spec, ADR, threat model
 docs/fimgur-protocol/         spec social protocol + vault delegate
 ```
@@ -47,9 +48,31 @@ pnpm install
 pnpm start            # biến môi trường: PORT (8789), FREENET_PORT (7509)
 
 # 3. Hoặc dùng CLI với peer cục bộ
-node apps/cli/src/index.ts upload ./photo.png --peer-port 7509
-node apps/cli/src/index.ts download '<share-url>' --out photo.webp --peer-port 7509
+pnpm cli upload ./photo.png --peer-port 7509
+pnpm cli download '<share-url>' --out photo.webp --peer-port 7509
+
+# 4. Social flow + Keeper qua CLI (key file mặc định ~/.config/fimgur/identity.json, mode 0600)
+pnpm cli identity new --username alice
+pnpm cli post ./photo.png --title "Mountain" --tags nature,travel
+pnpm cli comment <authorId>:<postId> "hello" --key-file ~/.config/fimgur/identity.json
+pnpm cli vote <authorId>:<postId> up
+pnpm cli follow <identityId>
+pnpm cli message send @bob "encrypted hello"
+pnpm cli inbox
+pnpm cli keeper track '<share-url>' --state ~/.local/share/fimgur/keeper
+pnpm cli keeper check --state ~/.local/share/fimgur/keeper
+
+# 5. Discovery indexer (tùy chọn): đọc latest index của các source và publish index riêng
+pnpm indexer --key-file ~/.config/fimgur/indexer-key.json --source <publisher-pubkey> --interval 60
 ```
+
+Website dùng guest key trong bộ nhớ khi chưa có identity để upload thử ngay; tạo identity một click trong Settings sẽ lưu vault mã hoá bằng recovery key và dùng lại key đó. Prekey bundle được publish tự động để tin nhắn riêng tư dùng X25519 prekey + AES-256-GCM (forward secrecy, legacy static ECDH vẫn đọc được).
+
+## Indexer & Keeper
+
+- `apps/indexer/src/index.ts`: CLI (`--peer-port`, `--key-file`, repeatable `--source`, `--config`, `--interval`, `--max-posts`, `--no-tallies`) và API `Indexer`/`runIndexerOnce`; verify post, đọc vote tally 256 shard + comment pages, publish signed `latest`/`trending`/`top`/`tag`/`search` indexes (bucket `all`, `<tag>`, `<token>`), tự trim khi gặp cap/`TOO_LARGE`.
+- `packages/media/src/keeper.ts` + `pnpm cli keeper ...`: track manifest, `check` shard health, `repair`, `backup` (checksum manifest; chưa có restore), `daemon`.
+- Web đọc thêm `trending`/`top`/`search` index của publisher đã cấu hình và fallback về `latest` local khi chưa có indexer.
 
 Upload từ web cần node Freenet chạy ở `ws://127.0.0.1:7509/v1/contract/command` (đổi bằng `FREENET_PORT`).
 
@@ -72,14 +95,15 @@ Website container nói websocket trực tiếp tới peer cùng host (`/v1/contr
 | Manifest | ≤ 256 KiB |
 | Link chia sẻ | fragment `#i=<base64url reference>`; reference < 4 KiB |
 | Ảnh private | Library hỗ trợ (`mode:'private'`), nhưng Fimgur web/CLI chỉ upload và chia sẻ ảnh public |
-| Cache web | `MemoryStore` theo phiên; lịch sử upload (token/tên/kích thước) trong localStorage |
+| Cache web | `MemoryStore` theo phiên; lịch sử upload (token/tên/kích thước) trong localStorage; outbox tin nhắn đã gửi mã hoá bằng identity key |
 
 Không có server trung tâm, không xoá được ảnh khỏi mạng, không hứa lưu trữ vĩnh viễn: nếu mọi shard/manifest bị evict thì báo `MANIFEST_UNAVAILABLE` / `INSUFFICIENT_SHARDS`. Chi tiết bảo mật: `docs/free-media/threat-model.md`, quyết định: `docs/free-media/adr-0001.md`.
 
 ## Kiểm chứng
 
 ```bash
-pnpm test                                  # media + protocol + shapec/vault/server tests
+pnpm test                                  # media + protocol + cli + indexer + shapec/vault/server/outbox/avatar tests
+pnpm run test:stress                       # 2 peer cô lập: concurrent merge, 30 voters, near-cap discovery
 node tests/media/peer-smoke.ts             # peer Freenet thật: PUT/GET, private + public image
 node tests/protocol/peer-smoke.ts          # peer thật: identity/post/comment/vote
 pnpm --filter @fimgur/web typecheck        # TypeScript strict

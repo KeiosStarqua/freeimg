@@ -206,6 +206,15 @@ importers:
       '@fimgur/media':
         specifier: workspace:*
         version: link:../../packages/media
+      '@fimgur/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+
+  apps/indexer:
+    dependencies:
+      '@fimgur/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
 
   apps/web:
     dependencies:

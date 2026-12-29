@@ -137,8 +137,8 @@ Apply `@fimgur/design-tokens` (`--f-*` variables) to every component in `package
 - `contracts/media-object/AGENTS.md` — `contracts/`: Freenet immutable object contract (Rust/WASM) and its build and hash rules. Parent owns the repo-wide layout.
 - `contracts/social-object/AGENTS.md` — `contracts/`: Fimgur Social Protocol WASM contract (13 kinds dispatch theo params, canonical JSON + Ed25519 + CRDT/LWW merge). Parent owns repo-wide layout.
 - `delegates/user-vault/AGENTS.md` — `delegates/`: Freenet user-vault delegate WASM giữ encrypted identity-vault blob trong secret store theo từng website app. Parent owns repo-wide layout.
-- `packages/media/AGENTS.md` — `packages/`: FreeMedia v1 client library (protocol, crypto, RS, manifest, transport, store, custodian). Parent owns workspace layout.
-- `packages/protocol/AGENTS.md` — `@fimgur/protocol`: Fimgur Social Protocol SDK (canonical JSON, crypto, params/schema/merge, builders, transports, client, projections, private encryption, user-vault delegate client). Parent owns workspace layout.
+- `packages/media/AGENTS.md` — `packages/`: FreeMedia v1 client library (protocol, crypto, RS, manifest, transport, store, custodian, Keeper). Parent owns workspace layout.
+- `packages/protocol/AGENTS.md` — `@fimgur/protocol`: Fimgur Social Protocol SDK (canonical JSON, crypto, params/schema/merge, builders, transports, client, projections, forward-secret private encryption/prekeys, user-vault delegate client). Parent owns workspace layout.
 - `docs/free-media/AGENTS.md` — `docs/`: FreeMedia v1 spec, ADR, and threat model. Parent owns project scope.
 - `docs/fimgur-protocol/AGENTS.md` — `docs/`: Fimgur Social Protocol v1 spec (params, schema, merge, caps, sharding, URL, encryption). Parent owns project scope.
 - `tests/media/AGENTS.md` — `tests/`: FreeMedia node:test unit tests and the local peer smoke test. Parent owns repo-wide layout.
@@ -147,14 +147,16 @@ Apply `@fimgur/design-tokens` (`--f-*` variables) to every component in `package
 - `packages/core/AGENTS.md` — `@fimgur/core`: Fimgur upload flow, legacy share token + stable social route URLs. Parent owns workspace layout.
 - `packages/design-tokens/AGENTS.md` — `@fimgur/design-tokens`: DTCG JSON source, compiler và generated CSS/TS. Parent owns workspace layout và 2 draft design docs ở root.
 - `packages/ui/AGENTS.md` — `@fimgur/ui`: React primitive/pattern dùng lại, theme bridge sang `--f-*`, đã nối vào `apps/web`. Parent owns workspace layout.
-- `apps/web/AGENTS.md` — TanStack Start SPA nối Fimgur Social Protocol: identity vault, upload → post, feed/trending/following/search/tag/profile, comments/votes, collections/bookmarks, notifications, private messages, moderation, release registry, website container build. Parent owns workspace layout.
-- `apps/cli/AGENTS.md` — CLI upload/download với peer cục bộ. Parent owns workspace layout.
+- `apps/web/AGENTS.md` — TanStack Start SPA nối Fimgur Social Protocol: identity vault/recovery/device keys, avatar/banner, upload → post, feed/trending/top/following/search/tag/profile, comments/votes, collections/bookmarks, notifications, forward-secret private messages, moderation, release registry, website container build. Parent owns workspace layout.
+- `apps/cli/AGENTS.md` — CLI upload/download, social flow (identity/post/comment/vote/follow/handle/collection/message/moderation/search) và FreeMedia Keeper. Parent owns workspace layout.
+- `apps/indexer/AGENTS.md` — daemon discovery indexer đọc nguồn, verify post, tính score và publish index latest/trending/top/tag/search bằng publisher key. Parent owns workspace layout.
 
 The parent owns the root workspace config (`Cargo.toml`, `package.json`, `pnpm-workspace.yaml`, `.gitignore`), `packages/contract-artifacts/` và `tests/` root tests (`tests/share.test.ts`, `tests/server.test.ts`, `tests/vault.test.ts`).
 
 ## Commands
 
-- `pnpm install` · `pnpm start` (dev server 127.0.0.1:8789) · `pnpm test` · `node tests/media/peer-smoke.ts` · `node tests/protocol/peer-smoke.ts`
+- `pnpm install` · `pnpm start` (dev server 127.0.0.1:8789) · `pnpm test` · `pnpm run test:cli` · `pnpm run test:indexer` · `pnpm run test:stress` · `node tests/media/peer-smoke.ts` · `node tests/protocol/peer-smoke.ts`
+- `pnpm cli <command>` (CLI social + Keeper) · `pnpm indexer --help` (discovery indexer daemon)
 - `pnpm run test:protocol` · `pnpm run test:protocol:peer`
 - `pnpm run build:tokens` / `pnpm run test:tokens` (`@fimgur/design-tokens` DTCG build & check)
 - `pnpm --filter @fimgur/ui typecheck` · `pnpm --filter @fimgur/ui test`
