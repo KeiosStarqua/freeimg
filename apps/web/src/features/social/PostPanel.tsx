@@ -28,7 +28,6 @@ import {
   IdentityAvatar,
   IdentityName,
   LazyMedia,
-  loadIdentityState,
 } from './components.tsx'
 import { useSession } from './session.tsx'
 import {
@@ -66,7 +65,6 @@ import type { ModerationSummary } from '@fimgur/protocol'
 import type {
   CollectionSummary,
   CommentRecord,
-  IdentityState,
   MediaItem,
   PostState,
 } from './types.ts'
@@ -81,7 +79,6 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
   const session = useSession()
   const key = session.key
   const [post, setPost] = useState<PostState | null>(null)
-  const [author, setAuthor] = useState<IdentityState | null>(null)
   const [comments, setComments] = useState<CommentRecord[]>([])
   const [summary, setSummary] = useState<ModerationSummary>(emptySummary)
   const [loading, setLoading] = useState(true)
@@ -148,6 +145,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
         const state = (await social.readPost(authorId, postId)) as unknown as PostState | null
         if (!alive) return
         setPost(state)
+        setLoading(false)
         if (state) {
           setEditTitle(state.title)
           setEditDesc(state.description)
@@ -155,8 +153,9 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
           setEditVisibility(state.visibility)
           setEditWarning(state.contentWarning ?? '')
         }
-        setAuthor(await loadIdentityState(authorId))
-        const records = await readAllComments(postId)
+        const records = await readAllComments(postId, (next) => {
+          if (alive) setComments(next)
+        })
         if (!alive) return
         setComments(records)
         const providers = loadModerators()

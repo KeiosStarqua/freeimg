@@ -387,7 +387,10 @@ export function commentSlot(n: number) {
   return { epoch: 0, shard: '00', segment: pageSegment(n) }
 }
 
-export async function readAllComments(postId: string): Promise<CommentRecord[]> {
+export async function readAllComments(
+  postId: string,
+  onUpdate?: (records: CommentRecord[]) => void,
+): Promise<CommentRecord[]> {
   const social = socialClient()
   const merged = new Map<string, CommentRecord>()
   for (let page = 1; page <= 5; page++) {
@@ -397,12 +400,14 @@ export async function readAllComments(postId: string): Promise<CommentRecord[]> 
     } catch {
       continue
     }
+    if (!records.length) break
     for (const rec of records) {
       const key = `${rec.authorId}/${rec.commentId}`
       const prev = merged.get(key)
       if (!prev || rec.revision > prev.revision || (rec.revision === prev.revision && JSON.stringify(rec) > JSON.stringify(prev)))
         merged.set(key, rec)
     }
+    onUpdate?.([...merged.values()])
   }
   return [...merged.values()]
 }
