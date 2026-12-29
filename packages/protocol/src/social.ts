@@ -159,13 +159,25 @@ export class FimgurSocial {
     const p = parseParams(params)
     validateRecordLog(p, { version: 1, kind: p.kind, records: [record] })
     const bytes = canonicalBytes({ version: 1, kind: p.kind, records: [record] })
-    // Update first: record-log merges are idempotent, and skipping the read on
-    // the common existing-contract path removes a whole network roundtrip.
-    try {
-      await this.transport.update(params, bytes)
-    } catch (e) {
-      if (!(e instanceof ProtocolError) || e.code !== 'NOT_FOUND') throw e
-      await this.transport.put(params, bytes)
+    // Check existence first so concurrent first writes use the put path and
+    // recover from a duplicate PUT that the node stalls until timeout.
+    const existing = await this.transport.get(params)
+    if (existing) {
+      try {
+        await this.transport.update(params, bytes)
+      } catch (e) {
+        if (!(e instanceof ProtocolError) || e.code !== 'NOT_FOUND') throw e
+        await this.transport.put(params, bytes)
+      }
+    } else {
+      try {
+        await this.transport.put(params, bytes)
+      } catch (e) {
+        // A concurrent writer may have created the contract first.
+        const current = await this.transport.get(params).catch(() => null)
+        if (!current) throw e
+        await this.transport.update(params, bytes)
+      }
     }
     return { params, bytes, record }
   }
