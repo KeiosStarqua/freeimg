@@ -1,0 +1,10 @@
+node_modules/
+.bin/
+*.token
+*.log
+.env
+.cache/
+.turbo/
+target/
+apps/web/dist/
+apps/web/dist-website/
