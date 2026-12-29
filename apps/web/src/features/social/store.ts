@@ -440,7 +440,8 @@ export async function addCommentAuto(
   for (let page = 1; page <= 8; page++) {
     try {
       const result = await social.addComment(key, postId, input, commentSlot(page))
-      await appendJournalSafe(key, 'comment.created', postRef(key.publicKeyHex, postId))
+      // Journal is non-critical; do not make the comment wait on its writes.
+      void appendJournalSafe(key, 'comment.created', postRef(key.publicKeyHex, postId))
       return result
     } catch (e) {
       lastError = e
