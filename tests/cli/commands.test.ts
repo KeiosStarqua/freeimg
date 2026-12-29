@@ -315,3 +315,21 @@ test('moderation report/label/filter/summary work', async () => {
   assert.equal(out.summary.filters.length, 1)
   assert.equal(out.summary.filters[0].action, 'hide')
 })
+
+test('CLI private messages use forward-secret v2 with prekey stores', async () => {
+  const { MemoryPrekeyStore, isPrivateMessageV2 } = await import('../../packages/protocol/src/index.ts')
+  const { social } = setup()
+  const alice = key('cli-fs-alice')
+  const bob = key('cli-fs-bob')
+  const aliceStore = new MemoryPrekeyStore()
+  const bobStore = new MemoryPrekeyStore()
+  await social.ensurePrekeyBundle(bob, bobStore)
+  const record = await sendPrivateMessageBestEffort(social, alice, bob.publicKeyHex, 'forward secret cli', {
+    prekeyStore: aliceStore,
+  })
+  assert.ok(record.messageId)
+  const inbox = await readOwnMessages(social, bob, bob.publicKeyHex, 6, { prekeyStore: bobStore })
+  assert.equal(inbox.length, 1)
+  assert.equal(inbox[0].plaintext, 'forward secret cli')
+  assert.equal(isPrivateMessageV2(record.ciphertext), true)
+})
