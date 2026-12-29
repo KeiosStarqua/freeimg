@@ -16,24 +16,31 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   encrypt/decrypt private message (Ed25519→X25519 static ECDH + HKDF + AES-GCM).
 - `src/params.ts`: `TAGS`, `CAPS`, `SOCIAL_WASM_CODE_HASH_HEX`,
   `paramsFor.*`, parse/validate params, ID validators, `randomId`,
-  `voteShard`, `socialShard`, `socialGraphParams`.
+  `voteShard`, `socialShard(targetType, targetId, relation)`,
+  `socialGraphParams(..., relation)` cho `follow|block|mute`.
 - `src/schema.ts`: validate từng kind mirror Rust, `decodeState`,
   `validateStateBytes`, `mergeStates`, `mergeSignedDocs`, `mergeRecordLogs`.
-- `src/build.ts`: builder state/record có ký + tự validate; `makeDeviceGrant`,
-  `buildIdentityState`, `buildPostState`/`editPostState`/`deletePostState`,
-  `buildCollectionState`, `buildReleaseState`, `buildDiscoveryState`,
+- `src/build.ts`: builder state/record có ký + tự validate; `makeDeviceGrant`
+  (bind `epoch`), `buildIdentityState`, `buildPostState`/`editPostState`/
+  `deletePostState`, `buildCollectionState` (private entries tuỳ ý cho
+  encrypted personal lists), `buildReleaseState`, `buildDiscoveryState`,
   `buildJournalEntry`, `buildCommentRecord`, `buildVoteRecord`,
-  `buildSocialEdgeRecord`, `buildHandleClaim`, `buildNotificationRecord`,
-  `buildPrivateMessageRecord`, `buildModerationRecord`, `makeRecordLogState`.
+  `buildSocialEdgeRecord` (`relation`), `buildHandleClaim`,
+  `buildNotificationRecord`, `buildPrivateMessageRecord`,
+  `buildModerationRecord` (`label|report|filter`), `makeRecordLogState`.
 - `src/transport.ts`: `SocialTransport`, `MemorySocialTransport`,
   `FreenetSocialTransport` (PUT/UPDATE/GET trên Freenet websocket, serialize
   queue như media transport), `openFreenetWs`.
 - `src/social.ts`: `FimgurSocial` client cho toàn bộ flow (publish/update
-  post, journal, comment, vote, collection, social edge, discovery, notification,
-  private message, moderation, release, handle) + `journalSegment`.
+  post, journal, comment, vote + `readAllVotes`/`readVoteTally`, collection,
+  social edge follow/block/mute, discovery, notification, private message,
+  moderation, release, handle + `resolveHandle`, identity
+  `grantDevice`/`revokeDevice` theo epoch) + `journalSegment`.
 - `src/projections.ts`: `tallyVotes`, `voteShards`, `trendingScore(Milli)`,
   `handleKey`/`resolveHandleClaim`, `discoveryEntryFromPost`,
-  `summarizeModeration`/`isTargetHidden`, sort helpers.
+  `summarizeModeration`/`isTargetHidden` (labels/reports/filters),
+  `sortComments` (`new|old|top|best`) + `bestCommentScore`, `extractMentions`,
+  `resolveReleaseTarget`, `sortJournalEntries`.
 
 ## Local Contracts
 

@@ -437,7 +437,7 @@ mod tests {
         let root_pk = pubkey_hex(&root);
         let device_pk = pubkey_hex(&device);
         let ps = params(&["fimgur.identity.v1", &root_pk]);
-        let grant_payload = json!({"identity": root_pk, "device": device_pk});
+        let grant_payload = json!({"identity": root_pk, "device": device_pk, "epoch": 0});
         let proof = sign_value(&root, "fimgur.identity-device.v1", &grant_payload);
         let mut id = json!({
             "version": 1,
@@ -447,11 +447,42 @@ mod tests {
             "bio": "",
             "links": [],
             "devices": [{"key": device_pk, "proof": proof}],
+            "deviceEpoch": 0,
             "signer": device_pk,
             "revision": 2
         });
         id = sign_state(id, &device, "fimgur.identity.v1");
         assert!(parse_and_validate_state(&parse_params(ps.as_ref()).unwrap(), &canonical(&id).unwrap()).is_ok());
+        // Root revocation bumps deviceEpoch and beats a higher-revision stale device state.
+        let p = parse_params(ps.as_ref()).unwrap();
+        let mut revoked = json!({
+            "version": 1,
+            "publicKey": root_pk,
+            "username": "alice",
+            "displayName": "Alice",
+            "bio": "",
+            "links": [],
+            "devices": [],
+            "deviceEpoch": 1,
+            "signer": root_pk,
+            "revision": 3
+        });
+        revoked = sign_state(revoked, &root, "fimgur.identity.v1");
+        let mut stale_device = id.clone();
+        stale_device["revision"] = json!(99);
+        stale_device["bio"] = json!("stale");
+        stale_device.as_object_mut().unwrap().remove("signature");
+        let stale_device = sign_state(stale_device, &device, "fimgur.identity.v1");
+        let a = canonical(&revoked).unwrap();
+        let b = canonical(&stale_device).unwrap();
+        assert_eq!(
+            merge_signed_docs(&p, &[a.clone(), b.clone()]).unwrap().unwrap(),
+            a
+        );
+        assert_eq!(
+            merge_signed_docs(&p, &[b, a.clone()]).unwrap().unwrap(),
+            a
+        );
         // Unauthorized signer rejected.
         let mallory = signing_key(8);
         let mut bad = id.clone();
@@ -478,6 +509,60 @@ mod tests {
         col.as_object_mut().unwrap().remove("signature");
         let col = sign_state(col, &root, "fimgur.collection.v1");
         assert!(parse_and_validate_state(&parse_params(cps.as_ref()).unwrap(), &canonical(&col).unwrap()).is_err());
+    }
+
+    #[test]
+    fn social_relations_moderation_filters_and_release_migrations() {
+        let user = signing_key(9);
+        let target = signing_key(10);
+        let user_pk = pubkey_hex(&user);
+        let target_pk = pubkey_hex(&target);
+        let shard = shard_for(&format!("block:user:{}", target_pk));
+        let sps = params(&["fimgur.social.v1", &user_pk, &shard]);
+        let mut edge = json!({
+            "userId": user_pk,
+            "relation": "block",
+            "targetType": "user",
+            "targetId": target_pk,
+            "active": true,
+            "revision": 1
+        });
+        edge = sign_state(edge, &user, "fimgur.social-edge.v1");
+        let state = canonical(&json!({"version": 1, "kind": "social", "records": [edge]})).unwrap();
+        assert!(parse_and_validate_state(&parse_params(sps.as_ref()).unwrap(), &state).is_ok());
+
+        let provider = signing_key(11);
+        let provider_pk = pubkey_hex(&provider);
+        let mps = params(&["fimgur.moderation.v1", &provider_pk]);
+        let mut filter = json!({
+            "recordId": "f1",
+            "actorId": provider_pk,
+            "kind": "filter",
+            "targetId": "spam-tag",
+            "action": "hide",
+            "revision": 1,
+            "createdAt": 10
+        });
+        filter = sign_state(filter, &provider, "fimgur.moderation-record.v1");
+        let mstate = canonical(&json!({"version": 1, "kind": "moderation", "records": [filter]})).unwrap();
+        assert!(parse_and_validate_state(&parse_params(mps.as_ref()).unwrap(), &mstate).is_ok());
+
+        let authority = signing_key(12);
+        let authority_pk = pubkey_hex(&authority);
+        let rps = params(&["fimgur.release.v1", "fimgur.social", &authority_pk]);
+        let wasm_hash = "11".repeat(32);
+        let mut release = json!({
+            "version": 1,
+            "protocol": "fimgur.social",
+            "authority": authority_pk,
+            "currentVersion": 2,
+            "wasmHash": wasm_hash,
+            "migrations": [{"from": 1, "to": 3, "wasmHash": wasm_hash}],
+            "revision": 1
+        });
+        release = sign_state(release, &authority, "fimgur.release.v1");
+        let rstate = canonical(&release).unwrap();
+        assert!(parse_and_validate_state(&parse_params(rps.as_ref()).unwrap(), &rstate).is_err());
     }
 
     #[test]

@@ -20,8 +20,11 @@ import {
   buildVoteRecord,
   canonicalJson,
   commentPageParams,
+  commentScore,
+  bestCommentScore,
   decodeState,
   decryptPrivateMessage,
+  extractMentions,
   generateKeyPair,
   handleKey,
   isTargetHidden,
@@ -33,9 +36,11 @@ import {
   parseCanonicalJson,
   parseParams,
   resolveHandleClaim,
+  resolveReleaseTarget,
   sha256Bytes,
   socialGraphParams,
   socialShard,
+  sortComments,
   summarizeModeration,
   tallyVotes,
   trendingScoreMilli,
@@ -131,6 +136,46 @@ test('identity contract handles device grants and revision merges', async () => 
     new TextEncoder().encode(canonicalJson(stale)),
   ])
   assert.equal((decodeState(params, merged).value as any).revision, 3)
+
+  // Epoch-based device revocation: stale device revisions lose to a newer root epoch.
+  const dev2 = keys('identity-device-2')
+  const granted = await social.grantDevice(root, root.publicKeyHex, dev2.publicKeyHex)
+  assert.equal((granted.state as any).deviceEpoch, 1)
+  const viaDevice2 = await social.updateIdentity(dev2, { root: root.publicKeyHex, bio: 'via dev2' })
+  assert.equal((viaDevice2.state as any).signer, dev2.publicKeyHex)
+  const revoked = await social.revokeDevice(root, root.publicKeyHex, dev2.publicKeyHex)
+  assert.equal((revoked.state as any).deviceEpoch, 2)
+  assert.deepEqual(
+    (revoked.state as any).devices.map((d: any) => d.key),
+    [device.publicKeyHex],
+  )
+  await assert.rejects(
+    () => social.updateIdentity(dev2, { root: root.publicKeyHex, bio: 'after revoke' }),
+    ProtocolError,
+  )
+  // Even a much higher revision from the revoked epoch cannot beat the new epoch.
+  const grant2 = makeDeviceGrant(root.secretKey, root.publicKeyHex, dev2.publicKeyHex, 1)
+  const staleDevice = buildIdentityState(
+    params,
+    {
+      username: 'alice',
+      bio: 'stale device revision 999',
+      devices: [grant2],
+      deviceEpoch: 1,
+      signer: dev2.publicKeyHex,
+      revision: 999,
+    },
+    dev2,
+  )
+  const mergedRevoked = mergeStates(
+    parseParams(params),
+    new TextEncoder().encode(canonicalJson(revoked.state)),
+    [new TextEncoder().encode(canonicalJson(staleDevice))],
+  )
+  const finalIdentity = decodeState(params, mergedRevoked).value as any
+  assert.equal(finalIdentity.deviceEpoch, 2)
+  assert.equal(finalIdentity.bio, 'via dev2')
+  assert.equal(finalIdentity.signer, root.publicKeyHex)
 })
 
 test('post contract stores ordered media references and rejects tampering', async () => {
@@ -267,6 +312,8 @@ test('votes are signed per voter, sharded and LWW by revision', async () => {
   assert.equal(tally.up, 4)
   assert.equal(tally.down, 1)
   assert.equal(tally.net, 3)
+  // The SDK can read all 256 vote shards directly for a target.
+  assert.deepEqual(await social.readVoteTally('post-1'), tally)
 
   // Shard mismatch is rejected at build time.
   const alice = voters[0]
@@ -331,6 +378,22 @@ test('journal, handle registry and social graph records', async () => {
   assert.equal(edges[0].active, false)
   await social.setSocialEdge(alice, { targetType: 'tag', targetId: 'nature', active: true })
   assert.equal((await social.readSocialEdges(alice.publicKeyHex, 'tag', 'nature'))[0].active, true)
+  // Block and mute relations are separate shards/keys from follow.
+  await social.setSocialEdge(alice, {
+    relation: 'block',
+    targetType: 'user',
+    targetId: bob.publicKeyHex,
+    active: true,
+  })
+  await social.setSocialEdge(alice, {
+    relation: 'mute',
+    targetType: 'tag',
+    targetId: 'politics',
+    active: true,
+  })
+  assert.equal((await social.readSocialEdges(alice.publicKeyHex, 'user', bob.publicKeyHex, 'block'))[0].active, true)
+  assert.equal((await social.readSocialEdges(alice.publicKeyHex, 'tag', 'politics', 'mute'))[0].active, true)
+  assert.notEqual(socialShard('tag', 'nature'), socialShard('tag', 'nature', 'mute'))
   // A social record for another target cannot be injected into this bucket.
   const wrongParams = socialGraphParams(alice.publicKeyHex, 'tag', 'art')
   const wrong = buildSocialEdgeRecord(wrongParams, { targetType: 'tag', targetId: 'art', active: true }, alice)
@@ -386,6 +449,23 @@ test('collections support public entries and encrypted private payloads', async 
   )
   await social.putDocument(privParams, priv)
   assert.ok(await social.readCollection(alice.publicKeyHex, 'private-folder'))
+
+  // Private collections can carry arbitrary encrypted personal lists (blocks/mutes).
+  const blockList = buildCollectionState(
+    paramsFor.collection(alice.publicKeyHex, 'blocks'),
+    {
+      visibility: 'private',
+      entries: [{ type: 'block', userId: 'b'.repeat(64), addedAt: 10 }],
+    },
+    alice,
+  )
+  const openedList = openPrivateCollection(
+    alice.secretKey,
+    alice.publicKeyHex,
+    'blocks',
+    blockList.encrypted as any,
+  )
+  assert.equal(openedList.entries[0].userId, 'b'.repeat(64))
 })
 
 test('notifications, encrypted private inbox, moderation and release registry', async () => {
@@ -401,9 +481,17 @@ test('notifications, encrypted private inbox, moderation and release registry', 
     type: 'comment',
     targetId: 'post-1',
   })
+  // Same eventId from a different sender must not overwrite the first record.
+  await social.sendNotification(mod, '00001', {
+    eventId: 'notif-1',
+    recipientId: alice.publicKeyHex,
+    type: 'follow',
+    targetId: mod.publicKeyHex,
+  })
   const notifications = await social.readNotifications(alice.publicKeyHex, '00001')
-  assert.equal(notifications.length, 1)
-  assert.equal(notifications[0].senderId, bob.publicKeyHex)
+  assert.equal(notifications.length, 2)
+  assert.equal(notifications.filter((n) => n.senderId === bob.publicKeyHex).length, 1)
+  assert.equal(notifications.filter((n) => n.senderId === mod.publicKeyHex).length, 1)
 
   await social.sendPrivateMessage(bob, '00001', {
     messageId: 'msg-1',
@@ -436,11 +524,20 @@ test('notifications, encrypted private inbox, moderation and release registry', 
     label: 'spam',
     reason: 'looks like spam',
   })
+  await social.putModerationRecord(mod, mod.publicKeyHex, {
+    recordId: 'filter-1',
+    kind: 'filter',
+    targetId: 'tag-spam',
+    action: 'hide',
+    reason: 'spam tag',
+  })
   const modRecords = await social.readModeration(mod.publicKeyHex)
-  assert.equal(modRecords.length, 2)
+  assert.equal(modRecords.length, 3)
   const summary = summarizeModeration(modRecords)
   assert.equal(isTargetHidden(summary, 'post-1'), true)
+  assert.equal(isTargetHidden(summary, 'tag-spam'), true)
   assert.equal(summary.reports.length, 1)
+  assert.equal(summary.filters.length, 1)
   // Non-provider cannot sign labels in the provider's contract.
   await assert.rejects(
     () =>
@@ -462,6 +559,25 @@ test('notifications, encrypted private inbox, moderation and release registry', 
   const release = await social.readRelease('fimgur-social-object', mod.publicKeyHex)
   assert.equal(release!.currentVersion, 2)
   assert.equal((release!.migrations as any[]).length, 1)
+  assert.deepEqual(resolveReleaseTarget(release!, 1), {
+    version: 2,
+    wasmHash: SOCIAL_WASM_CODE_HASH_HEX,
+  })
+  assert.deepEqual(resolveReleaseTarget(release!, 2), {
+    version: 2,
+    wasmHash: SOCIAL_WASM_CODE_HASH_HEX,
+  })
+  // Migration target may not exceed currentVersion.
+  await assert.rejects(
+    () =>
+      social.publishRelease(mod, 'fimgur-social-object', {
+        currentVersion: 2,
+        wasmHash: SOCIAL_WASM_CODE_HASH_HEX,
+        migrations: [{ from: 1, to: 3, wasmHash: SOCIAL_WASM_CODE_HASH_HEX }],
+        revision: 2,
+      }),
+    ProtocolError,
+  )
 })
 
 test('discovery index and trend score helper', async () => {
@@ -507,6 +623,33 @@ test('discovery index and trend score helper', async () => {
       }),
     ProtocolError,
   )
+})
+
+test('comment projections: top/best ordering and mentions', () => {
+  const records = [
+    { commentId: 'a', authorId: 'x', content: 'older', createdAt: 10 },
+    { commentId: 'b', authorId: 'x', content: 'newer', createdAt: 20 },
+    { commentId: 'c', authorId: 'x', content: 'best', createdAt: 5 },
+  ]
+  const scores = new Map([
+    ['a', { up: 1, down: 0, net: 1, voters: 1 }],
+    ['b', { up: 3, down: 0, net: 3, voters: 3 }],
+    ['c', { up: 10, down: 1, net: 9, voters: 11 }],
+  ])
+  assert.equal(sortComments(records, 'new')[0].commentId, 'b')
+  assert.equal(
+    sortComments(records, 'top', (r) => (scores.has(r.commentId as string) ? (scores.get(r.commentId as string) as any).net : 0))[0]
+      .commentId,
+    'c',
+  )
+  assert.equal(
+    sortComments(records, 'best', (r) =>
+      scores.has(r.commentId as string) ? bestCommentScore(scores.get(r.commentId as string) as any) : 0,
+    )[0].commentId,
+    'c',
+  )
+  assert.ok(commentScore({ up: 2, down: 1, net: 1, voters: 3 }) === 1)
+  assert.deepEqual(extractMentions('hi @alice_1 and @bob~7f3a, email a@b.com'), ['alice_1', 'bob~7f3a'])
 })
 
 test('record-log merge is commutative across concurrent writers', () => {

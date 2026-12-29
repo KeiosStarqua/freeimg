@@ -47,12 +47,18 @@ export interface DeviceGrant {
   proof: string
 }
 
-export function makeDeviceGrant(rootSecretKey: Uint8Array, rootPublicKey: string, devicePublicKey: string): DeviceGrant {
+export function makeDeviceGrant(
+  rootSecretKey: Uint8Array,
+  rootPublicKey: string,
+  devicePublicKey: string,
+  epoch = 0,
+): DeviceGrant {
   return {
     key: devicePublicKey,
     proof: signPayload(rootSecretKey, SIGNATURE_DOMAINS.identityDevice, {
       identity: rootPublicKey,
       device: devicePublicKey,
+      epoch,
     }),
   }
 }
@@ -65,6 +71,7 @@ export interface IdentityInput {
   avatar?: Obj
   banner?: Obj
   devices?: DeviceGrant[]
+  deviceEpoch?: number
   revision?: number
   signer?: string
 }
@@ -83,6 +90,7 @@ export function buildIdentityState(pParams: Uint8Array, input: IdentityInput, ke
     bio: input.bio ?? '',
     links: input.links ?? [],
     devices,
+    deviceEpoch: input.deviceEpoch ?? 0,
     signer,
     revision: input.revision ?? 1,
   }
@@ -189,7 +197,8 @@ export interface CollectionInput {
   name?: string
   description?: string
   visibility?: 'public' | 'unlisted' | 'private'
-  entries?: CollectionEntryInput[]
+  /** Plaintext entries for public/unlisted; arbitrary encrypted payload entries for private. */
+  entries?: unknown[]
   revision?: number
   createdAt?: number
 }
@@ -199,9 +208,21 @@ export function buildCollectionState(pParams: Uint8Array, input: CollectionInput
   if (p.kind !== 'collection') throw new ProtocolError('INVALID', 'Expected collection params')
   const [owner, collectionId] = p.args
   const visibility = input.visibility ?? 'public'
-  const entries = [...(input.entries ?? [])].sort((a, b) =>
-    a.position < b.position ? -1 : a.position > b.position ? 1 : a.postId < b.postId ? -1 : a.postId > b.postId ? 1 : 0,
-  )
+  const rawEntries = [...(input.entries ?? [])]
+  const entries =
+    visibility === 'private'
+      ? rawEntries
+      : rawEntries.sort((a: any, b: any) =>
+          a.position < b.position
+            ? -1
+            : a.position > b.position
+              ? 1
+              : a.postId < b.postId
+                ? -1
+                : a.postId > b.postId
+                  ? 1
+                  : 0,
+        )
   const unsigned: Obj = {
     version: 1,
     collectionId,
@@ -402,6 +423,7 @@ export function buildVoteRecord(pParams: Uint8Array, input: VoteInput, key: KeyP
 }
 
 export interface SocialEdgeInput {
+  relation?: 'follow' | 'block' | 'mute'
   targetType: 'user' | 'tag'
   targetId: string
   active: boolean
@@ -412,11 +434,13 @@ export function buildSocialEdgeRecord(pParams: Uint8Array, input: SocialEdgeInpu
   const p = parseParams(pParams)
   if (p.kind !== 'social') throw new ProtocolError('INVALID', 'Expected social params')
   const userId = p.args[0]
-  if (p.args[1] !== socialShard(input.targetType, input.targetId))
+  const relation = input.relation ?? 'follow'
+  if (p.args[1] !== socialShard(input.targetType, input.targetId, relation))
     throw new ProtocolError('INVALID', 'Social edge target does not match shard params')
   const record = signRecord(
     {
       userId,
+      relation,
       targetType: input.targetType,
       targetId: input.targetId,
       active: input.active,
@@ -495,10 +519,11 @@ export function buildPrivateMessageRecord(pParams: Uint8Array, input: PrivateMes
 
 export interface ModerationInput {
   recordId?: string
-  kind: 'label' | 'report'
+  kind: 'label' | 'report' | 'filter'
   targetId: string
   label?: string
   reason?: string
+  action?: 'hide' | 'warn' | 'blur'
   createdAt?: number
   revision?: number
 }
@@ -516,6 +541,7 @@ export function buildModerationRecord(pParams: Uint8Array, input: ModerationInpu
   }
   if (input.label !== undefined) record.label = input.label
   if (input.reason !== undefined) record.reason = input.reason
+  if (input.action !== undefined) record.action = input.action
   const signed = signRecord(record, key, SIGNATURE_DOMAINS.moderationRecord)
   return assertRecord(p, signed)
 }

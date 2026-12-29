@@ -8,7 +8,7 @@
   },
   "socialObject": {
     "artifact": "dist/fimgur-social-object.wasm",
-    "blake3": "3ca99c28842f017808447e8eaee9732f50bfb6185c3b9ead07ff35d0e6f078d5",
+    "blake3": "d7d2ed66603cce954aa8ca8b1a1fcbeb0297513b1b2fd3ea17a159d8c542924b",
     "protocol": "Fimgur Social Object v1",
     "crate": "fimgur-social-object"
   }

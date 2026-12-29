@@ -18,7 +18,7 @@ Toàn bộ 13 loại social contract dùng chung một WASM binary
 `packages/contract-artifacts/dist/fimgur-social-object.wasm`:
 
 - Crate: `fimgur-social-object`
-- `blake3(wasm)`: `3ca99c28842f017808447e8eaee9732f50bfb6185c3b9ead07ff35d0e6f078d5`
+- `blake3(wasm)`: `d7d2ed66603cce954aa8ca8b1a1fcbeb0297513b1b2fd3ea17a159d8c542924b`
 - Khớp `SOCIAL_WASM_CODE_HASH_HEX` (`packages/protocol/src/params.ts`) và
   `packages/contract-artifacts/artifacts.json`.
 - Loại contract chọn bằng phần tử đầu của params; contract key là
@@ -60,9 +60,10 @@ message = "fimgur.sig.v1\n" + domain + "\n" + canonical_json(payload)
 ### 1.3 Hai họ merge
 
 1. **Signed-doc** — state là một tài liệu được ký bởi owner/authority. Merge
-   giữa các state bằng `(revision, canonical state bytes)` lớn hơn thắng
-   (commutative, idempotent). Revision luôn tăng; gửi lại state cũ không
-   downgrade state hiện tại.
+   giữa các state bằng `(primary, revision, canonical state bytes)` lớn hơn
+   thắng (commutative, idempotent). `primary` là `deviceEpoch` với identity và
+   `0` với các kind khác, nên root revocation luôn thắng state cũ của device
+   dù revision device cao hơn. Gửi lại state cũ không downgrade state hiện tại.
    Gồm: `identity`, `post`, `collection`, `release-registry`, `discovery-index`.
 2. **Record-log** — state `{version:1, kind, records:[...]}` chứa các record
    được ký riêng lẻ, sort tăng dần theo merge key. Mỗi record LWW theo
@@ -112,16 +113,21 @@ ID/quy ước:
 
 State signed-doc:
 `{version:1, publicKey:rootPub, username, displayName, bio, links[], avatar?,
-banner?, devices:[{key, proof}], signer, revision, signature}`.
+banner?, devices:[{key, proof}], deviceEpoch, signer, revision, signature}`.
 
 - `publicKey == rootPubKey`; username `[a-z0-9_.-]{1,32}`; displayName ≤ 64 B,
   bio ≤ 1024 B, links ≤ 16 (mỗi link 1–256 B); avatar/banner là object ≤ 4096 B.
 - `devices` ≤ 16, sort theo key, mỗi `proof` là chữ ký root domain
-  `fimgur.identity-device.v1` trên `{identity, device}`.
-- `signer` phải là root hoặc một device có proof hợp lệ; state signature
-  verify bằng `signer`. Root luôn có khả năng recovery bằng state revision cao
-  hơn (kể cả khi device list thay đổi).
-- Revision ≥ 1.
+  `fimgur.identity-device.v1` trên `{identity, device, epoch}`; `epoch` phải
+  khớp `deviceEpoch` của state.
+- `signer` phải là root hoặc một device có proof hợp lệ cho đúng epoch; state
+  signature verify bằng `signer`.
+- `deviceEpoch` tăng mỗi lần root thay đổi device list. `grantDevice` /
+  `revokeDevice` (SDK) bump epoch và cấp lại proof cho các device còn lại;
+  state device cũ (epoch thấp) không thể thắng root revocation vì merge rank
+  ưu tiên `deviceEpoch` trước `revision`.
+- Root luôn recovery được bằng root key + epoch/revision cao hơn.
+- Revision ≥ 1; `deviceEpoch ≥ 0`.
 
 ### 2.2 handle-registry
 
@@ -185,15 +191,18 @@ description?, encrypted?, revision, signature}`.
   (base64url; nonce 12 B, ciphertext ≥ 17 B). Plaintext `{name, description?,
   entries}` được mã hoá bằng khoá dẫn xuất HKDF-SHA256 từ Ed25519 secret của
   owner + AAD gắn owner/collectionId (`sealPrivateCollection` /
-  `openPrivateCollection`).
+  `openPrivateCollection`). Với collection private, `entries` bên trong
+  ciphertext là mảng tuỳ ý (ví dụ block list / muted tags: `{type:"block",
+  userId, addedAt}`), nên dùng được làm encrypted personal list.
 
 ### 2.8 social-graph
 
-Record: `{userId, targetType:"user"|"tag", targetId, active, revision,
-signature}`; target user phải là pubkey hex, tag phải hợp lệ; merge key =
-`targetType/targetId`; shard = hex đầu của
-`sha256(utf8(`${targetType}:${targetId}`))`. Unfollow = `active:false` với
-revision tăng.
+Record: `{userId, relation:"follow"|"block"|"mute", targetType:"user"|"tag",
+targetId, active, revision, signature}`; target user phải là pubkey hex, tag
+hợp lệ; merge key = `relation/targetType/targetId`; shard = hex đầu của
+`sha256(utf8(`${relation}:${targetType}:${targetId}`))`. Unfollow/unblock/unmute
+= `active:false` với revision tăng. Block/mute list muốn riêng tư thì lưu
+trong encrypted private collection thay vì public social-graph records.
 
 ### 2.9 discovery-index
 
@@ -212,12 +221,20 @@ score = (upvotes - downvotes + 0.5 * comments) / (ageHours + 2)^1.3
 scoreEstimate = round(max(0, score) * 1000)
 ```
 
+Projection bổ sung: `sortComments` hỗ trợ `new|old|top|best` (best dùng Wilson
+lower bound 95% qua `bestCommentScore`), `extractMentions` parse
+`@handle`/`@handle~suffix`, `resolveReleaseTarget` đi migration chain.
+
+`FimgurSocial` có thêm `grantDevice`/`revokeDevice`, `readAllVotes` /
+`readVoteTally` (đọc đủ 256 shard) và `resolveHandle`.
+
 ### 2.10 notification-inbox
 
 Record: `{eventId, recipientId, senderId, type, targetId, createdAt,
 revision, signature}`; `recipientId == params.userId`; type ∈ `comment|reply|
-mention|follow|message`; sender ký record. Merge key = eventId (chống
-replay/trùng). Phân trang theo `(userId, segment)`.
+mention|follow|message`; sender ký record. Merge key = `senderId/eventId` để
+sender khác không thể đè/chiếm eventId của người khác (anti-replay/collision).
+Phân trang theo `(userId, segment)`.
 
 ### 2.11 private-inbox
 
@@ -234,11 +251,16 @@ secrecy — nâng lên double ratchet nếu threat model yêu cầu.
 
 ### 2.12 moderation
 
-Record: `{recordId, actorId, kind:"label"|"report", targetId, revision,
-createdAt, signature, label?, reason?}`; merge key = `actorId/recordId`.
+Record: `{recordId, actorId, kind:"label"|"report"|"filter", targetId,
+revision, createdAt, signature, label?, reason?, action?}`; merge key =
+`actorId/recordId`.
 - `label`: `actorId == providerId` (pubkey trong params), label bắt buộc
-  `[a-z0-9_-]{1,32}` (ví dụ `nsfw`, `spam`, `hide`).
-- `report`: bất kỳ reporter nào cũng ký được; label optional, reason ≤ 512 B.
+  `[a-z0-9_-]{1,32}` (ví dụ `nsfw`, `spam`, `hide`), không có `action`.
+- `report`: bất kỳ reporter nào cũng ký được; label optional, reason ≤ 512 B,
+  không có `action`.
+- `filter`: chỉ provider ký; `action` bắt buộc ∈ `hide|warn|blur`; label/reason
+  optional. `isTargetHidden` coi label `hide|spam|nsfw` hoặc filter `hide` là
+  ẩn target.
 Nhiều provider độc lập = nhiều contract `moderation` với providerId khác nhau.
 Moderation chỉ ẩn khỏi gallery/index hợp tác, không xoá được media bất biến đã
 bị peer khác sao chép.
@@ -248,8 +270,9 @@ bị peer khác sao chép.
 State: `{version:1, protocol, authority, currentVersion, wasmHash,
 migrations:[{from, to, wasmHash}], revision, signature}`; `protocol` và
 `authority` khớp params; `wasmHash` = 64 hex; migrations sort by `from`,
-`0 < from < to`. Dùng để map protocol → WASM hash/migration khi nâng cấp code
-contract; stable URL dùng logical ID + resolver thay vì hash rút gọn.
+`0 < from < to ≤ currentVersion`. Dùng để map protocol → WASM hash/migration
+khi nâng cấp code contract (`resolveReleaseTarget` đi theo chain); stable URL
+dùng logical ID + resolver thay vì hash rút gọn.
 
 ## 3. Stable URL
 

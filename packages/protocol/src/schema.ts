@@ -137,7 +137,19 @@ export function validateIdentity(p: DecodedParams, value: unknown): number {
   const o = asObj(value)
   keysAllowed(
     o,
-    ['version', 'publicKey', 'username', 'displayName', 'bio', 'links', 'devices', 'signer', 'revision', 'signature'],
+    [
+      'version',
+      'publicKey',
+      'username',
+      'displayName',
+      'bio',
+      'links',
+      'devices',
+      'deviceEpoch',
+      'signer',
+      'revision',
+      'signature',
+    ],
     ['avatar', 'banner'],
   )
   if (uintField(o, 'version') !== 1) fail('Unsupported identity version')
@@ -151,6 +163,7 @@ export function validateIdentity(p: DecodedParams, value: unknown): number {
   for (const link of links) if (!link || enc.encode(link).length > 256) fail('Invalid identity link')
   if (hasOwn(o, 'avatar')) checkObjectBudget(o, 'avatar', 4096)
   if (hasOwn(o, 'banner')) checkObjectBudget(o, 'banner', 4096)
+  const deviceEpoch = uintField(o, 'deviceEpoch')
   const devicesRaw = field(o, 'devices')
   if (!Array.isArray(devicesRaw) || devicesRaw.length > 16) fail('Invalid devices')
   const deviceKeys: string[] = []
@@ -160,7 +173,7 @@ export function validateIdentity(p: DecodedParams, value: unknown): number {
     const key = strField(dev, 'key')
     const proof = strField(dev, 'proof')
     if (!isPubKey(key) || !isSig(proof)) fail('Invalid device grant')
-    if (!verifyPayload(root, SIGNATURE_DOMAINS.identityDevice, { identity: root, device: key }, proof))
+    if (!verifyPayload(root, SIGNATURE_DOMAINS.identityDevice, { identity: root, device: key, epoch: deviceEpoch }, proof))
       fail('Invalid device proof')
     deviceKeys.push(key)
   }
@@ -312,7 +325,7 @@ export function validateRelease(p: DecodedParams, value: unknown): number {
     keysAllowed(mo, ['from', 'to', 'wasmHash'])
     const from = uintField(mo, 'from')
     const to = uintField(mo, 'to')
-    if (from === 0 || to <= from || !isHex(strField(mo, 'wasmHash'), 64)) fail('Invalid migration')
+    if (from === 0 || to <= from || to > current || !isHex(strField(mo, 'wasmHash'), 64)) fail('Invalid migration')
     if (prevFrom !== null && from <= prevFrom) fail('Migrations must be sorted by from')
     prevFrom = from
   }
@@ -451,9 +464,11 @@ function validateVoteRecord(p: DecodedParams, r: Obj): ValidatedRecord {
 }
 
 function validateSocialRecord(p: DecodedParams, r: Obj): ValidatedRecord {
-  keysAllowed(r, ['userId', 'targetType', 'targetId', 'active', 'revision', 'signature'])
+  keysAllowed(r, ['userId', 'relation', 'targetType', 'targetId', 'active', 'revision', 'signature'])
   const user = p.args[0]
   if (strField(r, 'userId') !== user) fail('Social edge user mismatch')
+  const relation = strField(r, 'relation')
+  if (!['follow', 'block', 'mute'].includes(relation)) fail('Invalid social relation')
   const targetType = strField(r, 'targetType')
   const targetId = strField(r, 'targetId')
   if (targetType === 'user') {
@@ -466,9 +481,9 @@ function validateSocialRecord(p: DecodedParams, r: Obj): ValidatedRecord {
   boolField(r, 'active')
   const revision = uintField(r, 'revision')
   if (revision === 0) fail('Invalid revision')
-  if (socialShard(targetType as 'user' | 'tag', targetId) !== p.args[1]) fail('Social shard mismatch')
+  if (socialShard(targetType as 'user' | 'tag', targetId, relation as any) !== p.args[1]) fail('Social shard mismatch')
   verifyRecordSig(r, user, SIGNATURE_DOMAINS.socialEdge)
-  return { key: `${targetType}/${targetId}`, revision, value: r }
+  return { key: `${relation}/${targetType}/${targetId}`, revision, value: r }
 }
 
 function validateNotificationRecord(p: DecodedParams, r: Obj): ValidatedRecord {
@@ -495,7 +510,7 @@ function validateNotificationRecord(p: DecodedParams, r: Obj): ValidatedRecord {
   const revision = uintField(r, 'revision')
   if (revision === 0) fail('Invalid revision')
   verifyRecordSig(r, sender, SIGNATURE_DOMAINS.notification)
-  return { key: eventId, revision, value: r }
+  return { key: `${sender}/${eventId}`, revision, value: r }
 }
 
 function validatePrivateRecord(p: DecodedParams, r: Obj): ValidatedRecord {
@@ -518,6 +533,7 @@ function validateModerationRecord(p: DecodedParams, r: Obj): ValidatedRecord {
   keysAllowed(r, ['recordId', 'actorId', 'kind', 'targetId', 'revision', 'createdAt', 'signature'], [
     'label',
     'reason',
+    'action',
   ])
   const actor = strField(r, 'actorId')
   if (!isPubKey(actor)) fail('Invalid actorId')
@@ -527,12 +543,21 @@ function validateModerationRecord(p: DecodedParams, r: Obj): ValidatedRecord {
   const target = strField(r, 'targetId')
   if (!isTokenText(target, 1, 160)) fail('Invalid targetId')
   if (kind === 'label') {
-    if (actor !== p.args[0]) fail('Only the policy provider may publish labels')
+    if (actor !== p.args[0] || hasOwn(r, 'action')) fail('Invalid moderation label record')
     const label = optStr(r, 'label')
     if (label === undefined || !isTag(label)) fail('Invalid label')
   } else if (kind === 'report') {
+    if (hasOwn(r, 'action')) fail('Report must not carry action')
     const label = optStr(r, 'label')
     if (label !== undefined && !isTag(label)) fail('Invalid report label')
+    const reason = optStr(r, 'reason')
+    if (reason !== undefined) checkLen(reason, 512)
+  } else if (kind === 'filter') {
+    if (actor !== p.args[0]) fail('Only the policy provider may publish filters')
+    const action = optStr(r, 'action')
+    if (action === undefined || !['hide', 'warn', 'blur'].includes(action)) fail('Invalid filter action')
+    const label = optStr(r, 'label')
+    if (label !== undefined && !isTag(label)) fail('Invalid filter label')
     const reason = optStr(r, 'reason')
     if (reason !== undefined) checkLen(reason, 512)
   } else {
@@ -646,17 +671,25 @@ export function validateStateBytes(paramsBytes: Uint8Array, stateBytes: Uint8Arr
 
 // ---------- merge rules ----------
 
+function statePrimary(p: DecodedParams, value: Obj): number {
+  if (p.kind !== 'identity') return 0
+  return uintField(value, 'deviceEpoch')
+}
+
 export function mergeSignedDocs(p: DecodedParams, statesBytes: Uint8Array[]): Uint8Array | null {
-  let best: { revision: number; bytes: Uint8Array } | null = null
+  let best: { primary: number; revision: number; bytes: Uint8Array } | null = null
   for (const bytes of statesBytes) {
     const value = parseAndValidateState(p, bytes)
     const revision = validateState(p, value)
+    const primary = statePrimary(p, value)
     if (
       !best ||
-      revision > best.revision ||
-      (revision === best.revision && cmpBytes(bytes, best.bytes) > 0)
+      primary > best.primary ||
+      (primary === best.primary &&
+        (revision > best.revision ||
+          (revision === best.revision && cmpBytes(bytes, best.bytes) > 0)))
     ) {
-      best = { revision, bytes }
+      best = { primary, revision, bytes }
     }
   }
   return best ? best.bytes : null

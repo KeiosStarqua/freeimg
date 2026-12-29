@@ -115,11 +115,13 @@ export function discoveryEntryFromPost(
 export interface ModerationSummary {
   labels: Record<string, string[]>
   reports: Obj[]
+  filters: Obj[]
 }
 
 export function summarizeModeration(records: Obj[]): ModerationSummary {
   const labels: Record<string, string[]> = {}
   const reports: Obj[] = []
+  const filters: Obj[] = []
   for (const r of records) {
     if (r.kind === 'label') {
       const target = r.targetId as string
@@ -129,14 +131,17 @@ export function summarizeModeration(records: Obj[]): ModerationSummary {
       labels[target] = list
     } else if (r.kind === 'report') {
       reports.push(r)
+    } else if (r.kind === 'filter') {
+      filters.push(r)
     }
   }
-  return { labels, reports }
+  return { labels, reports, filters }
 }
 
 export function isTargetHidden(summary: ModerationSummary, targetId: string): boolean {
   const labels = summary.labels[targetId] ?? []
-  return labels.includes('hide') || labels.includes('spam') || labels.includes('nsfw')
+  if (labels.includes('hide') || labels.includes('spam') || labels.includes('nsfw')) return true
+  return summary.filters.some((f) => f.targetId === targetId && f.action === 'hide')
 }
 
 export function sortJournalEntries(entries: Obj[]): Obj[] {
@@ -147,13 +152,68 @@ export function sortJournalEntries(entries: Obj[]): Obj[] {
   })
 }
 
+/** Net score from a vote tally, used for comment ordering. */
+export function commentScore(tally: VoteTally): number {
+  return tally.net
+}
+
+/** Wilson lower bound (95%) for "best" comment ordering. */
+export function bestCommentScore(tally: VoteTally): number {
+  const n = tally.up + tally.down
+  if (n === 0) return 0
+  const p = tally.up / n
+  const z = 1.96
+  const z2 = z * z
+  return (p + z2 / (2 * n) - z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)) / (1 + z2 / n)
+}
+
 export function sortComments(
   records: Obj[],
-  order: 'new' | 'old' = 'new',
+  order: 'new' | 'old' | 'top' | 'best' = 'new',
+  scoreFor?: (record: Obj) => number,
 ): Obj[] {
   return [...records].sort((a, b) => {
+    if (order === 'top' || order === 'best') {
+      const sa = scoreFor ? scoreFor(a) : 0
+      const sb = scoreFor ? scoreFor(b) : 0
+      if (sa !== sb) return sb - sa
+    }
     const ca = (a.createdAt as number) || 0
     const cb = (b.createdAt as number) || 0
-    return order === 'new' ? cb - ca : ca - cb
+    return order === 'old' ? ca - cb : cb - ca
   })
+}
+
+/** Extract @handle style mentions from comment/bio text. */
+export function extractMentions(text: string): string[] {
+  const out = new Set<string>()
+  const re = /(?:^|[^A-Za-z0-9_])@([a-z0-9_]{3,32}(?:~[0-9a-f]{4})?)/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) out.add(m[1])
+  return [...out]
+}
+
+/** Follow a release registry migration chain from a starting version. */
+export function resolveReleaseTarget(
+  state: Obj,
+  fromVersion: number,
+): { version: number; wasmHash: string } | null {
+  const current = state.currentVersion as number
+  if (fromVersion === current) {
+    return { version: current, wasmHash: state.wasmHash as string }
+  }
+  const migrations = (state.migrations as Obj[]) ?? []
+  let version = fromVersion
+  let wasmHash: string | null = null
+  const seen = new Set<number>()
+  while (version !== current) {
+    if (seen.has(version)) return null
+    seen.add(version)
+    const step = migrations.find((m) => m.from === version)
+    if (!step) break
+    version = step.to as number
+    wasmHash = step.wasmHash as string
+  }
+  if (version === current) return { version: current, wasmHash: (state.wasmHash as string) ?? wasmHash }
+  return wasmHash ? { version, wasmHash } : null
 }

@@ -24,6 +24,7 @@ import {
   buildSocialEdgeRecord,
   buildVoteRecord,
   editPostState,
+  makeDeviceGrant,
   type CollectionInput,
   type CommentInput,
   type DiscoveryInput,
@@ -46,7 +47,13 @@ import {
   socialShard,
   voteBucketParams,
   type DecodedParams,
+  type SocialRelation,
 } from './params.ts'
+import {
+  resolveHandleClaim,
+  tallyVotes,
+  voteShards,
+} from './projections.ts'
 import {
   decodeState,
   parseAndValidateState,
@@ -165,6 +172,7 @@ export class FimgurSocial {
       bio: (input.bio ?? prev.bio) as string,
       links: (input.links ?? prev.links) as string[],
       devices: (input.devices ?? prev.devices) as IdentityInput['devices'],
+      deviceEpoch: (input.deviceEpoch ?? prev.deviceEpoch) as number,
       revision: (prev.revision as number) + 1,
       signer,
     }
@@ -180,12 +188,84 @@ export class FimgurSocial {
     return this.read(paramsFor.identity(identityId))
   }
 
+  async grantDevice(
+    rootKey: KeyPair,
+    rootIdentityId: string,
+    devicePublicKey: string,
+  ): Promise<PublishResult> {
+    if (rootKey.publicKeyHex !== rootIdentityId)
+      throw new ProtocolError('INVALID', 'Device grants must be signed by the root identity key')
+    const params = paramsFor.identity(rootIdentityId)
+    const prev = await this.read(params)
+    if (!prev) throw new ProtocolError('NOT_FOUND', 'Identity not found')
+    const epoch = (prev.deviceEpoch as number) + 1
+    const keys = new Set<string>([
+      ...(prev.devices as { key: string }[]).map((d) => d.key),
+      devicePublicKey,
+    ])
+    const devices = [...keys]
+      .sort()
+      .map((key) => makeDeviceGrant(rootKey.secretKey, rootIdentityId, key, epoch))
+    const unsigned: IdentityInput = {
+      username: prev.username as string,
+      displayName: prev.displayName as string,
+      bio: prev.bio as string,
+      links: prev.links as string[],
+      devices,
+      deviceEpoch: epoch,
+      revision: (prev.revision as number) + 1,
+      signer: rootIdentityId,
+    }
+    if (prev.avatar !== undefined) unsigned.avatar = prev.avatar as Obj
+    if (prev.banner !== undefined) unsigned.banner = prev.banner as Obj
+    const state = buildIdentityState(params, unsigned, rootKey)
+    return this.putDocument(params, state)
+  }
+
+  async revokeDevice(
+    rootKey: KeyPair,
+    rootIdentityId: string,
+    devicePublicKey: string,
+  ): Promise<PublishResult> {
+    if (rootKey.publicKeyHex !== rootIdentityId)
+      throw new ProtocolError('INVALID', 'Device revocation must be signed by the root identity key')
+    const params = paramsFor.identity(rootIdentityId)
+    const prev = await this.read(params)
+    if (!prev) throw new ProtocolError('NOT_FOUND', 'Identity not found')
+    const epoch = (prev.deviceEpoch as number) + 1
+    const devices = (prev.devices as { key: string }[])
+      .map((d) => d.key)
+      .filter((key) => key !== devicePublicKey)
+      .sort()
+      .map((key) => makeDeviceGrant(rootKey.secretKey, rootIdentityId, key, epoch))
+    const unsigned: IdentityInput = {
+      username: prev.username as string,
+      displayName: prev.displayName as string,
+      bio: prev.bio as string,
+      links: prev.links as string[],
+      devices,
+      deviceEpoch: epoch,
+      revision: (prev.revision as number) + 1,
+      signer: rootIdentityId,
+    }
+    if (prev.avatar !== undefined) unsigned.avatar = prev.avatar as Obj
+    if (prev.banner !== undefined) unsigned.banner = prev.banner as Obj
+    const state = buildIdentityState(params, unsigned, rootKey)
+    return this.putDocument(params, state)
+  }
+
   // ---- handle registry ----
 
   async claimHandle(handle: string, key: KeyPair, revision = 1): Promise<PublishResult> {
     const params = paramsFor.handle(handle)
     const record = buildHandleClaim(params, { revision }, key)
     return this.putRecord(params, record)
+  }
+
+  async resolveHandle(handle: string, query?: string): Promise<Obj | null> {
+    const state = await this.read(paramsFor.handle(handle))
+    if (!state) return null
+    return resolveHandleClaim(state.records as Obj[], query)
   }
 
   // ---- posts ----
@@ -325,6 +405,20 @@ export class FimgurSocial {
     return state ? (state.records as Obj[]) : []
   }
 
+  /** Read all 256 vote shards for a target and return every signed record. */
+  async readAllVotes(targetId: string): Promise<Obj[]> {
+    const out: Obj[] = []
+    for (const shard of voteShards()) {
+      const state = await this.read(paramsFor.vote(targetId, shard))
+      if (state) out.push(...(state.records as Obj[]))
+    }
+    return out
+  }
+
+  async readVoteTally(targetId: string): Promise<ReturnType<typeof tallyVotes>> {
+    return tallyVotes(await this.readAllVotes(targetId))
+  }
+
   // ---- collections ----
 
   async publishCollection(
@@ -348,24 +442,30 @@ export class FimgurSocial {
     input: SocialEdgeInput,
     revision?: number,
   ): Promise<PublishResult & { revision: number }> {
-    const params = socialGraphParams(key.publicKeyHex, input.targetType, input.targetId)
+    const relation: SocialRelation = input.relation ?? 'follow'
+    const params = socialGraphParams(key.publicKeyHex, input.targetType, input.targetId, relation)
     let nextRevision = revision ?? input.revision
     if (nextRevision === undefined) {
       const state = await this.read(params)
       const records = state ? (state.records as Obj[]) : []
-      const keyId = `${input.targetType}/${input.targetId}`
+      const keyId = `${relation}/${input.targetType}/${input.targetId}`
       const prev = records.find(
-        (r) => `${r.targetType}/${r.targetId}` === keyId,
+        (r) => `${r.relation}/${r.targetType}/${r.targetId}` === keyId,
       )
       nextRevision = prev ? (prev.revision as number) + 1 : 1
     }
-    const record = buildSocialEdgeRecord(params, { ...input, revision: nextRevision }, key)
+    const record = buildSocialEdgeRecord(params, { ...input, relation, revision: nextRevision }, key)
     const result = await this.putRecord(params, record)
     return { ...result, revision: nextRevision }
   }
 
-  async readSocialEdges(userId: string, targetType: 'user' | 'tag', targetId: string): Promise<Obj[]> {
-    const state = await this.read(socialGraphParams(userId, targetType, targetId))
+  async readSocialEdges(
+    userId: string,
+    targetType: 'user' | 'tag',
+    targetId: string,
+    relation: SocialRelation = 'follow',
+  ): Promise<Obj[]> {
+    const state = await this.read(socialGraphParams(userId, targetType, targetId, relation))
     return state ? (state.records as Obj[]) : []
   }
 

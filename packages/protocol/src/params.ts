@@ -4,7 +4,7 @@ import { b64uEncode, randomBytes, shardFor } from './crypto.ts'
 import { ProtocolError } from './errors.ts'
 
 export const SOCIAL_WASM_CODE_HASH_HEX =
-  '3ca99c28842f017808447e8eaee9732f50bfb6185c3b9ead07ff35d0e6f078d5'
+  'd7d2ed66603cce954aa8ca8b1a1fcbeb0297513b1b2fd3ea17a159d8c542924b'
 export const SOCIAL_WASM_CODE_HASH = hexToBytes(SOCIAL_WASM_CODE_HASH_HEX)
 
 export const TAGS = Object.freeze({
@@ -223,10 +223,21 @@ export function voteBucketParams(targetId: string, voterId: string) {
   return paramsFor.vote(targetId, voteShard(voterId))
 }
 
-export function socialShard(targetType: 'user' | 'tag', targetId: string): string {
-  return shardFor(`${targetType}:${targetId}`)
+export type SocialRelation = 'follow' | 'block' | 'mute'
+
+export function socialShard(
+  targetType: 'user' | 'tag',
+  targetId: string,
+  relation: SocialRelation = 'follow',
+): string {
+  return shardFor(`${relation}:${targetType}:${targetId}`)
 }
 
-export function socialGraphParams(userId: string, targetType: 'user' | 'tag', targetId: string) {
-  return paramsFor.social(userId, socialShard(targetType, targetId))
+export function socialGraphParams(
+  userId: string,
+  targetType: 'user' | 'tag',
+  targetId: string,
+  relation: SocialRelation = 'follow',
+) {
+  return paramsFor.social(userId, socialShard(targetType, targetId, relation))
 }

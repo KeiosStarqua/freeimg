@@ -408,6 +408,7 @@ pub fn validate_identity(p: &Params, state: &Value) -> R<u64> {
             "bio",
             "links",
             "devices",
+            "deviceEpoch",
             "signer",
             "revision",
             "signature",
@@ -443,6 +444,7 @@ pub fn validate_identity(p: &Params, state: &Value) -> R<u64> {
     if o.contains_key("banner") {
         check_object_budget(o, "banner", 4096)?;
     }
+    let device_epoch = uint_field(o, "deviceEpoch")?;
     let devices = field(o, "devices")?.as_array().ok_or(())?;
     if devices.len() > 16 {
         return Err(());
@@ -462,6 +464,7 @@ pub fn validate_identity(p: &Params, state: &Value) -> R<u64> {
         let mut payload = Map::new();
         payload.insert("identity".into(), Value::String(root.to_string()));
         payload.insert("device".into(), Value::String(key.to_string()));
+        payload.insert("epoch".into(), Value::from(device_epoch));
         verify_signature(
             root,
             DOM_IDENTITY_DEVICE,
@@ -732,7 +735,7 @@ pub fn validate_release(p: &Params, state: &Value) -> R<u64> {
         keys_allowed(mo, &["from", "to", "wasmHash"], &[])?;
         let from = uint_field(mo, "from")?;
         let to = uint_field(mo, "to")?;
-        if from == 0 || to <= from || !is_hex(str_field(mo, "wasmHash")?, 64) {
+        if from == 0 || to <= from || to > current || !is_hex(str_field(mo, "wasmHash")?, 64) {
             return Err(());
         }
         if let Some(prev) = prev_from {
@@ -1048,6 +1051,7 @@ fn validate_social_record(p: &Params, r: &Value) -> R<ValidatedRecord> {
         o,
         &[
             "userId",
+            "relation",
             "targetType",
             "targetId",
             "active",
@@ -1058,6 +1062,10 @@ fn validate_social_record(p: &Params, r: &Value) -> R<ValidatedRecord> {
     )?;
     let user = p.arg(0)?;
     if str_field(o, "userId")? != user {
+        return Err(());
+    }
+    let relation = str_field(o, "relation")?;
+    if !matches!(relation, "follow" | "block" | "mute") {
         return Err(());
     }
     let target_type = str_field(o, "targetType")?;
@@ -1080,12 +1088,12 @@ fn validate_social_record(p: &Params, r: &Value) -> R<ValidatedRecord> {
     if revision == 0 {
         return Err(());
     }
-    if shard_for(&format!("{}:{}", target_type, target_id)) != p.arg(1)? {
+    if shard_for(&format!("{}:{}:{}", relation, target_type, target_id)) != p.arg(1)? {
         return Err(());
     }
     require_record_sig(r, o, user, DOM_SOCIAL_EDGE)?;
     Ok(ValidatedRecord {
-        key: format!("{}/{}", target_type, target_id),
+        key: format!("{}/{}/{}", relation, target_type, target_id),
         revision,
         value: r.clone(),
     })
@@ -1135,7 +1143,7 @@ fn validate_notification_record(p: &Params, r: &Value) -> R<ValidatedRecord> {
     }
     require_record_sig(r, o, sender, DOM_NOTIFICATION)?;
     Ok(ValidatedRecord {
-        key: event_id.to_string(),
+        key: format!("{}/{}", sender, event_id),
         revision,
         value: r.clone(),
     })
@@ -1200,7 +1208,7 @@ fn validate_moderation_record(p: &Params, r: &Value) -> R<ValidatedRecord> {
             "createdAt",
             "signature",
         ],
-        &["label", "reason"],
+        &["label", "reason", "action"],
     )?;
     let actor = str_field(o, "actorId")?;
     if !is_pubkey(actor) {
@@ -1217,7 +1225,7 @@ fn validate_moderation_record(p: &Params, r: &Value) -> R<ValidatedRecord> {
     }
     match kind {
         "label" => {
-            if actor != p.arg(0)? {
+            if actor != p.arg(0)? || o.contains_key("action") {
                 return Err(());
             }
             let label = opt_str(o, "label")?.ok_or(())?;
@@ -1226,6 +1234,26 @@ fn validate_moderation_record(p: &Params, r: &Value) -> R<ValidatedRecord> {
             }
         }
         "report" => {
+            if o.contains_key("action") {
+                return Err(());
+            }
+            if let Some(label) = opt_str(o, "label")? {
+                if label.is_empty() || label.len() > 32 || !is_tag(label) {
+                    return Err(());
+                }
+            }
+            if let Some(reason) = opt_str(o, "reason")? {
+                check_len(reason, 512)?;
+            }
+        }
+        "filter" => {
+            if actor != p.arg(0)? {
+                return Err(());
+            }
+            let action = opt_str(o, "action")?.ok_or(())?;
+            if !matches!(action, "hide" | "warn" | "blur") {
+                return Err(());
+            }
             if let Some(label) = opt_str(o, "label")? {
                 if label.is_empty() || label.len() > 32 || !is_tag(label) {
                     return Err(());
@@ -1239,6 +1267,7 @@ fn validate_moderation_record(p: &Params, r: &Value) -> R<ValidatedRecord> {
     }
     if (o.contains_key("label") && !o["label"].is_string())
         || (o.contains_key("reason") && !o["reason"].is_string())
+        || (o.contains_key("action") && !o["action"].is_string())
     {
         return Err(());
     }
@@ -1310,21 +1339,32 @@ pub fn merge_record_logs(p: &Params, states: &[Value]) -> R<Vec<u8>> {
     Ok(bytes)
 }
 
-/// Merge full states for a signed-document contract by (revision, bytes).
+/// Merge full states for a signed-document contract by
+/// (primary rank, revision, canonical bytes). Identity uses deviceEpoch as the
+/// primary rank so a root-signed revocation beats any stale device state.
 pub fn merge_signed_docs(p: &Params, states: &[Vec<u8>]) -> R<Option<Vec<u8>>> {
-    let mut best: Option<(u64, Vec<u8>)> = None;
+    let mut best: Option<(u64, u64, Vec<u8>)> = None;
     for bytes in states {
         let value = parse_and_validate_state(p, bytes)?;
         let rev = validate_state(p, &value)?;
+        let primary = if p.kind == Kind::Identity {
+            value
+                .as_object()
+                .and_then(|o| o.get("deviceEpoch"))
+                .and_then(Value::as_u64)
+                .ok_or(())?
+        } else {
+            0
+        };
         let candidate = bytes.clone();
         match &best {
-            Some((best_rev, best_bytes)) => {
-                if rev > *best_rev || (rev == *best_rev && candidate > *best_bytes) {
-                    best = Some((rev, candidate));
+            Some((best_primary, best_rev, best_bytes)) => {
+                if (primary, rev, &candidate) > (*best_primary, *best_rev, best_bytes) {
+                    best = Some((primary, rev, candidate));
                 }
             }
-            None => best = Some((rev, candidate)),
+            None => best = Some((primary, rev, candidate)),
         }
     }
-    Ok(best.map(|(_, b)| b))
+    Ok(best.map(|(_, _, b)| b))
 }
