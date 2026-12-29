@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowSquareOut, ArrowsClockwise, ImageSquare, UploadSimple, X } from '@phosphor-icons/react'
-import { uploadPublicImage } from '@fimgur/core'
+import { postRef, socialMediaContext, uploadPublicImage } from '@fimgur/core'
 import { mediaClient } from '../media/client.ts'
 import { prepareBrowserImage } from '../media/image.ts'
+import { useSession } from '../social/session.tsx'
+import { publishSocialPost } from '../social/store.ts'
+import { friendlySocialError } from '../social/transport.ts'
 import {
   describeShareError,
   formatBytes,
@@ -26,6 +29,8 @@ export type UploadResult = {
   name: string
   width: number
   height: number
+  postId?: string
+  authorId?: string
 }
 
 type RunState = 'pending' | 'running' | 'done' | 'failed'
@@ -54,9 +59,15 @@ function evidenceFor(phase: NetworkPhase, detail?: string, extra?: Partial<Netwo
 let nextId = 0
 
 export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => void }) {
+  const session = useSession()
   const inputRef = useRef<HTMLInputElement>(null)
   const itemsRef = useRef<QueueItem[]>([])
   const busyRef = useRef(false)
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [tagsText, setTagsText] = useState('')
+  const [visibility, setVisibility] = useState<'public' | 'unlisted'>('public')
+  const [contentWarning, setContentWarning] = useState('')
   const [items, setItems] = useState<QueueItem[]>([])
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -105,7 +116,10 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
       const image = await prepareBrowserImage(item.file)
       patch(id, { evidence: evidenceFor('publishing', statusLabel('publishing')), progress: null })
       setStatus(`${statusLabel('publishing')} · ${image.name}`)
+      const key = session.key
+      if (!key) throw Error('Unlock or create an identity before publishing a post.')
       const out = await uploadPublicImage(mediaClient(), image, {
+        context: socialMediaContext(key.publicKeyHex),
         onProgress: (e: any) => {
           const phase = String(e?.phase || '')
           const done = Number(e?.doneBytes)
@@ -127,17 +141,42 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
           }
         },
       })
+      const postTitle = title.trim() || image.name.replace(/\.webp$/i, '') || 'Untitled'
+      const tags = [...new Set(tagsText.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))]
+      patch(id, { evidence: evidenceFor('acknowledged', 'Publishing signed post contract'), progress: null })
+      setStatus(`Publishing post · ${postTitle}`)
+      const published = await publishSocialPost(key, {
+        title: postTitle,
+        description: description.trim(),
+        tags,
+        items: [
+          {
+            reference: out.reference,
+            kind: 'image',
+            width: image.width,
+            height: image.height,
+            altText: postTitle,
+          },
+        ],
+        visibility,
+        ...(contentWarning.trim() ? { contentWarning: contentWarning.trim() } : {}),
+      })
       const evidence = evidenceFor('verified', statusLabel('verified'), {
         ...(verifiedBytes !== undefined ? { verifiedBytes } : {}),
         checkedAt: Date.now(),
       })
       const result: UploadResult = {
         token: out.shareToken,
-        link: location.href.split('#')[0] + '#i=' + out.shareToken,
+        link:
+          location.href.split('#')[0] +
+          '#/p/' +
+          postRef(key.publicKeyHex, published.postId),
         previewUrl: URL.createObjectURL(new Blob([image.bytes], { type: image.mime })),
         name: image.name,
         width: image.width,
         height: image.height,
+        postId: published.postId,
+        authorId: key.publicKeyHex,
       }
       patch(id, {
         runState: 'done',
@@ -147,10 +186,10 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
       })
       showShare(result, evidence)
       onUploaded(result)
-      setStatus('Uploaded and verified. Share the link above.')
-      setNotice({ message: `${result.name} uploaded and verified.`, tone: 'success' })
+      setStatus('Uploaded, verified and published as a social post.')
+      setNotice({ message: `${result.name} uploaded and published as a post.`, tone: 'success' })
     } catch (e) {
-      const message = describeShareError(e)
+      const message = e instanceof Error && !(e as any).code ? friendlySocialError(e) : describeShareError(e)
       patch(id, {
         runState: 'failed',
         evidence: statusFromError(e),
@@ -181,6 +220,10 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
   const addFiles = useCallback(
     (files: File[]) => {
       if (busyRef.current) return
+      if (!session.key) {
+        setNotice({ message: 'Unlock or create an identity in Settings before uploading a post.', tone: 'error' })
+        return
+      }
       const accepted: QueueItem[] = []
       const rejected: string[] = []
       for (const file of files) {
@@ -211,7 +254,7 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
       }
       if (accepted.length) void runQueue()
     },
-    [commit],
+    [commit, session.key],
   )
 
   function removeItem(id: string) {
@@ -258,6 +301,46 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
     <>
       <section className="f-section f-section--plain" aria-labelledby="upload-title">
         <h2 id="upload-title" className="f-section-title">Upload</h2>
+        {session.status !== 'unlocked' ? (
+          <div className="f-card">
+            <p className="f-hint">
+              Uploading creates a signed social post plus its FreeMedia image. Unlock or create an identity to publish.
+            </p>
+            <div className="f-actions">
+              <a className="f-btn f-btn--primary" href="#settings">Open identity setup</a>
+            </div>
+          </div>
+        ) : (
+        <form className="f-col" aria-label="Post details" onSubmit={(e) => e.preventDefault()}>
+          <div className="f-grid-2">
+            <label className="f-field">
+              <span className="f-label">Title (optional — defaults to file name)</span>
+              <input className="f-input" type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            <label className="f-field">
+              <span className="f-label">Visibility</span>
+              <select className="f-select" value={visibility} onChange={(e) => setVisibility(e.target.value as any)}>
+                <option value="public">Public · listed in discovery</option>
+                <option value="unlisted">Unlisted · link only</option>
+              </select>
+            </label>
+          </div>
+          <label className="f-field">
+            <span className="f-label">Description (optional)</span>
+            <textarea className="f-textarea" value={description} onChange={(e) => setDescription(e.target.value)} />
+          </label>
+          <div className="f-grid-2">
+            <label className="f-field">
+              <span className="f-label">Tags (comma separated, optional)</span>
+              <input className="f-input" type="text" placeholder="nature, travel" value={tagsText} onChange={(e) => setTagsText(e.target.value)} />
+            </label>
+            <label className="f-field">
+              <span className="f-label">Content warning (optional)</span>
+              <input className="f-input" type="text" value={contentWarning} onChange={(e) => setContentWarning(e.target.value)} />
+            </label>
+          </div>
+        </form>
+        )}
         <div
           className={'f-dropzone' + (dragging ? ' f-dropzone--active' : '')}
           onDragOver={(e) => {
@@ -297,7 +380,7 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
             <button
               type="button"
               className="f-btn f-btn--primary"
-              disabled={busy}
+              disabled={busy || session.status !== 'unlocked'}
               onClick={() => inputRef.current?.click()}
             >
               <UploadSimple size={20} aria-hidden="true" />
@@ -339,7 +422,15 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
                     {item.result && (
                       <p className="f-meta">
                         {item.result.width}×{item.result.height} ·{' '}
-                        <a href={'#i=' + item.result.token}>Open image page</a>
+                        <a
+                          href={
+                            item.result.authorId && item.result.postId
+                              ? '#/p/' + postRef(item.result.authorId, item.result.postId)
+                              : '#i=' + item.result.token
+                          }
+                        >
+                          {item.result.postId ? 'Open post' : 'Open image page'}
+                        </a>
                       </p>
                     )}
                   </div>
@@ -386,7 +477,7 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
 
       {share && (
         <section className="f-card" aria-labelledby="share-title">
-          <h2 id="share-title" className="f-section-title">Share image</h2>
+          <h2 id="share-title" className="f-section-title">Share post</h2>
           <div className="f-share">
             <img className="f-share-preview" src={share.result.previewUrl} alt={share.result.name} />
             <div className="f-col">
@@ -395,24 +486,26 @@ export function UploadPanel({ onUploaded }: { onUploaded: (r: UploadResult) => v
                 <span className="f-meta">{share.result.width}×{share.result.height}</span>
               </div>
               <label className="f-field">
-                <span className="f-label">Share link</span>
+                <span className="f-label">Post link</span>
                 <input
                   className="f-input f-share-url"
                   type="text"
                   readOnly
                   value={share.result.link}
-                  aria-label="Canonical share link"
+                  aria-label="Canonical post link"
                   onFocus={(e) => e.target.select()}
                 />
               </label>
               <div className="f-share-actions">
-                <CopyButton value={share.result.link} label="Copy link" onCopied={confirmCopy} />
-                <a className="f-btn f-btn--secondary" href={'#i=' + share.result.token}>
+                <CopyButton value={share.result.link} label="Copy post link" onCopied={confirmCopy} />
+                <a className="f-btn f-btn--secondary" href={'#/p/' + (share.result.authorId ?? '') + ':' + (share.result.postId ?? '')}>
                   <ArrowSquareOut size={20} aria-hidden="true" />
-                  Open image page
+                  Open post
                 </a>
               </div>
-              <p className="f-hint">Public · anyone with this link can view it. Unlisted by index; the link is not private.</p>
+              <p className="f-hint">
+                Signed post on Freenet · the image lives in immutable FreeMedia objects bound to your identity, so share the post link. Uploaded and verified, availability reflects the last check.
+              </p>
               <ContractDetails evidence={share.evidence} />
             </div>
           </div>

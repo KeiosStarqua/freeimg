@@ -17,11 +17,16 @@ import {
   b64uEncode,
   validateRefShape,
 } from '@fimgur/media'
+import {
+  FreenetSocialTransport,
+  SOCIAL_WASM_CODE_HASH,
+} from '@fimgur/protocol'
 
 const run = promisify(execFile)
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const webDir = join(root, 'apps', 'web')
 const artifact = join(root, 'packages', 'contract-artifacts', 'dist', 'fimgur-media-object.wasm')
+const socialArtifact = join(root, 'packages', 'contract-artifacts', 'dist', 'fimgur-social-object.wasm')
 
 const types: Record<string, string> = {
   html: 'text/html; charset=utf-8',
@@ -58,7 +63,13 @@ async function buildShell() {
   built = (async () => {
     const distClient = join(webDir, 'dist', 'client')
     const artifacts = [join(distClient, '_shell.html')]
-    const inputs = [join(webDir, 'src'), join(webDir, 'package.json'), join(webDir, 'vite.config.ts'), artifact]
+    const inputs = [
+      join(webDir, 'src'),
+      join(webDir, 'package.json'),
+      join(webDir, 'vite.config.ts'),
+      artifact,
+      socialArtifact,
+    ]
     let outputTime = 0
     for (const path of artifacts) {
       try {
@@ -138,13 +149,28 @@ function wireRef(r: any) {
   })
 }
 
-async function makeClient(peerPort: number) {
+export type DevServerClient = {
+  mediaPut(p: any): Promise<any>
+  mediaGet(p: any): Promise<any>
+  socialPut?(p: any): Promise<any>
+  socialUpdate?(p: any): Promise<any>
+  socialGet?(p: any): Promise<any>
+}
+
+async function makeClient(peerPort: number): Promise<DevServerClient> {
   const wasm = new Uint8Array(await readFile(artifact))
   const transport = new FreenetMediaTransport({
     wasm,
     wasmHash: WASM_CODE_HASH,
     connect: () => openFreenetWs('ws://127.0.0.1:' + peerPort + '/v1/contract/command', { timeoutMs: 9000 }),
     timeoutMs: 30_000,
+  })
+  const socialWasm = new Uint8Array(await readFile(socialArtifact))
+  const social = new FreenetSocialTransport({
+    wasm: socialWasm,
+    wasmHash: SOCIAL_WASM_CODE_HASH,
+    connect: () => openFreenetWs('ws://127.0.0.1:' + peerPort + '/v1/contract/command', { timeoutMs: 9000 }),
+    timeoutMs: 45_000,
   })
   return {
     async mediaPut(p: any) {
@@ -159,18 +185,28 @@ async function makeClient(peerPort: number) {
       const out = await transport.get(ref)
       return { state: b64uEncode(out.state), params: b64uEncode(out.params) }
     },
+    async socialPut(p: any) {
+      return social.put(b64uDecode(p?.params), b64uDecode(p?.state))
+    },
+    async socialUpdate(p: any) {
+      return social.update(b64uDecode(p?.params), b64uDecode(p?.state))
+    },
+    async socialGet(p: any) {
+      const state = await social.get(b64uDecode(p?.params))
+      return { state: state ? b64uEncode(state) : null }
+    },
   }
 }
 
 export async function serve({
   port = Number(process.env.PORT || 8789),
   peerPort = Number(process.env.FREENET_PORT || 7509),
-  client = null as null | { mediaPut(p: any): Promise<any>; mediaGet(p: any): Promise<any> },
+  client = null as null | DevServerClient,
   quiet = false,
 }: {
   port?: number
   peerPort?: number
-  client?: null | { mediaPut(p: any): Promise<any>; mediaGet(p: any): Promise<any> }
+  client?: null | DevServerClient
   quiet?: boolean
 } = {}) {
   const build = await buildShell()
@@ -192,7 +228,8 @@ export async function serve({
       return json({ error: 'Local origin required', code: 'UNAUTHENTICATED' }, 403)
     try {
       const pathname = (req.url || '/').split('?')[0]
-      if (pathname === '/media/put' || pathname === '/media/get') {
+      const bridge = /^\/(media|social)\/(put|update|get)$/.exec(pathname)
+      if (bridge) {
         if (req.method !== 'POST') return json({ error: 'Method not allowed', code: 'INVALID' }, 405)
         const given = req.headers['x-fimgur']
         const okToken =
@@ -205,11 +242,23 @@ export async function serve({
         const body = await readBody(req, 2_000_000)
         try {
           const payload = JSON.parse(body!.toString('utf8'))
-          const out =
-            pathname === '/media/put' ? await mediaClient.mediaPut(payload) : await mediaClient.mediaGet(payload)
+          let out: any
+          if (bridge[1] === 'media') {
+            out =
+              bridge[2] === 'put' ? await mediaClient.mediaPut(payload) : await mediaClient.mediaGet(payload)
+          } else {
+            const call =
+              bridge[2] === 'put'
+                ? mediaClient.socialPut
+                : bridge[2] === 'update'
+                  ? mediaClient.socialUpdate
+                  : mediaClient.socialGet
+            if (!call) throw new MediaError('UNSUPPORTED', 'Social bridge unavailable')
+            out = await call.call(mediaClient, payload)
+          }
           return json(out)
         } catch (e: any) {
-          return json({ error: e?.message || 'Media request failed', code: e?.code || 'INVALID' }, 400)
+          return json({ error: e?.message || 'Bridge request failed', code: e?.code || 'INVALID' }, 400)
         }
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') return json({ error: 'Unknown path' }, 404)

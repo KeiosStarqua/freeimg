@@ -50,7 +50,21 @@ function hex(bytes: unknown): string | undefined {
     : undefined
 }
 
-export function ViewerPanel({ token }: { token: string }) {
+export function ViewerPanel({
+  token,
+  reference: sourceReference,
+  context = FIMGUR_CONTEXT,
+  title,
+  shareLink: providedShareLink,
+  onClose,
+}: {
+  token?: string
+  reference?: Record<string, unknown>
+  context?: { conversationId: string; authorId: string; epoch: number }
+  title?: string
+  shareLink?: string
+  onClose?: () => void
+}) {
   const [state, setState] = useState<ViewState>(INITIAL)
   const [attempt, setAttempt] = useState(0)
   const [zoom, setZoom] = useState(1)
@@ -61,6 +75,10 @@ export function ViewerPanel({ token }: { token: string }) {
   const restoreRef = useRef<HTMLElement | null>(null)
 
   function close() {
+    if (onClose) {
+      onClose()
+      return
+    }
     if (location.hash) location.hash = ''
     else history.back()
   }
@@ -111,23 +129,27 @@ export function ViewerPanel({ token }: { token: string }) {
     const revoke = (u: string | null) => {
       if (u) URL.revokeObjectURL(u)
     }
-    setState(INITIAL)
+    setState({ ...INITIAL, name: title || INITIAL.name })
     setZoom(1)
 
     async function run() {
       let reference: Record<string, unknown>
-      try {
-        reference = decodeShareToken(token)
-      } catch (e) {
-        if (!cancelled) {
-          setState({ ...INITIAL, evidence: statusFromError(e), message: describeShareError(e), isError: true })
+      if (sourceReference) {
+        reference = sourceReference
+      } else {
+        try {
+          reference = decodeShareToken(token || '')
+        } catch (e) {
+          if (!cancelled) {
+            setState({ ...INITIAL, evidence: statusFromError(e), message: describeShareError(e), isError: true })
+          }
+          return
         }
-        return
       }
       const contractId = typeof reference.binding === 'string' ? reference.binding : undefined
       const fm = mediaClient()
       try {
-        const thumb = await fm.thumbnail(reference, FIMGUR_CONTEXT, undefined)
+        const thumb = await fm.thumbnail(reference, context, undefined)
         if (cancelled) return
         if (thumb) {
           thumbUrl = URL.createObjectURL(new Blob([thumb.bytes], { type: thumb.mime }))
@@ -149,7 +171,7 @@ export function ViewerPanel({ token }: { token: string }) {
         // Preview is optional; the download below reports the real failure.
       }
       try {
-        const out = await fm.download(reference, FIMGUR_CONTEXT, undefined)
+        const out = await fm.download(reference, context, undefined)
         if (cancelled) return
         fullUrl = URL.createObjectURL(new Blob([out.bytes], { type: out.manifest.mime }))
         revoke(thumbUrl)
@@ -195,7 +217,7 @@ export function ViewerPanel({ token }: { token: string }) {
       revoke(thumbUrl)
       revoke(fullUrl)
     }
-  }, [token, attempt])
+  }, [token, sourceReference, context.conversationId, context.authorId, context.epoch, attempt])
 
   function changeZoom(delta: number) {
     setZoom((z) => Math.min(4, Math.max(0.5, Math.round((z + delta) * 10) / 10)))
@@ -216,7 +238,7 @@ export function ViewerPanel({ token }: { token: string }) {
       Retry
     </button>
   )
-  const shareLink = location.href.split('#')[0] + '#i=' + token
+  const shareLink = providedShareLink ?? location.href.split('#')[0] + '#i=' + (token || '')
   const dims = state.width && state.height ? `${state.width} × ${state.height}` : ''
   const size = state.evidence.verifiedBytes !== undefined ? formatBytes(state.evidence.verifiedBytes) : ''
 

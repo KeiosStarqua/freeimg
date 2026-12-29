@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@fimgur/contract-artifacts": "workspace:*",
-    "@fimgur/media": "workspace:*"
+    "@fimgur/media": "workspace:*",
+    "@fimgur/protocol": "workspace:*"
   }
 }

@@ -1,0 +1,721 @@
+// Protocol-facing helpers for the web UI: discovery publishing/reading,
+// posts, comments, votes, collections, social graph, notifications, private
+// inbox, moderation and journals. Every write validates through FimgurSocial.
+import { postRef } from '@fimgur/core'
+import {
+  buildCollectionState,
+  discoveryEntryFromPost,
+  extractMentions,
+  isTargetHidden,
+  journalSegment,
+  openPrivateCollection,
+  paramsFor,
+  resolveHandleClaim,
+  sha256Hex,
+  sortComments,
+  summarizeModeration,
+  tallyVotes,
+  type KeyPair,
+  type ModerationSummary,
+} from '@fimgur/protocol'
+import type { FimgurSocial } from '@fimgur/protocol'
+import { socialClient, isTooLarge } from './transport.ts'
+import type {
+  CollectionEntry,
+  CollectionState,
+  CollectionSummary,
+  CommentRecord,
+  DiscoveryEntry,
+  DiscoveryState,
+  IdentityState,
+  JournalEntry,
+  ModerationRecord,
+  NotificationRecord,
+  PostState,
+  PrivateMessageRecord,
+  SocialEdgeRecord,
+  VoteRecord,
+} from './types.ts'
+
+const textEnc = new TextEncoder()
+
+const FOLLOWING_KEY = 'fimgur.following.v1'
+const FOLLOWING_TAGS_KEY = 'fimgur.following.tags.v1'
+const PUBLISHERS_KEY = 'fimgur.publishers.v1'
+const MODERATORS_KEY = 'fimgur.moderators.v1'
+const COLLECTIONS_KEY = 'fimgur.collections.v1'
+const BLOCKED_KEY = 'fimgur.blocked.v1'
+const MUTED_KEY = 'fimgur.muted.v1'
+
+function loadList(key: string): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) || '[]')
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function saveList(key: string, values: string[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify([...new Set(values)].sort()))
+  } catch {}
+}
+
+export const loadFollowing = () => loadList(FOLLOWING_KEY)
+export const loadFollowingTags = () => loadList(FOLLOWING_TAGS_KEY)
+export const loadPublishers = () => loadList(PUBLISHERS_KEY)
+export const loadBlocked = () => loadList(BLOCKED_KEY)
+export const loadMuted = () => loadList(MUTED_KEY)
+export const loadModerators = () => loadList(MODERATORS_KEY)
+
+function setLocalList(key: string, values: string[]) {
+  saveList(key, values)
+}
+
+export function setLocalBlocked(id: string, active: boolean) {
+  setLocalList(BLOCKED_KEY, active ? [...loadBlocked(), id] : loadBlocked().filter((x) => x !== id))
+}
+export function setLocalMuted(id: string, active: boolean) {
+  setLocalList(MUTED_KEY, active ? [...loadMuted(), id] : loadMuted().filter((x) => x !== id))
+}
+export function addModerator(id: string) {
+  setLocalList(MODERATORS_KEY, [...loadModerators(), id])
+}
+export function removeModerator(id: string) {
+  setLocalList(MODERATORS_KEY, loadModerators().filter((x) => x !== id))
+}
+
+export function addPublisher(id: string) {
+  setLocalList(PUBLISHERS_KEY, [...loadList(PUBLISHERS_KEY), id])
+}
+export function removePublisher(id: string) {
+  setLocalList(PUBLISHERS_KEY, loadList(PUBLISHERS_KEY).filter((x) => x !== id))
+}
+export function knownPublishers(ownId?: string): string[] {
+  const all = new Set<string>([...loadFollowing(), ...loadList(PUBLISHERS_KEY)])
+  if (ownId) all.add(ownId)
+  return [...all]
+}
+
+// ---- discovery ----
+
+export interface FeedItem {
+  entry: DiscoveryEntry
+  post: PostState
+}
+
+export function discoveryParams(index: 'latest' | 'trending' | 'top' | 'tag' | 'search', publisher: string, bucket = 'all') {
+  return paramsFor.discovery(index, publisher, bucket, '00')
+}
+
+export async function collectDiscovery(
+  publishers: string[],
+  index: 'latest' | 'trending' | 'top' | 'tag' | 'search' = 'latest',
+  bucket = 'all',
+): Promise<DiscoveryEntry[]> {
+  const social = socialClient()
+  const seen = new Map<string, DiscoveryEntry>()
+  for (const publisher of [...new Set(publishers)]) {
+    try {
+      const state = (await social.readDiscoveryIndex(discoveryParams(index, publisher, bucket))) as unknown as
+        | DiscoveryState
+        | null
+      if (!state) continue
+      for (const entry of state.entries) seen.set(`${entry.authorId}/${entry.postId}`, entry)
+    } catch {
+      // One publisher being offline must not hide the rest of the feed.
+    }
+  }
+  return [...seen.values()]
+}
+
+export async function loadFeed(
+  publishers: string[],
+  index: 'latest' | 'trending' | 'top' | 'tag' | 'search' = 'latest',
+  bucket = 'all',
+  limit = 36,
+): Promise<FeedItem[]> {
+  const entries = (await collectDiscovery(publishers, index, bucket))
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, limit)
+  const blocked = new Set(loadBlocked())
+  const social = socialClient()
+  const out: FeedItem[] = []
+  for (const entry of entries) {
+    if (blocked.has(entry.authorId)) continue
+    try {
+      const state = (await social.readPost(entry.authorId, entry.postId)) as unknown as PostState | null
+      if (!state || state.status !== 'active' || state.visibility !== 'public') continue
+      out.push({ entry, post: state })
+    } catch {
+      // Skip entries whose post state cannot be verified right now.
+    }
+  }
+  return out
+}
+
+export function findEntry(entries: DiscoveryEntry[], authorId: string, postId: string) {
+  return entries.find((e) => e.authorId === authorId && e.postId === postId)
+}
+
+export async function publishDiscoveryForPost(key: KeyPair, post: PostState, remove = false) {
+  const social = socialClient()
+  const specs: { index: 'latest' | 'tag'; bucket: string }[] = [{ index: 'latest', bucket: 'all' }]
+  for (const tag of post.tags) specs.push({ index: 'tag', bucket: tag })
+  for (const spec of specs) {
+    const params = discoveryParams(spec.index, key.publicKeyHex, spec.bucket)
+    let existing: DiscoveryState | null = null
+    try {
+      existing = (await social.readDiscoveryIndex(params)) as unknown as DiscoveryState | null
+    } catch {
+      existing = null
+    }
+    const prev = existing?.entries ?? []
+    const without = prev.filter((e) => !(e.authorId === post.authorId && e.postId === post.postId))
+    if (remove) {
+      if (!existing) continue
+      await social.publishDiscoveryIndex(key, params, {
+        entries: without,
+        revision: (existing.revision ?? 0) + 1,
+      })
+      continue
+    }
+    const old = prev.find((e) => e.authorId === post.authorId && e.postId === post.postId)
+    const entry = discoveryEntryFromPost(
+      post as any,
+      old?.scoreEstimate ?? 0,
+      post.items[0]?.reference,
+    ) as unknown as DiscoveryEntry
+    const entries = [...without, entry]
+    await social.publishDiscoveryIndex(key, params, {
+      entries,
+      revision: (existing?.revision ?? 0) + 1,
+    })
+  }
+}
+
+// ---- journals ----
+
+export function monthSegment(offsetMonths = 0, page = 1): string {
+  const now = new Date()
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offsetMonths, 1))
+  return journalSegment(d, page)
+}
+
+export function recentSegments(months = 6): string[] {
+  const out: string[] = []
+  for (let i = 0; i < months; i++) out.push(monthSegment(i, 1))
+  return out
+}
+
+export async function appendJournalSafe(
+  key: KeyPair,
+  type: JournalEntry['type'],
+  target: string,
+) {
+  try {
+    await socialClient().appendJournal(key, monthSegment(0, 1), { type, target })
+  } catch (e) {
+    // Contract size limits can require a new segment; journal is non-critical
+    // for the primary action, so surface only as an ignored best-effort.
+    if (isTooLarge(e)) {
+      try {
+        await socialClient().appendJournal(key, monthSegment(0, 2), { type, target })
+      } catch {}
+    }
+  }
+}
+
+export async function readRecentJournal(userId: string, months = 3): Promise<JournalEntry[]> {
+  const social = socialClient()
+  const seen = new Map<string, JournalEntry>()
+  for (const segment of recentSegments(months)) {
+    try {
+      const records = (await social.readJournal(userId, segment)) as unknown as JournalEntry[]
+      for (const rec of records) seen.set(rec.eventId, rec)
+    } catch {
+      // month not initialized or offline; keep other segments
+    }
+  }
+  return [...seen.values()].sort((a, b) => b.timestamp - a.timestamp || b.sequence - a.sequence)
+}
+
+// ---- posts ----
+
+export async function publishSocialPost(
+  key: KeyPair,
+  input: Parameters<FimgurSocial['publishPost']>[1],
+): Promise<{ postId: string; state: PostState }> {
+  const social = socialClient()
+  const result = await social.publishPost(key, input)
+  const state = result.state as unknown as PostState
+  await appendJournalSafe(key, 'post.created', postRef(key.publicKeyHex, result.postId))
+  await publishDiscoveryForPost(key, state)
+  return { postId: result.postId, state }
+}
+
+export async function updateSocialPost(
+  key: KeyPair,
+  post: PostState,
+  changes: Parameters<FimgurSocial['updatePost']>[2],
+): Promise<PostState> {
+  const social = socialClient()
+  const result = await social.updatePost(key, post.postId, changes)
+  const state = result.state as unknown as PostState
+  await appendJournalSafe(key, 'post.updated', postRef(key.publicKeyHex, post.postId))
+  await publishDiscoveryForPost(key, state, state.status === 'deleted')
+  return state
+}
+
+export async function deleteSocialPost(key: KeyPair, post: PostState): Promise<PostState> {
+  const social = socialClient()
+  const result = await social.deletePost(key, post.postId)
+  const state = result.state as unknown as PostState
+  await appendJournalSafe(key, 'post.deleted', postRef(key.publicKeyHex, post.postId))
+  await publishDiscoveryForPost(key, state, true)
+  return state
+}
+
+// ---- votes ----
+
+export function voteTargetForPost(post: { authorId: string; postId: string }) {
+  return postRef(post.authorId, post.postId)
+}
+
+export function voteTargetForComment(postId: string, comment: { authorId: string; commentId: string }) {
+  return sha256Hex(textEnc.encode(`comment:${postId}:${comment.authorId}:${comment.commentId}`))
+}
+
+export async function readOwnVote(key: KeyPair, targetId: string): Promise<VoteRecord | null> {
+  try {
+    const records = (await socialClient().readVoteBucket(targetId, key.publicKeyHex)) as unknown as VoteRecord[]
+    const mine = records.filter((r) => r.voterId === key.publicKeyHex)
+    mine.sort((a, b) => b.revision - a.revision)
+    return mine[0] ?? null
+  } catch {
+    return null
+  }
+}
+
+export async function castVote(key: KeyPair, targetId: string, value: -1 | 0 | 1) {
+  return socialClient().castVote(key, targetId, value)
+}
+
+export async function readTally(targetId: string) {
+  try {
+    return await socialClient().readVoteTally(targetId)
+  } catch {
+    return { up: 0, down: 0, net: 0, voters: 0 }
+  }
+}
+
+export function tallyFromRecords(records: VoteRecord[]) {
+  return tallyVotes(records as unknown as Record<string, unknown>[])
+}
+
+// ---- comments ----
+
+function pageSegment(n: number) {
+  return String(n).padStart(5, '0')
+}
+
+export function commentSlot(n: number) {
+  return { epoch: 0, shard: '00', segment: pageSegment(n) }
+}
+
+export async function readAllComments(postId: string): Promise<CommentRecord[]> {
+  const social = socialClient()
+  const merged = new Map<string, CommentRecord>()
+  for (let page = 1; page <= 5; page++) {
+    let records: CommentRecord[] = []
+    try {
+      records = (await social.readCommentPage(postId, commentSlot(page))) as unknown as CommentRecord[]
+    } catch {
+      continue
+    }
+    for (const rec of records) {
+      const key = `${rec.authorId}/${rec.commentId}`
+      const prev = merged.get(key)
+      if (!prev || rec.revision > prev.revision || (rec.revision === prev.revision && JSON.stringify(rec) > JSON.stringify(prev)))
+        merged.set(key, rec)
+    }
+  }
+  return [...merged.values()]
+}
+
+export function sortedComments(records: CommentRecord[], order: 'new' | 'old' | 'top' | 'best', scoreFor?: (r: CommentRecord) => number) {
+  return sortComments(records as unknown as Record<string, unknown>[], order, scoreFor ? (r) => scoreFor(r as unknown as CommentRecord) : undefined) as unknown as CommentRecord[]
+}
+
+export async function addCommentAuto(
+  key: KeyPair,
+  postId: string,
+  input: { content: string; parentId?: string; attachment?: Record<string, unknown> },
+) {
+  const social = socialClient()
+  let lastError: unknown
+  for (let page = 1; page <= 8; page++) {
+    try {
+      const result = await social.addComment(key, postId, input, commentSlot(page))
+      await appendJournalSafe(key, 'comment.created', postRef(key.publicKeyHex, postId))
+      return result
+    } catch (e) {
+      lastError = e
+      if (!isTooLarge(e)) throw e
+    }
+  }
+  throw lastError
+}
+
+export async function editCommentAuto(
+  key: KeyPair,
+  postId: string,
+  comment: CommentRecord,
+  changes: { content?: string; deleted?: boolean },
+) {
+  const social = socialClient()
+  for (let page = 1; page <= 5; page++) {
+    let records: CommentRecord[] = []
+    try {
+      records = (await social.readCommentPage(postId, commentSlot(page))) as unknown as CommentRecord[]
+    } catch {
+      continue
+    }
+    if (records.some((r) => r.authorId === comment.authorId && r.commentId === comment.commentId)) {
+      return social.editComment(key, postId, comment.commentId, changes, commentSlot(page))
+    }
+  }
+  throw Error('Comment page was not found; cannot edit this comment from here.')
+}
+
+// ---- social graph ----
+
+export async function setFollow(key: KeyPair, targetId: string, active: boolean) {
+  await socialClient().setSocialEdge(key, { targetType: 'user', targetId, relation: 'follow', active })
+  const next = active ? [...loadFollowing(), targetId] : loadFollowing().filter((x) => x !== targetId)
+  saveList(FOLLOWING_KEY, next)
+  if (active && targetId !== key.publicKeyHex) {
+    await sendNotificationBestEffort(key, { recipientId: targetId, type: 'follow', targetId: key.publicKeyHex })
+  }
+}
+
+export async function readFollowState(key: KeyPair | null, targetId: string): Promise<boolean> {
+  if (!key) return loadFollowing().includes(targetId)
+  try {
+    const records = (await socialClient().readSocialEdges(key.publicKeyHex, 'user', targetId, 'follow')) as unknown as SocialEdgeRecord[]
+    const mine = records.filter((r) => r.targetId === targetId)
+    mine.sort((a, b) => b.revision - a.revision)
+    return mine[0]?.active ?? false
+  } catch {
+    return loadFollowing().includes(targetId)
+  }
+}
+
+export async function setTagFollow(key: KeyPair, tag: string, active: boolean) {
+  await socialClient().setSocialEdge(key, { targetType: 'tag', targetId: tag, relation: 'follow', active })
+  const next = active ? [...loadFollowingTags(), tag] : loadFollowingTags().filter((x) => x !== tag)
+  saveList(FOLLOWING_TAGS_KEY, next)
+}
+
+export async function setMute(key: KeyPair, targetId: string, active: boolean) {
+  await socialClient().setSocialEdge(key, { targetType: 'user', targetId, relation: 'mute', active })
+  setLocalMuted(targetId, active)
+}
+
+export async function setBlock(key: KeyPair, targetId: string, active: boolean) {
+  await socialClient().setSocialEdge(key, { targetType: 'user', targetId, relation: 'block', active })
+  setLocalBlocked(targetId, active)
+}
+
+// ---- collections ----
+
+function collectionSummaryKey(owner: string) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COLLECTIONS_KEY) || '{}')
+    if (raw && typeof raw === 'object' && !Array.isArray(raw) && Array.isArray(raw[owner])) return raw[owner] as CollectionSummary[]
+  } catch {}
+  return [] as CollectionSummary[]
+}
+
+export function loadOwnCollections(owner: string): CollectionSummary[] {
+  const all = collectionSummaryKey(owner)
+  return all.length ? all : [{ id: 'bookmarks', name: 'Bookmarks', visibility: 'private' }]
+}
+
+export function saveCollectionSummary(owner: string, summary: CollectionSummary) {
+  const all = collectionSummaryKey(owner)
+  const next = [...all.filter((c) => c.id !== summary.id), summary]
+  try {
+    const raw = JSON.parse(localStorage.getItem(COLLECTIONS_KEY) || '{}')
+    const map = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+    map[owner] = next
+    localStorage.setItem(COLLECTIONS_KEY, JSON.stringify(map))
+  } catch {}
+}
+
+export async function readCollectionPlain(
+  key: KeyPair,
+  owner: string,
+  collectionId: string,
+): Promise<{
+  state: CollectionState
+  name: string
+  description?: string
+  visibility: CollectionState['visibility']
+  entries: any[]
+} | null> {
+  const state = (await socialClient().readCollection(owner, collectionId)) as unknown as CollectionState | null
+  if (!state) return null
+  if (state.visibility === 'private') {
+    if (key.publicKeyHex !== owner) throw Error('This private collection belongs to another identity.')
+    const plain = openPrivateCollection(key.secretKey, owner, collectionId, state.encrypted!)
+    return {
+      state,
+      name: plain.name,
+      description: plain.description,
+      visibility: state.visibility,
+      entries: plain.entries,
+    }
+  }
+  return {
+    state,
+    name: state.name,
+    description: state.description,
+    visibility: state.visibility,
+    entries: state.entries,
+  }
+}
+
+export async function saveCollectionPlain(
+  key: KeyPair,
+  collectionId: string,
+  input: { name: string; description?: string; visibility: CollectionState['visibility']; entries: unknown[] },
+  previousRevision = 0,
+  recordJournal = true,
+) {
+  const params = paramsFor.collection(key.publicKeyHex, collectionId)
+  const state = buildCollectionState(
+    params,
+    {
+      name: input.name,
+      description: input.description,
+      visibility: input.visibility,
+      entries: input.entries as any[],
+      revision: previousRevision + 1,
+    },
+    key,
+  )
+  await socialClient().putDocument(params, state)
+  saveCollectionSummary(key.publicKeyHex, {
+    id: collectionId,
+    name: input.visibility === 'private' ? input.name : input.name,
+    visibility: input.visibility,
+  })
+  if (recordJournal) await appendJournalSafe(key, 'collection.updated', postRef(key.publicKeyHex, collectionId))
+  return state as unknown as CollectionState
+}
+
+export async function toggleBookmark(key: KeyPair, authorId: string, postId: string): Promise<boolean> {
+  const existing = await readCollectionPlain(key, key.publicKeyHex, 'bookmarks').catch(() => null)
+  const entries = existing?.entries ?? []
+  const present = entries.some((e: any) => e?.postId === postId && e?.authorId === authorId)
+  const next = present
+    ? entries.filter((e: any) => !(e?.postId === postId && e?.authorId === authorId))
+    : [...entries, { postId, authorId, addedAt: Date.now() }]
+  await saveCollectionPlain(
+    key,
+    'bookmarks',
+    { name: 'Bookmarks', visibility: 'private', entries: next },
+    existing?.state.revision ?? 0,
+  )
+  return !present
+}
+
+export async function addToPublicCollection(
+  key: KeyPair,
+  collectionId: string,
+  postId: string,
+): Promise<{ added: boolean }> {
+  const existing = await readCollectionPlain(key, key.publicKeyHex, collectionId)
+  if (!existing) throw Error('Collection not found.')
+  if (existing.visibility === 'private') throw Error('Private collections are edited from their own compositor.')
+  const entries = existing.entries as CollectionEntry[]
+  const present = entries.some((e) => e.postId === postId)
+  const next = present
+    ? entries.filter((e) => e.postId !== postId)
+    : [...entries, { postId, addedAt: Date.now(), position: String(Date.now()).padStart(16, '0') + entries.length }]
+  await saveCollectionPlain(
+    key,
+    collectionId,
+    { name: existing.name, description: existing.description, visibility: existing.visibility, entries: next },
+    existing.state.revision,
+  )
+  return { added: !present }
+}
+
+// ---- notifications ----
+
+export async function sendNotificationBestEffort(
+  key: KeyPair,
+  input: {
+    recipientId: string
+    type: NotificationRecord['type']
+    targetId: string
+  },
+): Promise<boolean> {
+  if (input.recipientId === key.publicKeyHex) return true
+  for (const segment of [monthSegment(0, 1), monthSegment(0, 2), monthSegment(0, 3)]) {
+    try {
+      await socialClient().sendNotification(key, segment, input)
+      return true
+    } catch (e) {
+      if (isTooLarge(e)) continue
+      return false
+    }
+  }
+  return false
+}
+
+export async function readOwnNotifications(userId: string): Promise<NotificationRecord[]> {
+  const social = socialClient()
+  const seen = new Map<string, NotificationRecord>()
+  for (const segment of recentSegments(6)) {
+    try {
+      const records = (await social.readNotifications(userId, segment)) as unknown as NotificationRecord[]
+      for (const rec of records) seen.set(`${rec.senderId}/${rec.eventId}`, rec)
+    } catch {}
+  }
+  return [...seen.values()].sort((a, b) => b.createdAt - a.createdAt)
+}
+
+// ---- private messages ----
+
+export async function sendPrivateMessageBestEffort(
+  key: KeyPair,
+  recipientId: string,
+  plaintext: string,
+) {
+  if (!plaintext.trim()) throw Error('Message cannot be empty.')
+  const social = socialClient()
+  let lastError: unknown
+  for (const segment of [monthSegment(0, 1), monthSegment(0, 2), monthSegment(0, 3)]) {
+    try {
+      const result = await social.sendPrivateMessage(key, segment, { recipientId, plaintext: plaintext.trim() })
+      await sendNotificationBestEffort(key, {
+        recipientId,
+        type: 'message',
+        targetId: key.publicKeyHex,
+      })
+      return result.record as unknown as PrivateMessageRecord
+    } catch (e) {
+      lastError = e
+      if (!isTooLarge(e)) throw e
+    }
+  }
+  throw lastError
+}
+
+export async function readOwnMessages(key: KeyPair, userId: string) {
+  const social = socialClient()
+  const seen = new Map<string, { record: PrivateMessageRecord; plaintext: string }>()
+  for (const segment of recentSegments(6)) {
+    try {
+      const items = await social.readPrivateInbox(key, userId, segment)
+      for (const item of items) {
+        const record = item.record as unknown as PrivateMessageRecord
+        seen.set(`${record.senderId}/${record.messageId}`, { record, plaintext: item.plaintext })
+      }
+    } catch {}
+  }
+  return [...seen.values()].sort((a, b) => b.record.createdAt - a.record.createdAt)
+}
+
+// ---- moderation ----
+
+export async function readModerationAll(providers: string[]): Promise<{
+  summary: ModerationSummary
+  records: ModerationRecord[]
+}> {
+  const social = socialClient()
+  const records: ModerationRecord[] = []
+  for (const provider of [...new Set(providers)]) {
+    try {
+      const list = (await social.readModeration(provider)) as unknown as ModerationRecord[]
+      records.push(...list)
+    } catch {}
+  }
+  return { summary: summarizeModeration(records as unknown as Record<string, unknown>[]), records }
+}
+
+export function moderationState(summary: ModerationSummary, targetId: string) {
+  const labels = summary.labels[targetId] ?? []
+  const filters = summary.filters.filter((f) => f.targetId === targetId)
+  const actions = filters.map((f) => f.action as string)
+  return {
+    labels,
+    hidden: isTargetHidden(summary, targetId),
+    warn: actions.includes('warn'),
+    blur: actions.includes('blur'),
+  }
+}
+
+export async function reportTarget(
+  key: KeyPair,
+  providerId: string,
+  targetId: string,
+  reason: string,
+  label?: string,
+) {
+  return socialClient().putModerationRecord(key, providerId, {
+    kind: 'report',
+    targetId,
+    ...(label ? { label } : {}),
+    ...(reason.trim() ? { reason: reason.trim().slice(0, 512) } : {}),
+  })
+}
+
+// ---- handles ----
+
+export async function resolveHandleQuery(query: string): Promise<{ owner: string; handle: string } | null> {
+  const clean = query.trim().replace(/^@/, '')
+  if (!/^[a-z0-9_]{3,32}(?:~[0-9a-f]{4})?$/.test(clean)) return null
+  try {
+    const social = socialClient()
+    const name = clean.includes('~') ? clean.slice(0, clean.indexOf('~')) : clean
+    const state = await social.read(paramsFor.handle(name))
+    if (!state) return null
+    const claim = resolveHandleClaim(state.records as any[], clean) as { owner?: string; handle?: string } | null
+    if (!claim?.owner) return null
+    return { owner: claim.owner, handle: claim.handle ?? name }
+  } catch {
+    return null
+  }
+}
+
+// ---- misc ----
+
+export function sameAuthor(a: IdentityState | null | undefined, id: string) {
+  return !!a && a.publicKey === id
+}
+
+export function mentionsOf(text: string) {
+  return extractMentions(text)
+}
+
+export function formatHandle(id: string) {
+  return id.slice(0, 8) + '…'
+}
+
+export function shortTime(at: number) {
+  if (!Number.isFinite(at) || at <= 0) return ''
+  const diff = Date.now() - at
+  const mins = Math.floor(diff / 60000)
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins}m ago`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  if (days < 30) return `${days}d ago`
+  return new Date(at).toLocaleDateString()
+}

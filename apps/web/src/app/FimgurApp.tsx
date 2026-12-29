@@ -1,9 +1,10 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   Bell,
   BookmarkSimple,
   Camera,
   Cat,
+  ChatCircleDots,
   Compass,
   GameController,
   GearSix,
@@ -13,38 +14,91 @@ import {
   MagnifyingGlass,
   Palette,
   Plus,
+  ShieldWarning,
   Smiley,
   TrendUp,
   UploadSimple,
   UserCircle,
   Users,
+  Folders,
 } from '@phosphor-icons/react'
+import { parseFimgurRoute, type FimgurRoute } from '@fimgur/core'
 import { UploadPanel } from '../features/upload/UploadPanel.tsx'
 import { ViewerPanel } from '../features/viewer/ViewerPanel.tsx'
 import { HistoryPanel, addHistory, loadHistory } from '../features/history/HistoryPanel.tsx'
-import { ExplorePanel } from '../features/explore/ExplorePanel.tsx'
 import { AlbumsPanel } from '../features/albums/AlbumsPanel.tsx'
 import { useTheme, type ThemeChoice } from '../features/network/theme.ts'
+import { SessionProvider, useSession } from '../features/social/session.tsx'
+import { IdentityPanel } from '../features/social/IdentityPanel.tsx'
+import { ReleaseCard } from '../features/social/ReleaseCard.tsx'
+import { PublishersCard } from '../features/social/PublishersCard.tsx'
+import { PostPanel } from '../features/social/PostPanel.tsx'
+import { ModerationPanel } from '../features/social/ModerationPanel.tsx'
+import { MessagesPanel } from '../features/social/MessagesPanel.tsx'
+import { NotificationsPanel } from '../features/social/NotificationsPanel.tsx'
+import {
+  BookmarksPanel,
+  CollectionPanel,
+  ExplorePanel,
+  FollowingPanel,
+  ProfilePanel,
+  SearchPanel,
+  TagPanel,
+  TrendingPanel,
+} from '../features/social/FeedPanels.tsx'
 
-type View = 'upload' | 'explore' | 'library' | 'albums' | 'settings'
+type View =
+  | 'upload'
+  | 'explore'
+  | 'library'
+  | 'albums'
+  | 'bookmarks'
+  | 'notifications'
+  | 'messages'
+  | 'moderation'
+  | 'settings'
 
-const VIEWS: View[] = ['upload', 'explore', 'library', 'albums', 'settings']
+const VIEWS: View[] = [
+  'upload',
+  'explore',
+  'library',
+  'albums',
+  'bookmarks',
+  'notifications',
+  'messages',
+  'moderation',
+  'settings',
+]
 
 const TOPICS = [
-  { label: 'Photography', icon: <Camera size={20} /> },
-  { label: 'Art', icon: <Palette size={20} /> },
-  { label: 'Anime', icon: <Cat size={20} /> },
-  { label: 'Memes', icon: <Smiley size={20} /> },
-  { label: 'Gaming', icon: <GameController size={20} /> },
-  { label: 'Nature', icon: <Leaf size={20} /> },
+  { label: 'Photography', tag: 'photography', icon: <Camera size={20} /> },
+  { label: 'Art', tag: 'art', icon: <Palette size={20} /> },
+  { label: 'Anime', tag: 'anime', icon: <Cat size={20} /> },
+  { label: 'Memes', tag: 'memes', icon: <Smiley size={20} /> },
+  { label: 'Gaming', tag: 'gaming', icon: <GameController size={20} /> },
+  { label: 'Nature', tag: 'nature', icon: <Leaf size={20} /> },
 ] as const
 
-function parseHash(): { token: string; view: View } {
-  const hash = location.hash.replace(/^#/, '')
-  const tokenMatch = hash.match(/^i=(.+)$/)
-  if (tokenMatch) return { token: tokenMatch[1], view: 'explore' }
-  const view = VIEWS.find((v) => v === hash)
-  return { token: '', view: view ?? 'explore' }
+type ParsedRoute =
+  | { kind: 'view'; view: View; query: string }
+  | { kind: 'social'; route: FimgurRoute }
+
+function parseHash(): ParsedRoute {
+  if (typeof location === 'undefined') return { kind: 'view', view: 'explore', query: '' }
+  const raw = location.hash || ''
+  let route: FimgurRoute | null = null
+  try {
+    route = parseFimgurRoute(raw)
+  } catch {
+    route = null
+  }
+  if (route) return { kind: 'social', route }
+  const hash = raw.replace(/^#/, '')
+  const qAt = hash.indexOf('?')
+  const path = qAt >= 0 ? hash.slice(0, qAt) : hash
+  const query = qAt >= 0 ? hash.slice(qAt + 1) : ''
+  const view = VIEWS.find((v) => v === path)
+  return { kind: 'view', view: view ?? 'explore', query }
 }
 
 function go(view: View) {
@@ -59,10 +113,18 @@ const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
 ]
 
-const INDEX_REASON = 'Requires a public index that does not exist in this client'
-
 export function FimgurApp() {
-  const [{ token, view }, setRoute] = useState(parseHash)
+  return (
+    <SessionProvider>
+      <FimgurShell />
+    </SessionProvider>
+  )
+}
+
+function FimgurShell() {
+  const session = useSession()
+  const [route, setRoute] = useState<ParsedRoute>(parseHash)
+  const [searchText, setSearchText] = useState('')
   const [historyVersion, setHistoryVersion] = useState(0)
   const [hasHistory, setHasHistory] = useState(() => loadHistory().length > 0)
   const { choice: theme, set: setTheme } = useTheme()
@@ -73,20 +135,60 @@ export function FimgurApp() {
     return () => window.removeEventListener('hashchange', onChange)
   }, [])
 
-  const uploaded = (r: { token: string; name: string; width: number; height: number }) => {
-    addHistory({ token: r.token, name: r.name, width: r.width, height: r.height, at: Date.now() })
+  useEffect(() => {
+    if (route.kind === 'social' && route.route.name === 'search') {
+      setSearchText(route.route.query)
+    }
+  }, [route])
+
+  const uploaded = (r: {
+    token: string
+    name: string
+    width: number
+    height: number
+    authorId?: string
+    postId?: string
+  }) => {
+    addHistory({
+      token: r.token,
+      name: r.name,
+      width: r.width,
+      height: r.height,
+      at: Date.now(),
+      ...(r.authorId ? { authorId: r.authorId } : {}),
+      ...(r.postId ? { postId: r.postId } : {}),
+    })
     setHistoryVersion((v) => v + 1)
     setHasHistory(true)
   }
 
-  const sideLink = (target: View, label: string, icon: ReactNode) => (
+  const view: View = route.kind === 'view' ? route.view : route.route.name === 'media' ? 'explore' : 'explore'
+  const activeSide: string =
+    route.kind === 'view'
+      ? route.view
+      : route.route.name === 'trending'
+        ? 'trending'
+        : route.route.name === 'following'
+          ? 'following'
+          : route.route.name === 'collection' &&
+              session.key?.publicKeyHex === route.route.owner &&
+              route.route.collectionId === 'bookmarks'
+            ? 'bookmarks'
+            : route.route.name === 'collection'
+              ? 'albums'
+              : route.route.name === 'media'
+                ? 'explore'
+                : ''
+
+  const sideLink = (viewTarget: View | string, label: string, icon: ReactNode, href?: string, active = activeSide === viewTarget) => (
     <a
       className="f-side-link"
-      href={'#' + target}
-      aria-current={view === target ? 'page' : undefined}
+      href={href ?? '#' + viewTarget}
+      aria-current={active ? 'page' : undefined}
       onClick={(e) => {
+        if (href || !VIEWS.includes(viewTarget as View)) return
         e.preventDefault()
-        go(target)
+        go(viewTarget as View)
       }}
     >
       {icon}
@@ -94,22 +196,120 @@ export function FimgurApp() {
     </a>
   )
 
-  const sideUnavailable = (label: string, icon: ReactNode) => (
-    <button
-      type="button"
-      className="f-side-link"
-      disabled
-      title={INDEX_REASON}
-      aria-label={`${label} — ${INDEX_REASON}`}
-    >
-      {icon}
-      <span>{label}</span>
-    </button>
-  )
-
   const openViewer = (t: string) => {
-    location.hash = '#i=' + t
+    location.hash = '#/i/' + t
   }
+
+  const identityLabel = session.identity
+    ? `@${session.identity.username}`
+    : session.status === 'unlocked'
+      ? 'Identity pending publish'
+      : session.status === 'locked'
+        ? 'Identity locked'
+        : 'No identity yet'
+
+  const mainContent = (() => {
+    if (route.kind === 'social') {
+      const r = route.route
+      switch (r.name) {
+        case 'post':
+          return <PostPanel authorId={r.authorId} postId={r.postId} />
+        case 'identity':
+          return <ProfilePanel identityId={r.identityId} />
+        case 'tag':
+          return <TagPanel tag={r.tag} />
+        case 'collection':
+          return <CollectionPanel owner={r.owner} collectionId={r.collectionId} />
+        case 'search':
+          return <SearchPanel query={r.query} />
+        case 'following':
+          return <FollowingPanel />
+        case 'trending':
+          return <TrendingPanel />
+        case 'media':
+          return <ExplorePanel />
+      }
+    }
+    switch (view) {
+      case 'upload':
+        return (
+          <div className="f-page">
+            <div className="f-page-head">
+              <h1 className="f-page-title">Share freely on Freenet</h1>
+              <p className="f-page-sub">
+                Uploads become immutable FreeMedia objects plus a signed social post contract. Links carry a stable post reference, never the image bytes.
+              </p>
+            </div>
+            {session.status !== 'unlocked' && <IdentityPanel />}
+            <UploadPanel onUploaded={uploaded} />
+            {hasHistory && <HistoryPanel version={historyVersion} onOpen={openViewer} />}
+          </div>
+        )
+      case 'explore':
+        return <ExplorePanel />
+      case 'library':
+        return (
+          <div className="f-page">
+            <div className="f-page-head">
+              <h1 className="f-page-title">My uploads</h1>
+              <p className="f-page-sub">Images uploaded from this device. Thumbnails load from Freenet when reachable; availability reflects what was actually retrieved.</p>
+            </div>
+            <HistoryPanel version={historyVersion} hideHeader label="My uploads" onOpen={openViewer} />
+          </div>
+        )
+      case 'albums':
+        return <AlbumsPanel />
+      case 'bookmarks':
+        return <BookmarksPanel />
+      case 'notifications':
+        return <NotificationsPanel />
+      case 'messages':
+        return <MessagesPanel initialRecipient={new URLSearchParams(route.kind === 'view' ? route.query : '').get('to') ?? ''} />
+      case 'moderation':
+        return <ModerationPanel />
+      case 'settings':
+        return (
+          <div className="f-page f-page--reading">
+            <div className="f-page-head">
+              <h1 className="f-page-title">Settings</h1>
+              <p className="f-page-sub">Identity vault, social contracts, appearance and local storage for this browser.</p>
+            </div>
+            <IdentityPanel />
+            <PublishersCard />
+            <ReleaseCard />
+            <section className="f-card">
+              <h2 className="f-section-title">Appearance</h2>
+              <div className="f-field">
+                <span className="f-label">Theme</span>
+                <div className="f-row" role="group" aria-label="Theme">
+                  {THEME_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className="f-chip"
+                      aria-pressed={theme === opt.value}
+                      onClick={() => setTheme(opt.value)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="f-hint">Your choice is stored in this browser only.</p>
+              </div>
+            </section>
+            <section className="f-card">
+              <h2 className="f-section-title">Storage &amp; network</h2>
+              <p className="f-hint">
+                The encrypted identity vault lives in the {session.backend === 'delegate' ? 'Freenet node user-vault delegate' : 'browser local storage (dev mode)'}; image bytes are never stored locally. History keeps share references, names, dimensions and timestamps in localStorage.
+              </p>
+              <p className="f-hint">
+                Fimgur talks to your local Freenet node. A successful retrieval means the content was available when last checked; published contracts and images cannot be erased from the network.
+              </p>
+            </section>
+          </div>
+        )
+    }
+  })()
 
   return (
     <div className="fimgur">
@@ -119,17 +319,24 @@ export function FimgurApp() {
             <span className="f-brand-mark" aria-hidden="true"><ImageIcon size={20} weight="fill" /></span>
             <span>fimgur<span className="f-brand-dot">.</span></span>
           </a>
-          <label className="f-search">
+          <form
+            className="f-search"
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault()
+              location.hash = '#/search?q=' + encodeURIComponent(searchText.trim())
+            }}
+          >
             <span className="f-search-icon" aria-hidden="true"><MagnifyingGlass size={20} /></span>
             <input
               className="f-input f-search-input"
               type="search"
-              placeholder="Search images, albums and tags"
-              disabled
-              aria-label="Search images, albums and tags — unavailable without a public index"
-              title={INDEX_REASON}
+              placeholder="Search posts and tags, or @handle"
+              aria-label="Search posts and tags"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
             />
-          </label>
+          </form>
           <div className="f-header-actions">
             <a
               className="f-btn f-btn--primary"
@@ -139,22 +346,30 @@ export function FimgurApp() {
               <Plus size={18} weight="bold" aria-hidden="true" />
               <span>Upload</span>
             </a>
-            <button
-              type="button"
+            <a
               className="f-btn f-btn--icon f-btn--ghost"
-              disabled
-              aria-label={`Notifications — ${INDEX_REASON}`}
-              title={INDEX_REASON}
+              href="#notifications"
+              aria-label="Notifications"
+              title="Notifications"
+              aria-current={view === 'notifications' ? 'page' : undefined}
             >
               <Bell size={22} aria-hidden="true" />
-            </button>
+            </a>
+            <a
+              className="f-btn f-btn--icon f-btn--ghost"
+              href="#messages"
+              aria-label="Messages"
+              title="Messages"
+              aria-current={view === 'messages' ? 'page' : undefined}
+            >
+              <ChatCircleDots size={22} aria-hidden="true" />
+            </a>
             <a
               className="f-btn f-btn--icon f-btn--ghost f-avatar"
-              href="#settings"
-              aria-label="Settings"
-              title="Settings"
+              href={session.identity ? '#/u/' + session.identity.publicKey : '#settings'}
+              aria-label="Identity and settings"
+              title={identityLabel}
               aria-current={view === 'settings' ? 'page' : undefined}
-              onClick={(e) => { e.preventDefault(); go('settings') }}
             >
               <UserCircle size={28} weight="fill" aria-hidden="true" />
             </a>
@@ -166,82 +381,34 @@ export function FimgurApp() {
         <aside className="f-sidebar">
           <nav className="f-side-nav" aria-label="Main navigation">
             {sideLink('explore', 'Explore', <Compass size={20} aria-hidden="true" />)}
-            {sideUnavailable('Trending', <TrendUp size={20} aria-hidden="true" />)}
-            {sideUnavailable('Following', <Users size={20} aria-hidden="true" />)}
-            {sideUnavailable('Bookmarks', <BookmarkSimple size={20} aria-hidden="true" />)}
+            {sideLink('trending', 'Trending', <TrendUp size={20} aria-hidden="true" />, '#/trending')}
+            {sideLink('following', 'Following', <Users size={20} aria-hidden="true" />, '#/following')}
+            {sideLink('bookmarks', 'Bookmarks', <BookmarkSimple size={20} aria-hidden="true" />)}
             {sideLink('library', 'My uploads', <Images size={20} aria-hidden="true" />)}
+            {sideLink('albums', 'Collections', <Folders size={20} aria-hidden="true" />)}
+            {sideLink('notifications', 'Notifications', <Bell size={20} aria-hidden="true" />)}
+            {sideLink('messages', 'Messages', <ChatCircleDots size={20} aria-hidden="true" />)}
+            {sideLink('moderation', 'Moderation', <ShieldWarning size={20} aria-hidden="true" />)}
           </nav>
           <div className="f-side-section">
             <p className="f-side-title">Topics</p>
             <nav className="f-side-nav" aria-label="Topics">
               {TOPICS.map((topic) => (
-                <Fragment key={topic.label}>{sideUnavailable(topic.label, topic.icon)}</Fragment>
+                <a key={topic.tag} className="f-side-link" href={'#/tag/' + topic.tag}>
+                  {topic.icon}
+                  <span>{topic.label}</span>
+                </a>
               ))}
             </nav>
           </div>
           <p className="f-sidebar-foot">
             <span className="f-side-status-dot" aria-hidden="true" />
-            <span>Freenet · availability per image</span>
+            <span>{identityLabel}</span>
           </p>
         </aside>
 
         <main className="f-main" id="main">
-          {view === 'upload' && (
-            <div className="f-page">
-              <div className="f-page-head">
-                <h1 className="f-page-title">Share freely on Freenet</h1>
-                <p className="f-page-sub">Images are encoded into immutable FreeMedia objects on your local Freenet node. Links carry a reference, never the image bytes.</p>
-              </div>
-              <UploadPanel onUploaded={uploaded} />
-              {hasHistory && <HistoryPanel version={historyVersion} onOpen={openViewer} />}
-            </div>
-          )}
-          {view === 'explore' && (
-            <ExplorePanel version={historyVersion} hasUploads={hasHistory} onOpen={openViewer} />
-          )}
-          {view === 'library' && (
-            <div className="f-page">
-              <div className="f-page-head">
-                <h1 className="f-page-title">My uploads</h1>
-                <p className="f-page-sub">Images uploaded from this device. Thumbnails load from Freenet when reachable; availability reflects what was actually retrieved.</p>
-              </div>
-              <HistoryPanel version={historyVersion} hideHeader label="My uploads" onOpen={openViewer} />
-            </div>
-          )}
-          {view === 'albums' && <AlbumsPanel />}
-          {view === 'settings' && (
-            <div className="f-page f-page--reading">
-              <div className="f-page-head">
-                <h1 className="f-page-title">Settings</h1>
-                <p className="f-page-sub">Appearance and local storage for this browser.</p>
-              </div>
-              <section className="f-card">
-                <h2 className="f-section-title">Appearance</h2>
-                <div className="f-field">
-                  <span className="f-label">Theme</span>
-                  <div className="f-row" role="group" aria-label="Theme">
-                    {THEME_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className="f-chip"
-                        aria-pressed={theme === opt.value}
-                        onClick={() => setTheme(opt.value)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="f-hint">Your choice is stored in this browser only.</p>
-                </div>
-              </section>
-              <section className="f-card">
-                <h2 className="f-section-title">Storage &amp; network</h2>
-                <p className="f-hint">Only share references, file names, dimensions, and timestamps are kept in this browser&apos;s local history. No image bytes or private keys are stored locally.</p>
-                <p className="f-hint">Fimgur talks to your local Freenet node. A successful retrieval means the content was available when last checked — it does not guarantee permanent retention or global replication, and images cannot be deleted from the network.</p>
-              </section>
-            </div>
-          )}
+          {mainContent}
         </main>
       </div>
 
@@ -260,7 +427,7 @@ export function FimgurApp() {
         </a>
       </nav>
 
-      {token && <ViewerPanel token={token} />}
+      {route.kind === 'social' && route.route.name === 'media' && <ViewerPanel token={route.route.token} />}
     </div>
   )
 }

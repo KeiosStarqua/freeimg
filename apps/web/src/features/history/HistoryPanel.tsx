@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FIMGUR_CONTEXT, decodeShareToken } from '@fimgur/core'
+import { FIMGUR_CONTEXT, decodeShareToken, postRef, socialMediaContext } from '@fimgur/core'
 import { ArrowsClockwise, ImageBroken, Images } from '@phosphor-icons/react'
 import { mediaClient } from '../media/client.ts'
 import { statusFromError, type NetworkEvidence } from '../network/status.ts'
@@ -14,6 +14,8 @@ export type HistoryItem = {
   width: number | null
   height: number | null
   at: number
+  authorId?: string
+  postId?: string
 }
 
 export function loadHistory(): HistoryItem[] {
@@ -78,7 +80,9 @@ export function HistoryPanel({
       void (async () => {
         try {
           const reference = decodeShareToken(token)
-          const thumb = await mediaClient().thumbnail(reference, FIMGUR_CONTEXT, undefined)
+          const item = loadHistory().find((x) => x.token === token)
+          const context = item?.authorId ? socialMediaContext(item.authorId) : FIMGUR_CONTEXT
+          const thumb = await mediaClient().thumbnail(reference, context, undefined)
           if (!alive.current) return
           if (thumb) {
             const url = URL.createObjectURL(new Blob([thumb.bytes], { type: thumb.mime }))
@@ -157,9 +161,13 @@ export function HistoryPanel({
     enqueue(token)
   }
 
-  function open(token: string) {
-    if (onOpen) onOpen(token)
-    else location.hash = '#i=' + token
+  function open(item: HistoryItem) {
+    if (item.authorId && item.postId) {
+      location.hash = '#/p/' + postRef(item.authorId, item.postId)
+      return
+    }
+    if (onOpen) onOpen(item.token)
+    else location.hash = '#i=' + item.token
   }
 
   const base = typeof location === 'undefined' ? '' : location.href.split('#')[0]
@@ -197,7 +205,7 @@ export function HistoryPanel({
                     if (el) frames.current.set(item.token, el)
                     else frames.current.delete(item.token)
                   }}
-                  onClick={() => open(item.token)}
+                  onClick={() => open(item)}
                   aria-label={`Open ${item.name || 'image'}`}
                 >
                   {url ? (
@@ -224,7 +232,14 @@ export function HistoryPanel({
                           Retry
                         </button>
                       )}
-                      <CopyButton value={base + '#i=' + item.token} label="Copy link" />
+                      <CopyButton
+                        value={
+                          item.authorId && item.postId
+                            ? base + '#/p/' + postRef(item.authorId, item.postId)
+                            : base + '#i=' + item.token
+                        }
+                        label="Copy link"
+                      />
                     </div>
                   </div>
                 </div>
