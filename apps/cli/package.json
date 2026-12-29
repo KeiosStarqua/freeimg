@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@fimgur/core": "workspace:*",
-    "@fimgur/media": "workspace:*"
+    "@fimgur/media": "workspace:*",
+    "@fimgur/protocol": "workspace:*"
   }
 }
