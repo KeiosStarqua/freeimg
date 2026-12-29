@@ -1,0 +1,13 @@
+{
+  "name": "@fimgur/dev-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.ts"
+  },
+  "dependencies": {
+    "@fimgur/contract-artifacts": "workspace:*",
+    "@fimgur/media": "workspace:*"
+  }
+}

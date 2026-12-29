@@ -1,0 +1,29 @@
+{
+  "name": "fimgur",
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.30.1",
+  "private": true,
+  "type": "module",
+  "description": "Freenet-native image hosting with FreeMedia v1 storage",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "node tools/dev-server/server.ts",
+    "upload": "node apps/cli/src/index.ts upload",
+    "download": "node apps/cli/src/index.ts download",
+    "build:web": "pnpm --filter @fimgur/web build",
+    "build:website": "pnpm --filter @fimgur/web build:website",
+    "build:contract": "bash tools/scripts/contract.sh",
+    "test": "node --test tests/media/*.test.ts tests/*.test.ts",
+    "test:media": "node --test tests/media/*.test.ts",
+    "test:media:peer": "node tests/media/peer-smoke.ts",
+    "typecheck": "pnpm --filter @fimgur/web typecheck"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.5.0",
+    "@noble/curves": "2.5.2",
+    "@noble/hashes": "2.5.1",
+    "@freenetorg/freenet-stdlib": "0.4.0"
+  }
+}

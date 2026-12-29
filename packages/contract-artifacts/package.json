@@ -1,0 +1,10 @@
+{
+  "name": "@fimgur/contract-artifacts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./fimgur-media-object.wasm": "./dist/fimgur-media-object.wasm",
+    "./artifacts.json": "./artifacts.json"
+  }
+}

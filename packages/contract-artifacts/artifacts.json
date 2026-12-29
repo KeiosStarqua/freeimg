@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "mediaObject": {
+    "artifact": "dist/fimgur-media-object.wasm",
+    "blake3": "0ec077312ec9305646932a55485299c5b26efa7c966ff2d29779eacd6d276f7b",
+    "protocol": "FMOB v1",
+    "crate": "fimgur-media-object"
+  }
+}

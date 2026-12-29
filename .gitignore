@@ -7,4 +7,5 @@ node_modules/
 .turbo/
 target/
 apps/web/dist/
+apps/web/dist-container/
 apps/web/dist-website/

@@ -1,0 +1,17 @@
+[package]
+name = "fimgur-media-object"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "fimgur_media_object"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+freenet-stdlib = { version = "0.8", features = ["contract"] }
+sha2 = "0.10"
+
+[features]
+default = ["freenet-main-contract"]
+freenet-main-contract = []

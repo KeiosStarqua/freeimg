@@ -1,0 +1,32 @@
+{
+  "name": "@fimgur/media",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./protocol": "./src/protocol.ts",
+    "./cbor": "./src/cbor.ts",
+    "./reference": "./src/reference.ts",
+    "./store": "./src/store.ts",
+    "./custodian": "./src/custodian.ts",
+    "./store-file": "./src/store-file.ts",
+    "./media": "./src/media.ts",
+    "./errors": "./src/errors.ts",
+    "./crypto": "./src/crypto.ts",
+    "./manifest": "./src/manifest.ts",
+    "./prepare": "./src/prepare.ts",
+    "./rs": "./src/rs.ts",
+    "./transport": "./src/transport.ts",
+    "./freenet": "./src/freenet.ts"
+  },
+  "scripts": {
+    "test": "node --test ../../tests/media/*.test.ts"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.5.0",
+    "@noble/hashes": "2.5.1",
+    "@noble/curves": "2.5.2",
+    "@freenetorg/freenet-stdlib": "0.4.0"
+  }
+}
