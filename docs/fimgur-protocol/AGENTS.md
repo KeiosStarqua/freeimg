@@ -1,0 +1,30 @@
+# docs/fimgur-protocol/
+
+## Purpose
+
+Đặc tả Fimgur Social Protocol v1 triển khai bởi `contracts/social-object` và
+`packages/protocol`, cùng quy ước stable URL, phân trang/sharding, mã hoá
+riêng tư, discovery index và các giới hạn.
+
+## Ownership
+
+- `Fimgur-Protocol-v1.md`: nguồn sự thật về params, state schema, signature,
+  merge, caps, sharding, encryption, URL routes và phần chưa triển khai.
+
+## Local Contracts
+
+- Thay đổi wire format/schema/merge/cap/hash wasm phải cập nhật file này cùng
+  `contracts/social-object/AGENTS.md` và `packages/protocol/AGENTS.md`.
+- Không ghi kết quả kiểm chứng chưa chạy là PASS.
+
+## Work Guidance
+
+Không có hướng dẫn riêng.
+
+## Verification
+
+Không có check tự động cho markdown; đối chiếu test trong `tests/protocol/`.
+
+## Child DOX Index
+
+Không có child doc.

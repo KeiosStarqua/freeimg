@@ -82,8 +82,8 @@ When the user requests a durable behavior change, record it here or in the relev
 
 - fimgur is an image-hosting service, similar to Imgur, that runs on Freenet.
 - The service stores images through the FreeMedia v1 protocol on Freenet contracts. It has no central server or cloud host.
-- Stack: pnpm workspace (Node >= 22.12) + Cargo workspace (Rust 1.101.0, wasm32 target). Freenet contract lives in `contracts/media-object`, client library in `packages/media`.
-- Sources of truth for the protocol: `docs/free-media/FreeMedia-Protocol-Spec-v1.md` and `docs/free-media/adr-0001.md`.
+- Stack: pnpm workspace (Node >= 22.12) + Cargo workspace (Rust 1.101.0, wasm32 target). FreeMedia contract lives in `contracts/media-object` (client `packages/media`); Fimgur Social Protocol contract lives in `contracts/social-object` (SDK `packages/protocol`).
+- Sources of truth for the protocol: `docs/free-media/FreeMedia-Protocol-Spec-v1.md`, `docs/free-media/adr-0001.md` và `docs/fimgur-protocol/Fimgur-Protocol-v1.md`.
 - Keep the scope small. Build only what the user asks for.
 - Before adding a dependency, check if the project already uses it.
 
@@ -135,11 +135,15 @@ Apply `@fimgur/design-tokens` (`--f-*` variables) to every component in `package
 ## Child DOX Index
 
 - `contracts/media-object/AGENTS.md` — `contracts/`: Freenet immutable object contract (Rust/WASM) and its build and hash rules. Parent owns the repo-wide layout.
+- `contracts/social-object/AGENTS.md` — `contracts/`: Fimgur Social Protocol WASM contract (13 kinds dispatch theo params, canonical JSON + Ed25519 + CRDT/LWW merge). Parent owns repo-wide layout.
 - `packages/media/AGENTS.md` — `packages/`: FreeMedia v1 client library (protocol, crypto, RS, manifest, transport, store, custodian). Parent owns workspace layout.
+- `packages/protocol/AGENTS.md` — `@fimgur/protocol`: Fimgur Social Protocol SDK (canonical JSON, crypto, params/schema/merge, builders, transports, client, projections, private encryption). Parent owns workspace layout.
 - `docs/free-media/AGENTS.md` — `docs/`: FreeMedia v1 spec, ADR, and threat model. Parent owns project scope.
-- `tests/media/AGENTS.md` — `tests/`: node:test unit tests and the local peer smoke test. Parent owns repo-wide layout.
+- `docs/fimgur-protocol/AGENTS.md` — `docs/`: Fimgur Social Protocol v1 spec (params, schema, merge, caps, sharding, URL, encryption). Parent owns project scope.
+- `tests/media/AGENTS.md` — `tests/`: FreeMedia node:test unit tests and the local peer smoke test. Parent owns repo-wide layout.
+- `tests/protocol/AGENTS.md` — `tests/`: Fimgur Social Protocol unit tests and peer smoke test. Parent owns repo-wide layout.
 - `tools/AGENTS.md` — `tools/`: build scripts, local peer lab, dev server. Parent owns repo-wide layout.
-- `packages/core/AGENTS.md` — `@fimgur/core`: Fimgur upload flow, share token/URL codec. Parent owns workspace layout.
+- `packages/core/AGENTS.md` — `@fimgur/core`: Fimgur upload flow, legacy share token + stable social route URLs. Parent owns workspace layout.
 - `packages/design-tokens/AGENTS.md` — `@fimgur/design-tokens`: DTCG JSON source, compiler và generated CSS/TS. Parent owns workspace layout và 2 draft design docs ở root.
 - `packages/ui/AGENTS.md` — `@fimgur/ui`: React primitive/pattern dùng lại, theme bridge sang `--f-*`, đã nối vào `apps/web`. Parent owns workspace layout.
 - `apps/web/AGENTS.md` — TanStack Start SPA: upload/viewer/lịch sử, website container build. Parent owns workspace layout.
@@ -149,12 +153,13 @@ The parent owns the root workspace config (`Cargo.toml`, `package.json`, `pnpm-w
 
 ## Commands
 
-- `pnpm install` · `pnpm start` (dev server 127.0.0.1:8789) · `pnpm test` · `node tests/media/peer-smoke.ts`
+- `pnpm install` · `pnpm start` (dev server 127.0.0.1:8789) · `pnpm test` · `node tests/media/peer-smoke.ts` · `node tests/protocol/peer-smoke.ts`
+- `pnpm run test:protocol` · `pnpm run test:protocol:peer`
 - `pnpm run build:tokens` / `pnpm run test:tokens` (`@fimgur/design-tokens` DTCG build & check)
 - `pnpm --filter @fimgur/ui typecheck` · `pnpm --filter @fimgur/ui test`
 - `pnpm run build:web` · `pnpm run build:website` · `pnpm --filter @fimgur/web typecheck`
-- `bash tools/scripts/contract.sh` (build wasm; Rust/cargo chạy qua pueue group `rust`).
-- Artifact hash phải khớp `WASM_CODE_HASH_HEX` trong `packages/media/src/protocol.ts` và `packages/contract-artifacts/artifacts.json`.
+- `bash tools/scripts/contract.sh` (build cả media-object và social-object; Rust/cargo chạy qua pueue group `rust`).
+- Artifact hash phải khớp `WASM_CODE_HASH_HEX` trong `packages/media/src/protocol.ts` / `SOCIAL_WASM_CODE_HASH_HEX` trong `packages/protocol/src/params.ts` và `packages/contract-artifacts/artifacts.json`.
 
 ### Auto deploy frontend
 
