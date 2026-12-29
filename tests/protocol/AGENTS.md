@@ -14,8 +14,15 @@ Test cho Fimgur Social Protocol: unit test node:test cho SDK/contract mirror
   tally, journal/handle/social graph, collection public/private encryption,
   notification/private inbox/moderation/release, discovery + trending,
   commutative merge.
+- `forward-secrecy.test.ts`: prekey bundle publish/reuse/rotation/lost-store,
+  v2 private message roundtrip, OTK consume/delete, replay/AAD/tamper reject,
+  SPK-only bundle, legacy v1 fallback.
 - `peer-smoke.ts`: spawn peer tạm qua `tools/lab/peer.ts`, PUT/GET/UPDATE thật
   cho identity, post revision, concurrent comment merge và vote buckets.
+- `stress.ts`: multi-peer cô lập (2 peer, 3 client đồng thời), concurrent
+  merge/LWW, 30 voters/28 shard, discovery gần cap, private inbox, moderation,
+  collection, release; in báo cáo thời gian/state bytes; chạy tay qua
+  `pnpm run test:stress`.
 
 ## Local Contracts
 
@@ -32,7 +39,7 @@ Test cho Fimgur Social Protocol: unit test node:test cho SDK/contract mirror
 
 ## Verification
 
-- `node --test tests/protocol/protocol.test.ts`; `node tests/protocol/peer-smoke.ts`.
+- `node --test tests/protocol/protocol.test.ts tests/protocol/forward-secrecy.test.ts`; `node tests/protocol/peer-smoke.ts`; `node tests/protocol/stress.ts`.
 
 ## Child DOX Index
 

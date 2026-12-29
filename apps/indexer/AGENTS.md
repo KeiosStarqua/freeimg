@@ -23,7 +23,7 @@ Discovery indexer daemon cho Fimgur Social Protocol v1: đọc `latest` discover
 ## Work Guidance
 
 - Package mới cần workspace link: `pnpm install` (main agent cập nhật lockfile) hoặc symlink `apps/indexer/node_modules/@fimgur/protocol -> ../../../../packages/protocol`.
-- Test nằm ở `tests/indexer/indexer.test.ts` (chưa nằm trong root `pnpm test` trừ khi main agent thêm).
+- Test nằm ở `tests/indexer/indexer.test.ts` (đã nằm trong `pnpm test`); lockfile đã có workspace importer `apps/indexer`.
 
 ## Verification
 
