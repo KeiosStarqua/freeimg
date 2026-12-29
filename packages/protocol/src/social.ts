@@ -307,16 +307,20 @@ export class FimgurSocial {
   async appendJournal(
     key: KeyPair,
     segment: string,
-    input: Omit<JournalInput, 'eventId'> & { eventId?: string },
+    input: Omit<JournalInput, 'eventId' | 'sequence'> & { eventId?: string; sequence?: number },
   ): Promise<PublishResult> {
     const params = paramsFor.journal(key.publicKeyHex, segment)
+    let withSequence: JournalInput = {
+      ...input,
+      sequence: input.sequence ?? 1,
+    }
     if (!input.sequence) {
       // Derive next sequence from existing entries in the segment.
       const prev = await this.read(params)
       const records = prev ? (prev.records as Obj[]) : []
-      input = { ...input, sequence: records.length + 1 }
+      withSequence = { ...input, sequence: records.length + 1 }
     }
-    const record = buildJournalEntry(params, input, key)
+    const record = buildJournalEntry(params, withSequence, key)
     return this.putRecord(params, record)
   }
 

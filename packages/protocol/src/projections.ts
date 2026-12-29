@@ -78,7 +78,9 @@ export function resolveHandleClaim(records: Obj[], query?: string): Obj | null {
   candidates.sort((a, b) => {
     const rev = (b.revision as number) - (a.revision as number)
     if (rev) return rev
-    return a.owner < b.owner ? -1 : a.owner > b.owner ? 1 : 0
+    const ao = a.owner as string
+    const bo = b.owner as string
+    return ao < bo ? -1 : ao > bo ? 1 : 0
   })
   return candidates[0]
 }
