@@ -164,3 +164,10 @@ The parent owns the root workspace config (`Cargo.toml`, `package.json`, `pnpm-w
 ### Auto deploy frontend
 
 - Sau khi thay đổi frontend (`apps/web`), tự động publish bản cập nhật lên Freenet: `pnpm run build:website` rồi `fdev -p 7509 website update ./apps/web/dist-website --key fimgur --timeout 45` (key live `fimgur`, peer cục bộ cổng 7509). Báo URL/kết quả publish nếu thành công; nếu peer/key không dùng được thì báo rõ chưa publish.
+
+### Contract WASM backend (cẩn thận, tránh tạo contract dư)
+
+- Contract WASM là bất biến; contract key = `blake3(wasmHash ‖ params)`. Không có bước "deploy backend" riêng: đừng tự chạy `fdev publish contract` / `fdev execute put` để deploy, thử nghiệm hay kiểm tra peer — mỗi wasm hash hoặc params mới tạo một contract vĩnh viễn, để lại rác trên mạng.
+- Chỉ PUT/publish contract khi user yêu cầu rõ ràng, với params và state hợp lệ cụ thể; không dùng params rỗng/tạm. Contract thật do client PUT on-demand khi có dữ liệu người dùng.
+- Không build lại wasm hay đổi hash khi không được yêu cầu; build wasm chỉ qua `bash tools/scripts/contract.sh` (pueue group `rust`) và giữ hash khớp 3 nơi (`packages/media/src/protocol.ts`, `packages/protocol/src/params.ts`, `packages/contract-artifacts/artifacts.json`).
+- Publish website (`fdev website update`) chỉ cập nhật frontend, không deploy hay thay đổi contract backend.
