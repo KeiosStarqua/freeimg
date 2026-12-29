@@ -13,7 +13,7 @@ import {
   Flag,
 } from '@phosphor-icons/react'
 import { postRef, socialMediaContext, uploadPublicImage } from '@fimgur/core'
-import { extractMentions, randomId } from '@fimgur/protocol'
+import { ProtocolError, extractMentions, randomId } from '@fimgur/protocol'
 import { mediaClient } from '../media/client.ts'
 import { prepareBrowserImage } from '../media/image.ts'
 import { ViewerPanel } from '../viewer/ViewerPanel.tsx'
@@ -31,7 +31,6 @@ import {
 } from './components.tsx'
 import { useSession } from './session.tsx'
 import {
-  addCommentAuto,
   addToPublicCollection,
   castVote,
   deleteSocialPost,
@@ -41,6 +40,8 @@ import {
   loadModerators,
   loadOwnCollections,
   moderationState,
+  prepareCommentRecord,
+  publishCommentRecordAuto,
   readAllComments,
   readCollectionPlain,
   readFollowState,
@@ -61,6 +62,7 @@ import {
   voteTargetForPost,
 } from './store.ts'
 import { friendlySocialError, socialClient } from './transport.ts'
+import { loadPendingComments, removePendingComment, savePendingComment } from './vault.ts'
 import type { ModerationSummary } from '@fimgur/protocol'
 import type {
   CollectionSummary,
@@ -120,11 +122,18 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
   const [editingComment, setEditingComment] = useState<string | null>(null)
   const [editCommentText, setEditCommentText] = useState('')
   const [postingComment, setPostingComment] = useState(false)
+  const [pendingIds, setPendingIds] = useState<string[]>([])
   const [collectionsOpen, setCollectionsOpen] = useState(false)
   const [collectionList, setCollectionList] = useState<CollectionSummary[]>([])
   const [collectionMembership, setCollectionMembership] = useState<Record<string, boolean>>({})
   const [collectionsBusy, setCollectionsBusy] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  const keyRef = useRef(key)
+  keyRef.current = key
+  const pendingRef = useRef<CommentRecord[]>([])
+  const publishingRef = useRef<Set<string>>(new Set())
+
+  const commentKey = (c: CommentRecord) => c.authorId + '/' + c.commentId
 
   const isOwn = key?.publicKeyHex === authorId
   const targetId = useMemo(() => voteTargetForPost({ authorId, postId }), [authorId, postId])
@@ -133,6 +142,69 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     return base + '#/p/' + authorId + ':' + postId
   }, [authorId, postId])
 
+  async function notifyComment(record: CommentRecord, signKey: NonNullable<typeof key>): Promise<string[]> {
+    const warnings: string[] = []
+    const ref = postRef(authorId, postId)
+    if (authorId !== signKey.publicKeyHex) {
+      if (!(await sendNotificationBestEffort(signKey, { recipientId: authorId, type: 'comment', targetId: ref })))
+        warnings.push('post author notification')
+    }
+    const parentAuthor = record.parentId ? record.parentId.split(':')[0] : ''
+    if (parentAuthor && parentAuthor !== signKey.publicKeyHex) {
+      if (!(await sendNotificationBestEffort(signKey, { recipientId: parentAuthor, type: 'reply', targetId: ref })))
+        warnings.push('reply notification')
+    }
+    for (const handle of extractMentions(record.content)) {
+      const resolved = await resolveHandleQuery(handle)
+      if (resolved && resolved.owner !== signKey.publicKeyHex) {
+        if (!(await sendNotificationBestEffort(signKey, { recipientId: resolved.owner, type: 'mention', targetId: ref })))
+          warnings.push('@' + handle + ' notification')
+      }
+    }
+    return warnings
+  }
+
+  async function publishPendingComment(record: CommentRecord, signKey: NonNullable<typeof key> | null) {
+    const id = commentKey(record)
+    if (publishingRef.current.has(id)) return
+    publishingRef.current.add(id)
+    try {
+      await publishCommentRecordAuto(
+        postId,
+        record,
+        signKey && signKey.publicKeyHex === record.authorId ? signKey : undefined,
+      )
+      await removePendingComment(record.authorId, record.commentId)
+      pendingRef.current = pendingRef.current.filter((r) => commentKey(r) !== id)
+      setPendingIds((prev) => prev.filter((x) => x !== id))
+      setComments((prev) => prev.map((c) => (commentKey(c) === id ? record : c)))
+      const warnings =
+        signKey && signKey.publicKeyHex === record.authorId ? await notifyComment(record, signKey) : []
+      setNotice({
+        message: warnings.length
+          ? `Comment published; could not deliver: ${warnings.join(', ')}.`
+          : 'Comment published.',
+        tone: warnings.length ? 'info' : 'success',
+      })
+    } catch (e) {
+      const code = e instanceof ProtocolError ? e.code : ''
+      if (code === 'INVALID' || code === 'TOO_LARGE') {
+        await removePendingComment(record.authorId, record.commentId)
+        pendingRef.current = pendingRef.current.filter((r) => commentKey(r) !== id)
+        setPendingIds((prev) => prev.filter((x) => x !== id))
+        setComments((prev) => prev.filter((c) => commentKey(c) !== id))
+        setNotice({ message: friendlySocialError(e), tone: 'error' })
+      } else {
+        setNotice({
+          message: 'Comment saved on this device; it will retry when Freenet is reachable.',
+          tone: 'info',
+        })
+      }
+    } finally {
+      publishingRef.current.delete(id)
+    }
+  }
+
   useEffect(() => {
     let alive = true
     setLoading(true)
@@ -140,9 +212,12 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     setRevealed(false)
     setCwRevealed(false)
     setComments([])
+    pendingRef.current = []
+    setPendingIds([])
     ;(async () => {
       try {
         const social = socialClient()
+        const pendingPromise = loadPendingComments().catch(() => [])
         const state = (await social.readPost(authorId, postId)) as unknown as PostState | null
         if (!alive) return
         setPost(state)
@@ -154,10 +229,27 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
           setEditVisibility(state.visibility)
           setEditWarning(state.contentWarning ?? '')
         }
+        const storedPending = (await pendingPromise).filter(
+          (r) => r.postId === postId && typeof r.authorId === 'string' && typeof r.commentId === 'string',
+        ) as unknown as CommentRecord[]
+        if (!alive) return
+        pendingRef.current = storedPending
+        setPendingIds(storedPending.map(commentKey))
+        const overlay = (records: CommentRecord[]) => {
+          const confirmed = new Set(records.map(commentKey))
+          const stillPending = pendingRef.current.filter((r) => !confirmed.has(commentKey(r)))
+          for (const r of pendingRef.current) {
+            if (confirmed.has(commentKey(r))) void removePendingComment(r.authorId, r.commentId)
+          }
+          pendingRef.current = stillPending
+          setPendingIds(stillPending.map(commentKey))
+          return [...records, ...stillPending]
+        }
         await readAllComments(postId, (next) => {
-          if (alive) setComments(next)
+          if (alive) setComments(overlay(next))
         })
         if (!alive) return
+        for (const record of pendingRef.current) void publishPendingComment(record, keyRef.current)
         const providers = loadModerators()
         if (providers.length) {
           const mod = await readModerationAll(providers)
@@ -173,6 +265,14 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
       alive = false
     }
   }, [authorId, postId, refresh])
+
+  useEffect(() => {
+    const retry = () => {
+      for (const record of pendingRef.current) void publishPendingComment(record, keyRef.current)
+    }
+    window.addEventListener('online', retry)
+    return () => window.removeEventListener('online', retry)
+  }, [postId])
 
   useEffect(() => {
     let alive = true
@@ -309,8 +409,6 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     }
     const text = commentText.trim()
     const parent = replyTo ? `${replyTo.authorId}:${replyTo.commentId}` : undefined
-    const mentioned = extractMentions(commentText)
-    const replyTarget = replyTo
     const commentId = randomId()
     setPostingComment(true)
     try {
@@ -322,73 +420,39 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
         })
         attachment = out.reference
       }
-      // Show the comment immediately; the Freenet contract write and
-      // best-effort notifications continue in the background.
-      const optimistic: CommentRecord = {
+      const record = prepareCommentRecord(key, postId, {
         commentId,
-        postId,
-        authorId: key.publicKeyHex,
         content: text,
-        revision: 1,
-        createdAt: Date.now(),
-        deleted: false,
         ...(parent ? { parentId: parent } : {}),
         ...(attachment ? { attachment } : {}),
-        signature: '',
-      }
+      })
+      // Show and persist the signed record before the contract write so a
+      // reload can restore and retry it instead of losing the comment.
+      pendingRef.current = [
+        ...pendingRef.current.filter((c) => commentKey(c) !== commentKey(record)),
+        record,
+      ]
+      setPendingIds((prev) => [...new Set([...prev, commentKey(record)])])
       setComments((prev) => [
-        ...prev.filter((c) => !(c.authorId === optimistic.authorId && c.commentId === optimistic.commentId)),
-        optimistic,
+        ...prev.filter((c) => commentKey(c) !== commentKey(record)),
+        record,
       ])
       setCommentText('')
       setCommentFile(null)
       setReplyTo(null)
       if (fileInput.current) fileInput.current.value = ''
-      setNotice({ message: 'Comment posted.', tone: 'success' })
+      setNotice({ message: 'Comment saved; publishing to Freenet…', tone: 'info' })
       setPostingComment(false)
+      const publishKey = key
       void (async () => {
-        try {
-          const result = await addCommentAuto(key, postId, {
-            commentId,
-            content: text,
-            ...(parent ? { parentId: parent } : {}),
-            ...(attachment ? { attachment } : {}),
+        const saved = await savePendingComment(record as unknown as Record<string, unknown>)
+        if (!saved) {
+          setNotice({
+            message: 'Comment is publishing, but this browser could not save it for retry.',
+            tone: 'info',
           })
-          const created = result.record as unknown as CommentRecord
-          setComments((prev) =>
-            prev.map((c) =>
-              c.authorId === created.authorId && c.commentId === created.commentId ? created : c,
-            ),
-          )
-          const warnings: string[] = []
-          const ref = postRef(authorId, postId)
-          if (authorId !== key.publicKeyHex) {
-            if (!(await sendNotificationBestEffort(key, { recipientId: authorId, type: 'comment', targetId: ref })))
-              warnings.push('post author notification')
-          }
-          if (replyTarget && replyTarget.authorId !== key.publicKeyHex) {
-            if (!(await sendNotificationBestEffort(key, { recipientId: replyTarget.authorId, type: 'reply', targetId: ref })))
-              warnings.push('reply notification')
-          }
-          for (const handle of mentioned) {
-            const resolved = await resolveHandleQuery(handle)
-            if (resolved && resolved.owner !== key.publicKeyHex) {
-              if (!(await sendNotificationBestEffort(key, { recipientId: resolved.owner, type: 'mention', targetId: ref })))
-                warnings.push('@' + handle + ' notification')
-            }
-          }
-          if (warnings.length) {
-            setNotice({
-              message: `Comment published; could not deliver: ${warnings.join(', ')}.`,
-              tone: 'info',
-            })
-          }
-        } catch (e) {
-          setComments((prev) =>
-            prev.filter((c) => !(c.authorId === key.publicKeyHex && c.commentId === commentId)),
-          )
-          setNotice({ message: friendlySocialError(e), tone: 'error' })
         }
+        await publishPendingComment(record, publishKey)
       })()
     } catch (e) {
       setNotice({ message: friendlySocialError(e), tone: 'error' })
@@ -464,6 +528,8 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
       setCollectionsBusy(false)
     }
   }
+
+  const pendingSet = useMemo(() => new Set(pendingIds), [pendingIds])
 
   const orderedComments = useMemo(
     () =>
@@ -903,6 +969,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                   const vote = commentVotes[target] ?? 0
                   const score = commentTallies[target]
                   const mine = key?.publicKeyHex === comment.authorId
+                  const sending = pendingSet.has(comment.authorId + '/' + comment.commentId)
                   const parentAuthor = comment.parentId ? comment.parentId.split(':')[0] : ''
                   return (
                     <li
@@ -915,7 +982,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                           <IdentityName id={comment.authorId} />
                           <span className="f-meta">
                             {shortTime(comment.createdAt)}
-                            {comment.updatedAt ? ' · edited' : ''}
+                            {sending ? ' · sending…' : comment.updatedAt ? ' · edited' : ''}
                             {parentAuthor ? ` · reply to ${parentAuthor.slice(0, 8)}…` : ''}
                           </span>
                         </div>
@@ -923,7 +990,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                           <button
                             type="button"
                             className="f-icon-action"
-                            disabled={!key || comment.deleted}
+                            disabled={!key || comment.deleted || sending}
                             onClick={() => void voteComment(comment, 1)}
                             aria-pressed={vote === 1}
                             aria-label="Upvote comment"
@@ -934,7 +1001,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                           <button
                             type="button"
                             className="f-icon-action"
-                            disabled={!key || comment.deleted}
+                            disabled={!key || comment.deleted || sending}
                             onClick={() => void voteComment(comment, -1)}
                             aria-pressed={vote === -1}
                             aria-label="Downvote comment"
@@ -958,7 +1025,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                               Score
                             </button>
                           )}
-                          {!comment.deleted && (
+                          {!comment.deleted && !sending && (
                             <button
                               type="button"
                               className="f-btn f-btn--ghost f-btn--sm"
@@ -968,7 +1035,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                               Reply
                             </button>
                           )}
-                          {mine && !comment.deleted && (
+                          {mine && !comment.deleted && !sending && (
                             <>
                               <button
                                 type="button"

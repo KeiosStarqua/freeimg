@@ -4,6 +4,7 @@
 import { postRef } from '@fimgur/core'
 import {
   buildCollectionState,
+  buildCommentRecord,
   commentPageParams,
   discoveryEntryFromPost,
   extractMentions,
@@ -428,6 +429,43 @@ export async function readAllComments(
 
 export function sortedComments(records: CommentRecord[], order: 'new' | 'old' | 'top' | 'best', scoreFor?: (r: CommentRecord) => number) {
   return sortComments(records as unknown as Record<string, unknown>[], order, scoreFor ? (r) => scoreFor(r as unknown as CommentRecord) : undefined) as unknown as CommentRecord[]
+}
+
+export function prepareCommentRecord(
+  key: KeyPair,
+  postId: string,
+  input: { commentId: string; content: string; parentId?: string; attachment?: Record<string, unknown> },
+): CommentRecord {
+  return buildCommentRecord(
+    commentPageParams(postId, commentSlot(1)),
+    { ...input, postId },
+    key,
+  ) as unknown as CommentRecord
+}
+
+// Publishes a pre-signed record so a reload with a fresh guest key can still
+// retry a comment that was saved before the contract write completed.
+export async function publishCommentRecordAuto(
+  postId: string,
+  record: CommentRecord,
+  journalKey?: KeyPair | null,
+) {
+  const social = socialClient()
+  let lastError: unknown
+  for (let page = 1; page <= 8; page++) {
+    const params = commentPageParams(postId, commentSlot(page))
+    try {
+      const result = await social.putRecord(params, record as unknown as Record<string, unknown>)
+      if (journalKey && journalKey.publicKeyHex === record.authorId) {
+        void appendJournalSafe(journalKey, 'comment.created', postRef(record.authorId, postId))
+      }
+      return result
+    } catch (e) {
+      lastError = e
+      if (!isTooLarge(e)) throw e
+    }
+  }
+  throw lastError
 }
 
 export async function addCommentAuto(
