@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./fimgur-media-object.wasm": "./dist/fimgur-media-object.wasm",
+    "./fimgur-social-object.wasm": "./dist/fimgur-social-object.wasm",
     "./artifacts.json": "./artifacts.json"
   }
 }

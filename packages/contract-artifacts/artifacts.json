@@ -5,5 +5,11 @@
     "blake3": "0ec077312ec9305646932a55485299c5b26efa7c966ff2d29779eacd6d276f7b",
     "protocol": "FMOB v1",
     "crate": "fimgur-media-object"
+  },
+  "socialObject": {
+    "artifact": "dist/fimgur-social-object.wasm",
+    "blake3": "3ca99c28842f017808447e8eaee9732f50bfb6185c3b9ead07ff35d0e6f078d5",
+    "protocol": "Fimgur Social Object v1",
+    "crate": "fimgur-social-object"
   }
 }

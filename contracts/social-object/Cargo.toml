@@ -1,0 +1,19 @@
+[package]
+name = "fimgur-social-object"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "fimgur_social_object"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+freenet-stdlib = { version = "0.8", features = ["contract"] }
+sha2 = "0.10"
+serde_json = "1"
+ed25519-dalek = { version = "2.2", default-features = false, features = ["std"] }
+
+[features]
+default = ["freenet-main-contract"]
+freenet-main-contract = []

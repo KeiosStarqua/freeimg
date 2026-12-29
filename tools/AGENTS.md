@@ -8,7 +8,7 @@ Công cụ phát triển cục bộ: loopback dev server, lab peer Freenet, scri
 
 - `dev-server/server.ts`: HTTP server bind `127.0.0.1` (mặc định 8789), serve SPA đã build từ `apps/web/dist`, chèn meta token phiên, chặn Host/Origin/Sec-Fetch-Site cross-site, bật CSP, và bridge `POST /media/put|get` (JSON, header `x-fimgur`, body ≤ 2 MB) tới `FreenetMediaTransport` (peer mặc định 7509).
 - `lab/peer.ts`: spawn `freenet local` cô lập với thư mục tạm, chờ websocket `/v1/contract/command`; tìm binary `.bin/freenet`, `FREENET`, fallback `../freecord/.bin/freenet`.
-- `scripts/contract.sh`: build wasm `fimgur-media-object`.
+- `scripts/contract.sh`: build wasm `fimgur-media-object` và `fimgur-social-object`, copy vào `packages/contract-artifacts/dist/`, kiểm tra export `validate_state`/`update_state`/`summarize_state`/`get_state_delta`.
 - `scripts/setup-linux.sh`: tải `freenet`/`fdev` 1.0.0 đã ghim SHA-256 vào `.bin/`.
 
 ## Local Contracts
