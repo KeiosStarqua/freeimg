@@ -5,8 +5,19 @@ import {
   parseCanonicalJson,
 } from './canonical.ts'
 import {
+  PREKEY_BUNDLE_MESSAGE_ID,
+  PREKEY_BUNDLE_SEGMENT,
+  decodePrekeyBundle,
   decryptPrivateMessage,
+  decryptPrivateMessageV2WithStore,
+  prekeyStoreKey,
+  encryptPrivateMessageV2,
+  generatePrekeyPair,
+  isPrivateMessageV2,
+  signPrekeyBundle,
   type KeyPair,
+  type PrekeyBundle,
+  type PrekeyStore,
 } from './crypto.ts'
 import { ProtocolError } from './errors.ts'
 import {
@@ -19,6 +30,7 @@ import {
   buildModerationRecord,
   buildNotificationRecord,
   buildPostState,
+  buildPrekeyBundleRecord,
   buildPrivateMessageRecord,
   buildReleaseState,
   buildSocialEdgeRecord,
@@ -69,6 +81,24 @@ export interface PublishResult {
   bytes: Uint8Array
   state?: Obj
   record?: Obj
+}
+
+export interface PrekeyBundleOptions {
+  bundleSize?: number
+  force?: boolean
+  createdAt?: number
+}
+
+export interface PrekeyBundleResult {
+  bundle: PrekeyBundle
+  record: Obj
+  published: boolean
+}
+
+function checkBundleSize(bundleSize = 10): number {
+  if (!Number.isInteger(bundleSize) || bundleSize < 1 || bundleSize > 64)
+    throw new ProtocolError('INVALID', 'Invalid prekey bundle size')
+  return bundleSize
 }
 
 /** journal/{userId}/YYYY-MM/NNNNN deterministic segment helper. */
@@ -510,28 +540,233 @@ export class FimgurSocial {
 
   // ---- private inbox ----
 
+  async publishPrekeyBundle(
+    key: KeyPair,
+    store: PrekeyStore,
+    opts: PrekeyBundleOptions = {},
+  ): Promise<PrekeyBundleResult> {
+    const bundleSize = checkBundleSize(opts.bundleSize)
+    const existing = await this.readPrekeyRecord(key.publicKeyHex)
+    const revision = (typeof existing?.revision === 'number' ? (existing.revision as number) : 0) + 1
+    const spk = generatePrekeyPair(store, 'spk')
+    const otks = Array.from({ length: bundleSize }, () => generatePrekeyPair(store, 'otk'))
+    const bundle = signPrekeyBundle(key, {
+      spk,
+      otks,
+      createdAt: opts.createdAt ?? Date.now(),
+      revision,
+    })
+    const params = paramsFor.private(key.publicKeyHex, PREKEY_BUNDLE_SEGMENT)
+    const record = buildPrekeyBundleRecord(params, bundle, key)
+    await this.putRecord(params, record)
+    return { bundle, record, published: true }
+  }
+
+  async ensurePrekeyBundle(
+    key: KeyPair,
+    store: PrekeyStore,
+    opts: PrekeyBundleOptions = {},
+  ): Promise<PrekeyBundleResult> {
+    const bundleSize = checkBundleSize(opts.bundleSize)
+    const existingRecord = await this.readPrekeyRecord(key.publicKeyHex)
+    let existing: PrekeyBundle | null = null
+    if (existingRecord) {
+      try {
+        const parsed = decodePrekeyBundle(existingRecord.ciphertext as string)
+        if (parsed.identity === key.publicKeyHex && parsed.revision === existingRecord.revision) {
+          existing = parsed
+        }
+      } catch {
+        existing = null
+      }
+    }
+    const spkPriv = existing ? store.get(prekeyStoreKey(existing.spk.id, 'spk')) : undefined
+    if (!opts.force && existing && existingRecord && spkPriv && spkPriv.length === 32) {
+      const available = existing.otks.filter((o) => {
+        const priv = store.get(prekeyStoreKey(o.id, 'otk'))
+        return !!priv && priv.length === 32
+      })
+      if (available.length === existing.otks.length && available.length >= bundleSize) {
+        return { bundle: existing, record: existingRecord, published: false }
+      }
+      const preserved = available.slice(0, bundleSize)
+      const added = Array.from({ length: bundleSize - preserved.length }, () =>
+        generatePrekeyPair(store, 'otk'),
+      )
+      const bundle = signPrekeyBundle(key, {
+        spk: existing.spk,
+        otks: [...preserved, ...added],
+        createdAt: opts.createdAt ?? Date.now(),
+        revision: existing.revision + 1,
+      })
+      const params = paramsFor.private(key.publicKeyHex, PREKEY_BUNDLE_SEGMENT)
+      const record = buildPrekeyBundleRecord(params, bundle, key)
+      await this.putRecord(params, record)
+      return { bundle, record, published: true }
+    }
+    return this.publishPrekeyBundle(key, store, opts)
+  }
+
+  async readPrekeyBundle(recipientId: string): Promise<PrekeyBundle | null> {
+    const record = await this.readPrekeyRecord(recipientId)
+    if (!record) return null
+    try {
+      const bundle = decodePrekeyBundle(record.ciphertext as string)
+      if (bundle.identity !== recipientId || bundle.revision !== record.revision) return null
+      return bundle
+    } catch {
+      return null
+    }
+  }
+
+  private async readPrekeyRecord(recipientId: string): Promise<Obj | null> {
+    try {
+      const state = await this.read(paramsFor.private(recipientId, PREKEY_BUNDLE_SEGMENT))
+      if (!state) return null
+      const records = state.records as Obj[]
+      return (
+        records.find(
+          (r) =>
+            r.messageId === PREKEY_BUNDLE_MESSAGE_ID &&
+            r.senderId === recipientId &&
+            r.recipientId === recipientId,
+        ) ?? null
+      )
+    } catch {
+      return null
+    }
+  }
+
   async sendPrivateMessage(
     key: KeyPair,
     segment: string,
     input: PrivateMessageInput,
+    opts: { prekeyBundle?: PrekeyBundle } = {},
   ): Promise<PublishResult> {
     const params = paramsFor.private(input.recipientId, segment)
+    if (opts.prekeyBundle) {
+      const messageId = input.messageId ?? randomId()
+      const ciphertext =
+        input.ciphertext ??
+        (() => {
+          if (typeof input.plaintext !== 'string')
+            throw new ProtocolError('INVALID', 'Missing private message plaintext')
+          return encryptPrivateMessageV2(
+            key.secretKey,
+            key.publicKeyHex,
+            input.recipientId,
+            messageId,
+            input.plaintext,
+            opts.prekeyBundle,
+          )
+        })()
+      const record = buildPrivateMessageRecord(params, { ...input, messageId, ciphertext }, key)
+      return this.putRecord(params, record)
+    }
     const record = buildPrivateMessageRecord(params, input, key)
     return this.putRecord(params, record)
+  }
+
+  /** Send v2 (forward-secret) when the recipient has a valid prekey bundle, else legacy v1. */
+  async sendForwardSecretPrivateMessage(
+    key: KeyPair,
+    segment: string,
+    input: PrivateMessageInput,
+  ): Promise<PublishResult> {
+    const messageId = input.messageId ?? randomId()
+    const bundle = await this.readPrekeyBundle(input.recipientId)
+    if (bundle) {
+      return this.sendPrivateMessage(key, segment, { ...input, messageId }, { prekeyBundle: bundle })
+    }
+    return this.sendPrivateMessage(key, segment, { ...input, messageId })
+  }
+
+  private decryptInboxRecords(
+    key: KeyPair,
+    userId: string,
+    records: Obj[],
+    store: PrekeyStore | undefined,
+    consumedOtkIds: Set<string>,
+  ): { record: Obj; plaintext: string }[] {
+    const out: { record: Obj; plaintext: string }[] = []
+    for (const record of records) {
+      if (
+        record.messageId === PREKEY_BUNDLE_MESSAGE_ID &&
+        record.senderId === userId &&
+        record.recipientId === userId
+      ) {
+        continue
+      }
+      const ciphertext = record.ciphertext as string
+      if (isPrivateMessageV2(ciphertext)) {
+        if (!store) continue
+        try {
+          const decrypted = decryptPrivateMessageV2WithStore(key.secretKey, record as any, store, {
+            consume: false,
+          })
+          if (decrypted.consumedOtkId) consumedOtkIds.add(decrypted.consumedOtkId)
+          out.push({ record, plaintext: decrypted.plaintext })
+        } catch {
+          // Skip v2 records whose prekey was consumed/deleted or not addressed to this key.
+        }
+      } else {
+        out.push({ record, plaintext: decryptPrivateMessage(key.secretKey, record as any) })
+      }
+    }
+    return out
+  }
+
+  private async finishConsumedPrekeys(
+    key: KeyPair,
+    userId: string,
+    store: PrekeyStore | undefined,
+    consumedOtkIds: Set<string>,
+  ) {
+    if (!store || key.publicKeyHex !== userId || consumedOtkIds.size === 0) return
+    for (const id of consumedOtkIds) store.delete(prekeyStoreKey(id, 'otk'))
+    try {
+      await this.ensurePrekeyBundle(key, store)
+    } catch {
+      // Best-effort republish; local otk is already consumed.
+    }
   }
 
   async readPrivateInbox(
     key: KeyPair,
     userId: string,
     segment: string,
+    opts: { prekeyStore?: PrekeyStore } = {},
   ): Promise<{ record: Obj; plaintext: string }[]> {
-    const state = await this.read(paramsFor.private(userId, segment))
-    if (!state) return []
-    const records = state.records as Obj[]
-    return records.map((record) => ({
-      record,
-      plaintext: decryptPrivateMessage(key.secretKey, record as any),
-    }))
+    return (await this.readPrivateInboxSegments(key, userId, [segment], opts)).items
+  }
+
+  /** Read and decrypt several inbox segments as one batch so a reused OTK still decrypts. */
+  async readPrivateInboxSegments(
+    key: KeyPair,
+    userId: string,
+    segments: string[],
+    opts: { prekeyStore?: PrekeyStore } = {},
+  ): Promise<{ items: { record: Obj; plaintext: string }[]; segmentsWithMessages: string[] }> {
+    const store = opts.prekeyStore
+    const consumed = new Set<string>()
+    const out: { record: Obj; plaintext: string }[] = []
+    const segmentsWithMessages: string[] = []
+    for (const segment of segments) {
+      let state: Obj | null
+      try {
+        state = await this.read(paramsFor.private(userId, segment))
+      } catch {
+        continue
+      }
+      if (!state) continue
+      const items = this.decryptInboxRecords(key, userId, state.records as Obj[], store, consumed)
+      if (items.length) {
+        segmentsWithMessages.push(segment)
+        out.push(...items)
+      }
+    }
+    await this.finishConsumedPrekeys(key, userId, store, consumed)
+    return { items: out, segmentsWithMessages }
   }
 
   // ---- moderation ----

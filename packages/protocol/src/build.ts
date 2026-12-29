@@ -1,11 +1,15 @@
 // Signed state and record builders for every Fimgur social contract kind.
 import { canonicalBytes, hasOwn } from './canonical.ts'
 import {
+  PREKEY_BUNDLE_MESSAGE_ID,
+  encodePrekeyBundle,
   encryptPrivateMessage,
   sealPrivateCollection,
   signPayload,
   signState,
+  validatePrekeyBundle,
   type KeyPair,
+  type PrekeyBundle,
 } from './crypto.ts'
 import { ProtocolError } from './errors.ts'
 import {
@@ -35,7 +39,7 @@ function assertRecord(p: DecodedParams, record: Obj): Obj {
   return record
 }
 
-function signRecord(record: Obj, key: KeyPair, domain: string): Obj {
+export function signRecord(record: Obj, key: KeyPair, domain: string): Obj {
   const sig = signPayload(key.secretKey, domain, record)
   return { ...record, signature: sig }
 }
@@ -484,7 +488,9 @@ export function buildNotificationRecord(pParams: Uint8Array, input: Notification
 export interface PrivateMessageInput {
   messageId?: string
   recipientId: string
-  plaintext: string
+  plaintext?: string
+  /** Pre-encrypted envelope (v2) for internal SDK use; skips plaintext v1 encryption. */
+  ciphertext?: string
   createdAt?: number
   revision?: number
 }
@@ -495,13 +501,13 @@ export function buildPrivateMessageRecord(pParams: Uint8Array, input: PrivateMes
   if (input.recipientId !== p.args[0]) throw new ProtocolError('INVALID', 'Private message recipient mismatch')
   const messageId = input.messageId ?? randomId()
   const senderId = key.publicKeyHex
-  const ciphertext = encryptPrivateMessage(
-    key.secretKey,
-    senderId,
-    input.recipientId,
-    messageId,
-    input.plaintext,
-  )
+  const ciphertext =
+    input.ciphertext !== undefined
+      ? input.ciphertext
+      : (() => {
+          if (typeof input.plaintext !== 'string') throw new ProtocolError('INVALID', 'Missing private message plaintext')
+          return encryptPrivateMessage(key.secretKey, senderId, input.recipientId, messageId, input.plaintext)
+        })()
   const record = signRecord(
     {
       messageId,
@@ -510,6 +516,28 @@ export function buildPrivateMessageRecord(pParams: Uint8Array, input: PrivateMes
       ciphertext,
       createdAt: input.createdAt ?? Date.now(),
       revision: input.revision ?? 1,
+    },
+    key,
+    SIGNATURE_DOMAINS.privateMessage,
+  )
+  return assertRecord(p, record)
+}
+
+export function buildPrekeyBundleRecord(pParams: Uint8Array, bundle: PrekeyBundle, key: KeyPair): Obj {
+  const p = parseParams(pParams)
+  if (p.kind !== 'private') throw new ProtocolError('INVALID', 'Expected private inbox params')
+  const recipientId = p.args[0]
+  if (key.publicKeyHex !== recipientId || bundle?.identity !== recipientId)
+    throw new ProtocolError('INVALID', 'Prekey bundle can only be published in the owner inbox')
+  const valid = validatePrekeyBundle(bundle)
+  const record = signRecord(
+    {
+      messageId: PREKEY_BUNDLE_MESSAGE_ID,
+      senderId: recipientId,
+      recipientId,
+      ciphertext: encodePrekeyBundle(valid),
+      createdAt: valid.createdAt,
+      revision: valid.revision,
     },
     key,
     SIGNATURE_DOMAINS.privateMessage,

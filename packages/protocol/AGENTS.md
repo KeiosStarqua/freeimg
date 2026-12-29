@@ -13,7 +13,10 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
 - `src/canonical.ts`: canonical JSON/bytes, parse canonical, `withoutSignature`.
 - `src/crypto.ts`: hex/base64url, Ed25519 keypair/sign/verify, sha256/shard,
   blake3 contract key, seal/open private collection (HKDF-SHA256 + AES-256-GCM),
-  encrypt/decrypt private message (Ed25519→X25519 static ECDH + HKDF + AES-GCM).
+  legacy private message v1 (Ed25519→X25519 static ECDH + HKDF + AES-GCM),
+  forward-secret private message v2 (`fimgur.privmsg.v2` envelope, ephemeral +
+  SPK/OTK X3DH, AAD-bound routing), prekey bundle sign/validate/encode,
+  `PrekeyStore` + `MemoryPrekeyStore`.
 - `src/params.ts`: `TAGS`, `CAPS`, `SOCIAL_WASM_CODE_HASH_HEX`,
   `paramsFor.*`, parse/validate params, ID validators, `randomId`,
   `voteShard`, `socialShard(targetType, targetId, relation)`,
@@ -26,7 +29,9 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   encrypted personal lists), `buildReleaseState`, `buildDiscoveryState`,
   `buildJournalEntry`, `buildCommentRecord`, `buildVoteRecord`,
   `buildSocialEdgeRecord` (`relation`), `buildHandleClaim`,
-  `buildNotificationRecord`, `buildPrivateMessageRecord`,
+  `buildNotificationRecord`, `buildPrivateMessageRecord` (optional
+  pre-encrypted `ciphertext`), `buildPrekeyBundleRecord` (owner inbox
+  `prekeys/1`, `messageId: prekey:bundle`), `signRecord`,
   `buildModerationRecord` (`label|report|filter`), `makeRecordLogState`.
 - `src/transport.ts`: `SocialTransport`, `MemorySocialTransport`,
   `FreenetSocialTransport` (PUT/UPDATE/GET trên Freenet websocket, serialize
@@ -36,8 +41,11 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   `get`/`set`/`clear`; ciphertext blob ≤ 12000 base64url chars).
 - `src/social.ts`: `FimgurSocial` client cho toàn bộ flow (publish/update
   post, journal, comment, vote + `readAllVotes`/`readVoteTally`, collection,
-  social edge follow/block/mute, discovery, notification, private message,
-  moderation, release, handle + `resolveHandle`, identity
+  social edge follow/block/mute, discovery, notification, private message
+  (legacy v1 + v2 forwarding with `publishPrekeyBundle`/`ensurePrekeyBundle`/
+  `readPrekeyBundle`/`sendForwardSecretPrivateMessage`,
+  `readPrivateInbox({prekeyStore})` skips prekey bundles and rotates consumed
+  OTKs), moderation, release, handle + `resolveHandle`, identity
   `grantDevice`/`revokeDevice` theo epoch) + `journalSegment`.
 - `src/projections.ts`: `tallyVotes`, `voteShards`, `trendingScore(Milli)`,
   `handleKey`/`resolveHandleClaim`, `discoveryEntryFromPost`,
@@ -56,8 +64,12 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   candidate là đủ vì contract merge CRDT/LWW phía node.
 - Không âm thầm drop record khi state đầy: lỗi `TOO_LARGE` nổi lên cho caller
   chọn segment/shard mới.
-- Private message dùng static ECDH (chưa forward-secret); nâng cấp double
-  ratchet nếu cần threat model mạnh hơn.
+- Private message v1 static ECDH giữ nguyên cho ciphertext cũ/recipient chưa
+  có bundle; v2 forward-secret dùng prekey bundle ký Ed25519 (`fimgur.prekey-bundle.v1`)
+  trong inbox `prekeys/1`, X3DH (SPK + OTK tuỳ chọn + sender static), envelope
+  `b64u('fimgur.privmsg.v2\n' + JSON)` trong field `ciphertext` (không đổi
+  contract schema/Rust), OTK private bị xoá sau khi giải mã và bundle được
+  republish revision+1.
 - User-vault delegate chỉ nhận/trả encrypted envelope do browser mã hoá
   (WebCrypto PBKDF2-SHA256 + AES-256-GCM); không bao giờ gửi seed/passphrase
   thô. Đổi byte wasm delegate làm đổi delegate key (vault đã lưu không đọc lại
@@ -66,7 +78,7 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
 
 ## Work Guidance
 
-- Test: `node --test tests/protocol/protocol.test.ts`.
+- Test: `node --test tests/protocol/protocol.test.ts tests/protocol/forward-secrecy.test.ts`.
 - Peer thật: `node tests/protocol/peer-smoke.ts` (cần binary `freenet`; dùng
   `tools/lab/peer.ts`).
 - Đổi hash wasm: rebuild qua `pueue add --group rust -- bash tools/scripts/contract.sh`,
@@ -75,7 +87,7 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
 
 ## Verification
 
-- `node --test tests/protocol/protocol.test.ts`; `node tests/protocol/peer-smoke.ts`.
+- `node --test tests/protocol/protocol.test.ts tests/protocol/forward-secrecy.test.ts`; `node tests/protocol/peer-smoke.ts`.
 
 ## Child DOX Index
 

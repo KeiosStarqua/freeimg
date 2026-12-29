@@ -52,7 +52,7 @@ export function createSocialTransport(): SocialTransport {
       wasm,
       wasmHash: SOCIAL_WASM_CODE_HASH,
       connect: () => openFreenetWs(url, { timeoutMs: 9000 }),
-      timeoutMs: 45_000,
+      timeoutMs: 90_000,
     })
   }
   return new LoopbackSocialTransport()

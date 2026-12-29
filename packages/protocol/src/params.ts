@@ -1,6 +1,6 @@
 // Contract parameters, limits and ID helpers for the Fimgur social protocol.
 import { canonicalBytes, parseCanonicalJson } from './canonical.ts'
-import { b64uEncode, randomBytes, shardFor } from './crypto.ts'
+import { PREKEY_BUNDLE_SIG_DOMAIN, b64uEncode, randomBytes, shardFor } from './crypto.ts'
 import { ProtocolError } from './errors.ts'
 
 export const SOCIAL_WASM_CODE_HASH_HEX =
@@ -61,6 +61,7 @@ export const SIGNATURE_DOMAINS = Object.freeze({
   socialEdge: 'fimgur.social-edge.v1',
   notification: 'fimgur.notification.v1',
   privateMessage: 'fimgur.private-message.v1',
+  prekeyBundle: PREKEY_BUNDLE_SIG_DOMAIN,
   moderationRecord: 'fimgur.moderation-record.v1',
 })
 

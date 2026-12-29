@@ -20,6 +20,8 @@ import {
 } from '@fimgur/protocol'
 import type { FimgurSocial } from '@fimgur/protocol'
 import { socialClient, isTooLarge } from './transport.ts'
+import { readSentMessages, saveSentMessage } from './outbox.ts'
+import { prekeyStoreFor } from './prekeys.ts'
 import type {
   CollectionEntry,
   CollectionState,
@@ -130,20 +132,24 @@ export async function collectDiscovery(
   return [...seen.values()]
 }
 
-export async function loadFeed(
-  publishers: string[],
-  index: 'latest' | 'trending' | 'top' | 'tag' | 'search' = 'latest',
-  bucket = 'all',
-  limit = 36,
-): Promise<FeedItem[]> {
-  const entries = (await collectDiscovery(publishers, index, bucket))
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, limit)
+function displayOrder(
+  index: 'latest' | 'trending' | 'top' | 'tag' | 'search',
+) {
+  if (index === 'trending' || index === 'top') {
+    return (a: DiscoveryEntry, b: DiscoveryEntry) =>
+      b.scoreEstimate - a.scoreEstimate || b.createdAt - a.createdAt
+  }
+  return (a: DiscoveryEntry, b: DiscoveryEntry) => b.createdAt - a.createdAt
+}
+
+async function verifyEntries(entries: DiscoveryEntry[], limit: number): Promise<FeedItem[]> {
   const blocked = new Set(loadBlocked())
+  const muted = new Set(loadMuted())
   const social = socialClient()
   const out: FeedItem[] = []
   for (const entry of entries) {
-    if (blocked.has(entry.authorId)) continue
+    if (out.length >= limit) break
+    if (blocked.has(entry.authorId) || muted.has(entry.authorId)) continue
     try {
       const state = (await social.readPost(entry.authorId, entry.postId)) as unknown as PostState | null
       if (!state || state.status !== 'active' || state.visibility !== 'public') continue
@@ -153,6 +159,63 @@ export async function loadFeed(
     }
   }
   return out
+}
+
+export async function loadFeed(
+  publishers: string[],
+  index: 'latest' | 'trending' | 'top' | 'tag' | 'search' = 'latest',
+  bucket = 'all',
+  limit = 36,
+): Promise<FeedItem[]> {
+  const entries = (await collectDiscovery(publishers, index, bucket)).sort(displayOrder(index))
+  return verifyEntries(entries, limit)
+}
+
+/** Search via search-index buckets when an indexer published them, else null. */
+export async function searchIndexFeed(
+  publishers: string[],
+  query: string,
+  limit = 36,
+): Promise<FeedItem[] | null> {
+  const tokens = [...new Set(
+    query
+      .toLowerCase()
+      .split(/[^a-z0-9_-]+/)
+      .filter((t) => /^[a-z0-9_-]{1,32}$/.test(t)),
+  )].slice(0, 6)
+  if (!tokens.length) return []
+  const social = socialClient()
+  const matches = new Map<string, { entry: DiscoveryEntry; hits: Set<string>; publisher: string }>()
+  let indexFound = false
+  for (const publisher of [...new Set(publishers)]) {
+    for (const token of tokens) {
+      try {
+        const state = (await social.readDiscoveryIndex(
+          discoveryParams('search', publisher, token),
+        )) as unknown as DiscoveryState | null
+        if (!state) continue
+        indexFound = true
+        for (const entry of state.entries) {
+          const key = `${entry.authorId}/${entry.postId}`
+          const current = matches.get(key)
+          // Keep one entry per post from the publisher with the most token hits.
+          if (!current) matches.set(key, { entry, hits: new Set([token]), publisher })
+          else if (current.publisher === publisher) {
+            current.hits.add(token)
+            if (entry.scoreEstimate > current.entry.scoreEstimate) current.entry = entry
+          }
+        }
+      } catch {
+        // One publisher/token being offline must not hide the rest.
+      }
+    }
+  }
+  if (!indexFound) return null
+  const entries = [...matches.values()]
+    .filter((m) => m.hits.size === tokens.length)
+    .map((m) => m.entry)
+    .sort((a, b) => b.createdAt - a.createdAt)
+  return verifyEntries(entries, limit)
 }
 
 export function findEntry(entries: DiscoveryEntry[], authorId: string, postId: string) {
@@ -509,8 +572,9 @@ export async function saveCollectionPlain(
   await socialClient().putDocument(params, state)
   saveCollectionSummary(key.publicKeyHex, {
     id: collectionId,
-    name: input.visibility === 'private' ? input.name : input.name,
+    name: input.name,
     visibility: input.visibility,
+    ...(input.description ? { description: input.description } : {}),
   })
   if (recordJournal) await appendJournalSafe(key, 'collection.updated', postRef(key.publicKeyHex, collectionId))
   return state as unknown as CollectionState
@@ -601,13 +665,15 @@ export async function sendPrivateMessageBestEffort(
   let lastError: unknown
   for (const segment of [monthSegment(0, 1), monthSegment(0, 2), monthSegment(0, 3)]) {
     try {
-      const result = await social.sendPrivateMessage(key, segment, { recipientId, plaintext: plaintext.trim() })
+      const result = await social.sendForwardSecretPrivateMessage(key, segment, { recipientId, plaintext: plaintext.trim() })
+      const record = result.record as unknown as PrivateMessageRecord
+      saveSentMessage(key, record, plaintext.trim())
       await sendNotificationBestEffort(key, {
         recipientId,
         type: 'message',
         targetId: key.publicKeyHex,
       })
-      return result.record as unknown as PrivateMessageRecord
+      return record
     } catch (e) {
       lastError = e
       if (!isTooLarge(e)) throw e
@@ -616,17 +682,23 @@ export async function sendPrivateMessageBestEffort(
   throw lastError
 }
 
+export function readOwnSentMessages(key: KeyPair) {
+  return readSentMessages(key)
+}
+
 export async function readOwnMessages(key: KeyPair, userId: string) {
   const social = socialClient()
   const seen = new Map<string, { record: PrivateMessageRecord; plaintext: string }>()
-  for (const segment of recentSegments(6)) {
-    try {
-      const items = await social.readPrivateInbox(key, userId, segment)
-      for (const item of items) {
-        const record = item.record as unknown as PrivateMessageRecord
-        seen.set(`${record.senderId}/${record.messageId}`, { record, plaintext: item.plaintext })
-      }
-    } catch {}
+  try {
+    const { items } = await social.readPrivateInboxSegments(key, userId, recentSegments(6), {
+      prekeyStore: prekeyStoreFor(userId),
+    })
+    for (const item of items) {
+      const record = item.record as unknown as PrivateMessageRecord
+      seen.set(`${record.senderId}/${record.messageId}`, { record, plaintext: item.plaintext })
+    }
+  } catch {
+    // Offline/failed segments keep whatever was already read; UI reports empty inbox.
   }
   return [...seen.values()].sort((a, b) => b.record.createdAt - a.record.createdAt)
 }

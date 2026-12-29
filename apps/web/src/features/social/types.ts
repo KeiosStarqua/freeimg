@@ -183,4 +183,5 @@ export interface CollectionSummary {
   id: string
   name: string
   visibility: 'public' | 'unlisted' | 'private'
+  description?: string
 }

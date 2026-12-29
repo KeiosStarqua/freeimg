@@ -214,12 +214,31 @@ tránh float trong canonical JSON). Indexer ký state bằng key publisher; bấ
 ai có thể chạy publisher/indexer riêng. Client verify Post contract khi mở bài
 và có thể đọc nhiều indexer.
 
-Trending gợi ý (`projections.ts`):
+Trending gợi ý (`projections.ts`) và công thức `apps/indexer` dùng khi publish:
 
 ```
-score = (upvotes - downvotes + 0.5 * comments) / (ageHours + 2)^1.3
-scoreEstimate = round(max(0, score) * 1000)
+trendingScore = (upvotes - downvotes + 0.5 * comments) / (ageHours + 2)^1.3
+scoreEstimate(trending) = round(max(0, trendingScore) * 1000)
+scoreEstimate(top) = round(max(0, upvotes - downvotes + 0.5 * comments) * 1000)
 ```
+
+`apps/indexer` là daemon Node độc lập (cấu hình key publisher, danh sách
+`source` publisher/key và peer Freenet): đọc `latest` index của từng source,
+verify `Post` contract, đếm comment + đọc đủ vote shard, rồi publish state đã
+ký dưới key publisher của chính nó:
+
+- `latest` bucket `all`, `trending` bucket `all`, `top` bucket `all`;
+- `tag` bucket `<tag>` cho từng tag của post;
+- `search` bucket `<token>` cho token lowercase `[a-z0-9_-]{1,32}` của title +
+  tags.
+
+Client tự sắp xếp `latest`/`tag`/`search` theo `createdAt` giảm dần, còn
+`trending`/`top` theo `scoreEstimate` giảm dần; mọi entry vẫn được verify bằng
+cách đọc Post state trước khi hiển thị. Indexer cắt bớt entry (và retry) khi
+state vượt cap 512 KiB hoặc khi gặp `TOO_LARGE`; index không đổi thì không tăng
+revision. Web đọc index của own identity + identity đang follow + publisher
+cấu hình trong Settings, nên chạy indexer là tùy chọn nhưng cho ranking/
+search xuyên nhiều publisher.
 
 Projection bổ sung: `sortComments` hỗ trợ `new|old|top|best` (best dùng Wilson
 lower bound 95% qua `bestCommentScore`), `extractMentions` parse
@@ -242,12 +261,45 @@ Record: `{messageId, senderId, recipientId, ciphertext, createdAt, revision,
 signature}`; `recipientId == params.userId`; ciphertext base64url ≤ 100000 ký
 tự; merge key = `senderId/messageId`.
 
-Mã hoá (`encryptPrivateMessage` / `decryptPrivateMessage`): Ed25519 key
-chuyển sang X25519 (`ed25519.utils.toMontgomery*`), static ECDH sender↔recipient,
-HKDF-SHA256 (salt = sha256 hai pubkey sort, info gắn messageId), AES-256-GCM
-nonce 12 B, AAD gắn sender/recipient/messageId. Cả người gửi và người nhận
-đều giải mã được; người thứ ba không. Giới hạn: static ECDH chưa có forward
-secrecy — nâng lên double ratchet nếu threat model yêu cầu.
+Mã hoá legacy v1 (`encryptPrivateMessage` / `decryptPrivateMessage`): Ed25519
+key chuyển sang X25519 (`ed25519.utils.toMontgomery*`), static ECDH
+sender↔recipient, HKDF-SHA256 (salt = sha256 hai pubkey sort, info gắn
+messageId), AES-256-GCM nonce 12 B, AAD gắn sender/recipient/messageId. Cả
+người gửi và người nhận đều giải mã được; người thứ ba không. v1 vẫn được
+chấp nhận và được dùng làm fallback khi recipient chưa có prekey bundle.
+
+**Forward-secret v2 (`encryptPrivateMessageV2` / `decryptPrivateMessageV2WithStore`)**
+không đổi schema contract (ciphertext vẫn là base64url ≤ 100000 ký tự):
+
+- Prekey bundle do recipient publish trong chính `private` inbox của mình, segment
+  `prekeys/1`, record `messageId = "prekey:bundle"`, `senderId = recipientId =
+  owner`, `ciphertext = b64u(canonical JSON bundle)`. Bundle:
+  `{v:1, identity, spk:{id,pub}, otks:[{id,pub}...], createdAt, revision,
+  signature}` (≤ 64 OTK; `pub` là X25519 32 B base64url; `signature` là Ed25519
+  domain `fimgur.prekey-bundle.v1`). Record được ký bởi `owner` như record
+  private bình thường; `readPrekeyBundle` verify cả hai chữ ký. Bundle đổi bằng
+  record cùng `messageId` với `revision` tăng dần.
+- Envelope v2 = base64url của UTF-8 `"fimgur.privmsg.v2\n"` + JSON
+  `{v:2, spkId, otkId?, epk, nonce, ct}` (`epk` là X25519 ephemeral 32 B,
+  `nonce` 12 B, `ct` AES-256-GCM). Key = HKDF-SHA256(
+  `DH(ephemeral, spkPub) || DH(ephemeral, otkPub)? || DH(senderStatic, spkPub)`,
+  salt = sha256(sorted(sender,recipient) + `|spkId|otkId`, info =
+  `Fimgur/v2/private-message/${messageId}`, 32 B); AAD gắn domain v2 +
+  sender/recipient/messageId + spkId + otkId + epk. Ephemeral private key bị
+  huỷ ngay sau khi mã hoá.
+- Sender đọc bundle recipient; nếu có chọn OTK theo
+  `sha256("otk:" + senderId + ":" + messageId)[0] % otks.length`, nếu không có
+  bundle thì fallback v1. Recipient dùng `PrekeyStore` cục bộ (`MemoryPrekeyStore`,
+  web localStorage, CLI file mode 0600) để giữ private prekeys; xoá private OTK
+  sau khi giải mã batch thành công và republish bundle đã bỏ OTK đó (top-up về
+  `bundleSize`). `readPrivateInboxSegments` giải mã nhiều segment trong một batch
+  để tin nhắn dùng cùng OTK vẫn đọc được.
+- Web lưu bản gửi đã giải mã trong outbox mã hoá bằng chính identity key
+  (`sealPrivateCollection` với collection `outbox`), không ghi plaintext ra
+  localStorage. CLI dùng `FilePrekeyStore` cạnh key file.
+- Giới hạn: prekey private chỉ nằm trên thiết bị đã publish bundle (không đồng
+  bộ đa thiết bị); OTK chọn best-effort có thể trùng khi nhiều client gửi trước
+  khi recipient republish; v1 legacy không có forward secrecy.
 
 ### 2.12 moderation
 
@@ -321,22 +373,48 @@ Identity key được mã hoá trong browser rồi lưu trong Freenet delegate
   contract chỉ đọc được vault của chính nó.
 - Browser (`apps/web`) tạo envelope
   `{v:1,kdf:{alg:"pbkdf2-sha256",iterations:310000,salt},cipher:{alg:"aes-256-gcm",nonce,ciphertext}}`
-  từ passphrase (PBKDF2-SHA256 + AES-256-GCM qua WebCrypto), base64url toàn bộ
-  rồi mới gửi delegate; seed/passphrase thô không rời browser. Payload chứa
-  Ed25519 seed và device key seeds (nếu có).
+  (PBKDF2-SHA256 + AES-256-GCM qua WebCrypto), base64url toàn bộ rồi mới gửi
+  delegate; seed/secret thô không rời browser. Payload chứa Ed25519 seed và
+  device key seeds (nếu có). Vault mới dùng chính recovery key (secret 32 B)
+  làm passphrase để `create()` một click không cần đặt mật khẩu; vault cũ có
+  passphrase vẫn unlock được (`unlock` thử passphrase trực tiếp rồi thử dạng
+  base64url/hex của recovery key). Khi chưa có vault, web dùng guest key trong
+  bộ nhớ (không lưu bền) để upload thử; lưu identity sẽ dùng lại đúng key đó.
 - Website container dùng delegate (`VaultDelegate` client trong
   `packages/protocol/src/vault.ts`); dev loopback dùng localStorage cùng định
   dạng ciphertext. Đổi byte wasm delegate làm đổi delegate key → vault cũ
   không đọc lại được: coi artifact là frozen.
 
-## 6. Chưa triển khai trong đợt này
+## 6. Trạng thái triển khai và giới hạn còn lại
 
-Contract logic, SDK, vault delegate và web UI đã có; các lớp sau chưa nằm
-trong repo:
+Đã có trong repo:
 
-- `apps/indexer` daemon thu thập event, verify, tính ranking và publish index
-  (web hiện tự publish/đọc discovery index theo từng identity và publisher
-  local được follow/cấu hình).
-- `FreeMedia Keeper` (manifest tracking, shard health, republish, backup).
-- CLI commands cho social flow.
-- Multi-peer stress test và tuning cap thực tế trên nhiều Freenet peer.
+- Contract/WASM + SDK cho 13 kind, user-vault delegate và web SPA đầy đủ
+  (identity + avatar/banner, post/comment/vote, collection/bookmark, social
+  graph, notification, forward-secret private inbox + outbox cục bộ, moderation,
+  release registry, discovery/search/top/trending).
+- `apps/indexer`: daemon thu thập `latest` từ nguồn cấu hình, verify post, đọc
+  vote/comment, tính `scoreEstimate` và publish `latest/trending/top/tag/search`
+  index ký bằng publisher key riêng.
+- `apps/cli`: upload/download, social flow đầy đủ (identity, post, comment,
+  vote, follow/mute/block/tag, handle, collection/bookmark, message/inbox với
+  `FilePrekeyStore`, notification, moderation, search) và FreeMedia Keeper
+  (`track/list/check/repair/backup/daemon`).
+- `packages/media/src/keeper.ts`: Keeper core (manifest tracking, probe shard
+  health, repair, backup có manifest checksum).
+- `tests/protocol/stress.ts`: stress test 2 peer cô lập, 3 client đồng thời,
+  merge, vote 30 người/28 shard, discovery gần cap (497 KB / 512 KiB), private
+  inbox, moderation, collection, release; đo timing/state size.
+
+Giới hạn còn lại:
+
+- Keeper chưa có restore từ backup; `daemon` là tiến trình người dùng tự chạy,
+  không tự cài service.
+- Prekey v2 chỉ lưu trên thiết bị đã publish bundle (chưa sync đa thiết bị);
+  chọn OTK best-effort; tin legacy v1 không forward-secret.
+- Stress mới chạy 2 peer local cô lập, chưa test nhiều peer qua mạng thật,
+  network partition hoặc replication state sát cap; cap thực tế chưa được tinh
+  chỉnh toàn mạng.
+- Website container cần kiểm thử click-through trong iframe Freenet thật sau
+  mỗi lần publish; delegate chỉ nhận `MessageOrigin::WebApp` nên ngoài shell
+  Freenet sẽ bị từ chối (đúng thiết kế).

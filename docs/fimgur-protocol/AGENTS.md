@@ -9,8 +9,8 @@ riêng tư, discovery index và các giới hạn.
 ## Ownership
 
 - `Fimgur-Protocol-v1.md`: nguồn sự thật về params, state schema, signature,
-  merge, caps, sharding, encryption, URL routes, user-vault delegate và phần
-  chưa triển khai.
+  merge, caps, sharding, encryption (kể cả private message v2 prekey),
+  URL routes, user-vault delegate và trạng thái/giới hạn triển khai.
 
 ## Local Contracts
 
