@@ -5,6 +5,7 @@ import {
   FimgurSocial,
   MemorySocialTransport,
   canonicalBytes,
+  generateKeyPair,
   keyPairFromSeed,
   paramsFor,
   parseParams,
@@ -383,4 +384,35 @@ test('indexer reduces entries when a discovery state exceeds the size cap', asyn
   const latestPub = summary.published.find((p) => p.index === 'latest' && p.bucket === 'all')
   assert.ok(latestPub)
   assert.equal(latestPub.entries, count)
+})
+
+test('indexer publishes popular bucket ranked by view count', async () => {
+  const { social, now, alice, bob, publisher } = await makeWorld()
+  const a1 = postRef(alice.publicKeyHex, 'a1')
+  const b2 = postRef(bob.publicKeyHex, 'b2')
+  for (let i = 0; i < 3; i++) await social.recordView(generateKeyPair(), a1)
+  await social.recordView(generateKeyPair(), b2)
+  // Replaying the same viewId does not inflate the count.
+  const viewer = generateKeyPair()
+  const first = await social.recordView(viewer, b2, { viewedAt: 1000 })
+  await social.recordView(viewer, b2, { viewId: first.viewId, viewedAt: 1000 })
+
+  const summary = await runIndexerOnce({
+    social,
+    publisherKey: publisher,
+    sources: [alice.publicKeyHex, bob.publicKeyHex],
+    now,
+  })
+  assert.deepEqual(summary.errors, [])
+  const popular = await social.readDiscoveryIndex(
+    paramsFor.discovery('top', publisher.publicKeyHex, 'popular', '00'),
+  )
+  assert.ok(popular)
+  const entries = popular.entries as Obj[]
+  assert.deepEqual(entries.map((e) => e.postId), ['a1', 'b2'])
+  assert.equal(entries[0].scoreEstimate, 3000)
+  assert.equal(entries[1].scoreEstimate, 2000)
+  assert.ok(summary.published.some((p) => p.index === 'top' && p.bucket === 'popular'))
+  const tally = await social.readViewCount(a1)
+  assert.equal(tally.count, 3)
 })

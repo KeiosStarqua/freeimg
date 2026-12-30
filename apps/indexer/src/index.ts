@@ -81,6 +81,7 @@ interface IndexedPost {
   up: number
   down: number
   comments: number
+  views: number
   trendingScore: number
   topScore: number
 }
@@ -164,16 +165,24 @@ function sameEntries(a: unknown, b: unknown): boolean {
 export async function indexerClient({
   peerPort = 7509,
   wasmPath,
-}: { peerPort?: number | string; wasmPath?: string } = {}): Promise<IndexerClient> {
+  viewWasmPath,
+}: { peerPort?: number | string; wasmPath?: string; viewWasmPath?: string } = {}): Promise<IndexerClient> {
   const path =
     wasmPath ??
     fileURLToPath(
       new URL('../../../packages/contract-artifacts/dist/fimgur-social-object.wasm', import.meta.url),
     )
+  const viewPath =
+    viewWasmPath ??
+    fileURLToPath(
+      new URL('../../../packages/contract-artifacts/dist/fimgur-view-object.wasm', import.meta.url),
+    )
   const wasm = new Uint8Array(await readFile(path))
+  const viewWasm = new Uint8Array(await readFile(viewPath))
   const port = Number(peerPort)
   const transport = new FreenetSocialTransport({
     wasm,
+    viewWasm,
     connect: () => openFreenetWs(`ws://127.0.0.1:${port}/v1/contract/command`, { timeoutMs: 9000 }),
     timeoutMs: 30_000,
   })
@@ -331,6 +340,7 @@ export async function runIndexerOnce(options: IndexerOptions): Promise<IndexerSu
     let up = 0
     let down = 0
     let comments = 0
+    let views = 0
     if (computeTallies) {
       try {
         const tally = await social.readVoteTally(postRef(v.authorId, v.postId))
@@ -369,11 +379,16 @@ export async function runIndexerOnce(options: IndexerOptions): Promise<IndexerSu
         errors.push({ stage: 'comments', authorId: v.authorId, postId: v.postId, message: errorMessage(failure) })
       }
       comments = [...records.values()].filter((r) => r.deleted !== true).length
+      try {
+        views = (await social.readViewCount(postRef(v.authorId, v.postId))).count
+      } catch (e) {
+        errors.push({ stage: 'views', authorId: v.authorId, postId: v.postId, message: errorMessage(e) })
+      }
     }
     const ageHours = Math.max(0, now - v.createdAt) / HOUR_MS
     const trendingScore = trendingScoreMilli(up, down, comments, ageHours)
     const topScore = Math.max(0, Math.round((up - down + 0.5 * comments) * 1000))
-    return { ...v, up, down, comments, trendingScore, topScore }
+    return { ...v, up, down, comments, views, trendingScore, topScore }
   })
 
   items.sort((a, b) => compareKeys(keyOf(a.authorId, a.postId), keyOf(b.authorId, b.postId)))
@@ -395,6 +410,14 @@ export async function runIndexerOnce(options: IndexerOptions): Promise<IndexerSu
     { index: 'latest', bucket: 'all', items, score: (p) => p.trendingScore, compare: newest },
     { index: 'trending', bucket: 'all', items, score: (p) => p.trendingScore, compare: trendingCompare },
     { index: 'top', bucket: 'all', items, score: (p) => p.topScore, compare: topCompare },
+    // Popular bucket under index 'top': scoreEstimate = viewCount * 1000.
+    {
+      index: 'top',
+      bucket: 'popular',
+      items: items.filter((p) => p.views > 0),
+      score: (p) => p.views * 1000,
+      compare: byScore((p) => p.views),
+    },
   ]
 
   const tagSet = new Set<string>()
