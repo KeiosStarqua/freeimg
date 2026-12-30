@@ -11,6 +11,7 @@ import {
   type SocialTransport,
 } from '@fimgur/protocol'
 import wasm from '@fimgur/contract-artifacts/fimgur-social-object.wasm'
+import wasmView from '@fimgur/contract-artifacts/fimgur-view-object.wasm'
 
 function token(): string {
   return document.querySelector<HTMLMetaElement>('meta[name="fimgur-token"]')?.content || ''
@@ -51,6 +52,7 @@ export function createSocialTransport(timeoutMs = 90_000): SocialTransport {
     return new FreenetSocialTransport({
       wasm,
       wasmHash: SOCIAL_WASM_CODE_HASH,
+      viewWasm: wasmView,
       connect: () => openFreenetWs(url, { timeoutMs: 9000 }),
       timeoutMs,
     })

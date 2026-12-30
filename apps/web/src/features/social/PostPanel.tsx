@@ -5,6 +5,7 @@ import {
   ArrowsClockwise,
   BookmarkSimple,
   ChatCircle,
+  Eye,
   Folders,
   ImageSquare,
   PaperPlaneTilt,
@@ -62,6 +63,12 @@ import {
   voteTargetForPost,
 } from './store.ts'
 import { friendlySocialError, socialClient } from './transport.ts'
+import {
+  fetchViewCount,
+  flushPendingViews,
+  formatViewCount,
+  recordPostView,
+} from './views.ts'
 import { loadPendingComments, removePendingComment, savePendingComment } from './vault.ts'
 import type { ModerationSummary } from '@fimgur/protocol'
 import type {
@@ -96,6 +103,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
   const [ownVote, setOwnVote] = useState<-1 | 0 | 1>(0)
   const [tally, setTally] = useState<{ up: number; down: number; net: number; voters: number } | null>(null)
   const [tallyLoading, setTallyLoading] = useState(false)
+  const [viewCount, setViewCount] = useState<number | null>(null)
   const [bookmarked, setBookmarked] = useState(false)
   const [following, setFollowing] = useState(false)
   const [muted, setMuted] = useState(false)
@@ -296,6 +304,26 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     window.addEventListener('online', retry)
     return () => window.removeEventListener('online', retry)
   }, [postId])
+
+  useEffect(() => {
+    void flushPendingViews()
+  }, [])
+
+  useEffect(() => {
+    if (!post || post.status === 'deleted') return
+    recordPostView(targetId)
+  }, [targetId, post?.status])
+
+  useEffect(() => {
+    let alive = true
+    setViewCount(null)
+    fetchViewCount(targetId).then((count) => {
+      if (alive) setViewCount(count)
+    })
+    return () => {
+      alive = false
+    }
+  }, [targetId, refresh])
 
   useEffect(() => {
     let alive = true
@@ -583,14 +611,14 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                   <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '38%' }} />
                 </div>
               </div>
-              <div className="f-skeleton f-skeleton-line" style={{ width: '72%', height: 20 }} />
+              <div className="f-skeleton f-skeleton-line f-skeleton-line--title" style={{ width: '72%' }} />
               <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '92%' }} />
               <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '64%' }} />
             </div>
           </div>
           <div className="f-card f-comments f-col">
             <div className="f-skeleton f-skeleton-line" style={{ width: '26%' }} />
-            <div className="f-skeleton f-skeleton-line" style={{ width: '100%', height: 76 }} />
+            <div className="f-skeleton f-skeleton-line f-skeleton-line--block" />
             <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '82%' }} />
           </div>
         </div>
@@ -828,6 +856,15 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                   'Load vote tally'
                 )}
               </button>
+              {viewCount !== null && (
+                <span
+                  className="f-meta f-post-views"
+                  aria-label={`${viewCount} view${viewCount === 1 ? '' : 's'}`}
+                >
+                  <Eye size={14} aria-hidden="true" /> {formatViewCount(viewCount)} view
+                  {viewCount === 1 ? '' : 's'}
+                </span>
+              )}
               {!tally && (
                 <span className="f-meta">Tallies are read from all vote shards, never estimated.</span>
               )}
