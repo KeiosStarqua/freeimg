@@ -14,8 +14,9 @@ Pinned world: `Freeimg-Design-System-v1.md` (v1.0) with canonical DTCG tokens in
 ## Layout & surfaces
 
 - Shell: sticky 64px canvas header with border-bottom; sticky 264px canvas sidebar with grouped 44px nav links (iris-tint full-radius active state) and bottom identity card; main max 1600px, 24–32px padding. Mobile ≤960px: sidebar hidden, bottom 4-item nav (Explore/Upload/Uploads/Settings), mobile search icon, safe-area padding.
-- Gallery: 1/2/3/4/5 columns by width (420/768/1150/1500px), 4:3 media frames, 14px cards, hover border control + slight image scale; skeleton grid while reading discovery indexes.
-- Page pattern: title 28px tactical bold, secondary subtitle max 68ch, row actions (Refresh), toolbar with segmented sort + topic chips. No eyebrow/kicker labels.
+- Gallery: Explore is the lead surface — compact header (title 36px desktop, segmented Latest/Top/Popular pill + pill Refresh, icon-only under 640px), chromatic topic chip rail (accent tokens, horizontally scrollable on mobile, wraps on desktop), 4-card lead row (16:10 media; 2×2 from 700px, 4 across from 1280px, horizontal snap shelf below) then a 1–5 column masonry preserving clamped real media aspect ratio; hairline-bordered 14px frames lift with soft shadow and 1.04 image scale on hover. Other galleries keep 1/2/3/4/5 columns (420/768/1150/1500px) with 4:3 frames; gradient placeholders use deterministic accent pairs while loading, avatars use accent-tinted initials, skeletons match the masonry.
+- Page pattern: title 28px tactical bold (Explore 36px desktop), secondary subtitle max 68ch, row actions (Refresh), toolbar with segmented sort + topic chips. No eyebrow/kicker labels.
+- Header atmosphere: a soft, non-blurred radial accent wash sits behind the Explore header (brand + pink at low mix), clipped to the page column.
 - Post detail: 2-column desktop — media column (~65%) with comments below the media; right rail (320–400px) with author/follow, title, description, tags, vote/action controls and tally. Media is full-bleed inside its card; mobile stacks media → info → comments.
 - Profile: banner cover (140–220px) + avatar (96px) + identity text/actions; posts grid with verified count; activity log in disclosure.
 - Messages: two-pane inbox (conversation list 240–300px + thread) with left/right bubbles, encrypted outbox sent copies, composer with hint; mobile stacks.
@@ -26,4 +27,4 @@ Pinned world: `Freeimg-Design-System-v1.md` (v1.0) with canonical DTCG tokens in
 
 ## Token contract
 
-Never hardcode raw hex in components; consume `--f-*` semantic variables from `@freeimg/design-tokens` (`tokens.css` / `tokensCss`). Theme choice stored locally under `freeimg.theme.v1`; first visit follows `prefers-color-scheme`. UI primitives come through `@freeimg/ui` adapter (`src/features/ui/components.tsx`), Phosphor icons only, focus ring 2px token `--f-focus` with 2px offset.
+Never hardcode raw hex in components; consume `--f-*` semantic variables from `@freeimg/design-tokens` (`tokens.css` / `tokensCss`). Discovery adds six decorative accent tokens (`accentBlue`, `accentViolet`, `accentPink`, `accentAmber`, `accentCyan`, `accentGreen`) for topic chips, gradient placeholders and avatar accents only — status states keep `success`/`warning`/`error`/`info`. Theme choice stored locally under `freeimg.theme.v1`; first visit follows `prefers-color-scheme`. UI primitives come through `@freeimg/ui` adapter (`src/features/ui/components.tsx`), Phosphor icons only, focus ring 2px token `--f-focus` with 2px offset.

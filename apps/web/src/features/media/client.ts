@@ -13,9 +13,9 @@ function makeClient(connections = 1) {
   })
 }
 
-/** Lazy browser FreeMedia client for browsing; separate transport from uploads. */
+/** Lazy browser FreeMedia client for browsing; a small pool so grid thumbnails fetch in parallel. */
 export function mediaClient(): FreeMedia {
-  if (!client) client = makeClient()
+  if (!client) client = makeClient(12)
   return client
 }
 

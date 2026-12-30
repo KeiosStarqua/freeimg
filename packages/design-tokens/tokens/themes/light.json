@@ -16,6 +16,12 @@
       "warning": { "$type": "color", "$value": "#925800" },
       "error": { "$type": "color", "$value": "#B4233B" },
       "info": { "$type": "color", "$value": "#1758AE" },
+      "accentBlue": { "$type": "color", "$value": "#1E5FD0" },
+      "accentViolet": { "$type": "color", "$value": "#5B3FD6" },
+      "accentPink": { "$type": "color", "$value": "#B02A73" },
+      "accentAmber": { "$type": "color", "$value": "#965800" },
+      "accentCyan": { "$type": "color", "$value": "#0B6E76" },
+      "accentGreen": { "$type": "color", "$value": "#0E7A49" },
       "focus": { "$type": "color", "$value": "#5944C8" }
     }
   }

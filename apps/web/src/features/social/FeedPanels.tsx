@@ -2,9 +2,16 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   ArrowsClockwise,
   BookmarkSimple,
+  Camera,
+  Cat,
   Compass,
+  GameController,
+  Leaf,
   MagnifyingGlass,
+  Palette,
   ShieldWarning,
+  Smiley,
+  SquaresFour,
   TrendUp,
   UserCircle,
   Users,
@@ -92,6 +99,15 @@ async function moderateFeed(items: FeedItem[]): Promise<FeedItem[]> {
 
 const TOPICS = ['photography', 'art', 'anime', 'memes', 'gaming', 'nature'] as const
 
+const TOPIC_CHIPS: { tag: string; label: string; icon: ReactNode }[] = [
+  { tag: 'photography', label: 'Photography', icon: <Camera size={16} aria-hidden="true" /> },
+  { tag: 'art', label: 'Art', icon: <Palette size={16} aria-hidden="true" /> },
+  { tag: 'anime', label: 'Anime', icon: <Cat size={16} aria-hidden="true" /> },
+  { tag: 'memes', label: 'Memes', icon: <Smiley size={16} aria-hidden="true" /> },
+  { tag: 'gaming', label: 'Gaming', icon: <GameController size={16} aria-hidden="true" /> },
+  { tag: 'nature', label: 'Nature', icon: <Leaf size={16} aria-hidden="true" /> },
+]
+
 function FeedSkeleton() {
   return <PostGridSkeleton count={8} />
 }
@@ -158,10 +174,19 @@ export function ExplorePanel() {
   const session = useSession()
   const ownId = ownDiscoveryPublisher(session)
   const publishers = useMemo(() => knownPublishers(ownId), [ownId])
-  const [sort, setSort] = useState<'latest' | 'top'>('latest')
+  const [sort, setSort] = useState<'latest' | 'top' | 'popular'>('latest')
   const feed = useLoad(
     async () => {
       const load = async (readOptions?: { timeoutMs: number; budgetMs: number }) => {
+        if (sort === 'popular') {
+          const discovery = await loadFeed(publishers, 'top', 'popular', 36, readOptions)
+          return moderateFeed(
+            discovery.sort(
+              (a, b) =>
+                b.entry.scoreEstimate - a.entry.scoreEstimate || b.post.createdAt - a.post.createdAt,
+            ),
+          )
+        }
         const [discovery, global] = await Promise.all([
           loadFeed(publishers, sort, 'all', 36, readOptions),
           loadGlobalFeed(48, 2, readOptions),
@@ -188,52 +213,120 @@ export function ExplorePanel() {
     [publishers.join(','), sort],
     [] as FeedItem[],
   )
+  const posts = feed.data.map((f) => f.post)
+  const viewCounts = useMemo(() => {
+    if (sort !== 'popular') return undefined
+    const counts: Record<string, number> = {}
+    for (const item of feed.data) {
+      counts[item.post.authorId + '/' + item.post.postId] = Math.round(item.entry.scoreEstimate / 1000)
+    }
+    return counts
+  }, [feed.data, sort])
+  // A lead row gives the first screen an editorial rhythm; smaller feeds stay in the compact masonry.
+  const leadCount = posts.length >= 6 ? 4 : 0
+  const lead = leadCount ? posts.slice(0, leadCount) : []
+  const rest = leadCount ? posts.slice(leadCount) : posts
+  const initialLoading = feed.loading && posts.length === 0
   return (
-    <FeedShell
-      title="Explore"
-      subtitle="Public posts from the global public feed, the publishers you follow and your own identity."
-      loading={feed.loading}
-      error={feed.error}
-      onRefresh={feed.refresh}
-      extra={
-        <div className="f-toolbar">
-          <div className="f-segmented" role="group" aria-label="Sort posts">
+    <section className="f-page f-explore" aria-labelledby="f-feed-title">
+      <div className="f-explore-head">
+        <div className="f-explore-top">
+          <h1 id="f-feed-title" className="f-page-title">Explore</h1>
+          <div className="f-explore-actions">
+            <div className="f-segmented" role="group" aria-label="Sort posts">
+              <button
+                type="button"
+                className="f-segment"
+                aria-pressed={sort === 'latest'}
+                onClick={() => setSort('latest')}
+              >
+                Latest
+              </button>
+              <button
+                type="button"
+                className="f-segment"
+                aria-pressed={sort === 'top'}
+                onClick={() => setSort('top')}
+              >
+                Top
+              </button>
+              <button
+                type="button"
+                className="f-segment"
+                aria-pressed={sort === 'popular'}
+                onClick={() => setSort('popular')}
+              >
+                Popular
+              </button>
+            </div>
             <button
               type="button"
-              className="f-segment"
-              aria-pressed={sort === 'latest'}
-              onClick={() => setSort('latest')}
+              className="f-btn f-btn--secondary f-explore-refresh"
+              onClick={feed.refresh}
+              disabled={feed.loading}
+              aria-busy={feed.loading || undefined}
+              aria-label="Refresh feed"
+              title="Refresh feed"
             >
-              Latest
+              <ArrowsClockwise size={18} aria-hidden="true" />
+              <span className="f-explore-refresh-label">Refresh</span>
             </button>
-            <button
-              type="button"
-              className="f-segment"
-              aria-pressed={sort === 'top'}
-              onClick={() => setSort('top')}
-            >
-              Top
-            </button>
-          </div>
-          <div className="f-chip-row" role="group" aria-label="Topics">
-            {TOPICS.map((topic) => (
-              <a key={topic} className="f-chip" href={'#/tag/' + topic}>
-                {topic}
-              </a>
-            ))}
-            <a className="f-chip" href="#/trending">Trending</a>
-            <a className="f-chip" href="#/following">Following</a>
           </div>
         </div>
-      }
-    >
-      {feed.data.length ? (
-        <PostGrid posts={feed.data.map((f) => f.post)} />
-      ) : (
+        <p className="f-page-sub">
+          {sort === 'popular'
+            ? 'Ranked by signed view counts from publisher popular indexes.'
+            : 'Public posts from the global public feed, the publishers you follow and your own identity.'}
+        </p>
+      </div>
+      <nav className="f-explore-topics" aria-label="Topics and feeds">
+        <a className="f-chip f-explore-chip" href="#explore" aria-current="page">
+          <SquaresFour size={16} aria-hidden="true" />
+          <span>All</span>
+        </a>
+        {TOPIC_CHIPS.map((topic) => (
+          <a key={topic.tag} className="f-chip f-explore-chip" data-topic={topic.tag} href={'#/tag/' + topic.tag}>
+            {topic.icon}
+            <span>{topic.label}</span>
+          </a>
+        ))}
+        <span className="f-explore-chip-sep" aria-hidden="true" />
+        <a className="f-chip f-explore-chip f-explore-chip--link" href="#/trending">
+          <TrendUp size={16} aria-hidden="true" />
+          <span>Trending</span>
+        </a>
+        <a className="f-chip f-explore-chip f-explore-chip--link" href="#/following">
+          <Users size={16} aria-hidden="true" />
+          <span>Following</span>
+        </a>
+      </nav>
+      {feed.error && (
+        <div className="f-alert f-alert--error" role="alert">
+          <WarningCircle size={20} aria-hidden="true" />
+          <div>
+            <p>{feed.error}</p>
+            <button type="button" className="f-btn f-btn--secondary f-btn--sm" onClick={feed.refresh}>
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
+      {initialLoading ? (
+        <PostGridSkeleton count={8} layout="masonry" />
+      ) : posts.length ? (
+        <div className="f-explore-feed" aria-busy={feed.loading || undefined}>
+          {lead.length > 0 && <PostGrid posts={lead} layout="lead" viewCounts={viewCounts} />}
+          {rest.length > 0 && <PostGrid posts={rest} layout="masonry" viewCounts={viewCounts} />}
+        </div>
+      ) : feed.error ? null : (
         <EmptyState
           icon={<Compass size={28} aria-hidden="true" />}
-          title="No public posts yet"
-          description="Publish a post to join the sharded global public feed, follow an identity, or add an indexer publisher in Settings. Discovery indexes are signed contract states, not a central server."
+          title={sort === 'popular' ? 'No popular posts yet' : 'No public posts yet'}
+          description={
+            sort === 'popular'
+              ? 'The popular bucket is published by an indexer from anonymous view receipts. Open posts to record views or add an indexer publisher in Settings.'
+              : 'Publish a post to join the sharded global public feed, follow an identity, or add an indexer publisher in Settings. Discovery indexes are signed contract states, not a central server.'
+          }
           action={
             <div className="f-actions f-actions--center">
               <a className="f-btn f-btn--primary" href="#upload">Upload a post</a>
@@ -242,7 +335,7 @@ export function ExplorePanel() {
           }
         />
       )}
-    </FeedShell>
+    </section>
   )
 }
 

@@ -22,6 +22,12 @@ export interface ThemeColors {
   warning: string;
   error: string;
   info: string;
+  accentBlue: string;
+  accentViolet: string;
+  accentPink: string;
+  accentAmber: string;
+  accentCyan: string;
+  accentGreen: string;
   focus: string;
 }
 
@@ -42,6 +48,12 @@ export const themeColors = {
     warning: '#F5BD61',
     error: '#FF7D8B',
     info: '#78B7FF',
+    accentBlue: '#7DB5FF',
+    accentViolet: '#B7A4FF',
+    accentPink: '#FF8DC7',
+    accentAmber: '#FFC46B',
+    accentCyan: '#5CDBE0',
+    accentGreen: '#77E3A1',
     focus: '#AA9BFF',
   },
   light: {
@@ -60,6 +72,12 @@ export const themeColors = {
     warning: '#925800',
     error: '#B4233B',
     info: '#1758AE',
+    accentBlue: '#1E5FD0',
+    accentViolet: '#5B3FD6',
+    accentPink: '#B02A73',
+    accentAmber: '#965800',
+    accentCyan: '#0B6E76',
+    accentGreen: '#0E7A49',
     focus: '#5944C8',
   },
 } as const satisfies Record<ThemeName, ThemeColors>;
@@ -81,6 +99,12 @@ export const themeOverrides = {
     warning: '#925800',
     error: '#B4233B',
     info: '#1758AE',
+    accentBlue: '#1E5FD0',
+    accentViolet: '#5B3FD6',
+    accentPink: '#B02A73',
+    accentAmber: '#965800',
+    accentCyan: '#0B6E76',
+    accentGreen: '#0E7A49',
     focus: '#5944C8',
   },
 } as const satisfies Record<

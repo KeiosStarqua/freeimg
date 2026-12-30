@@ -7,7 +7,7 @@
 ## Ownership
 
 - `tokens/config.json`: metadata theme (`defaultTheme`, `themeNames`, `themeColorSchemes`).
-- `tokens/*.json`: `typography`, `spacing`, `radii`, `effects`, `motion`, `layout`, `zIndex`; `tokens/themes/dark.json`, `light.json` chứa 16 semantic color token cùng tập key theo cùng thứ tự.
+- `tokens/*.json`: `typography`, `spacing`, `radii`, `effects`, `motion`, `layout`, `zIndex`; `tokens/themes/dark.json`, `light.json` chứa 22 semantic color token (gồm 6 accent màu cho topic/chromatic placeholder) cùng tập key theo cùng thứ tự.
 - `src/dtcg.ts`: compiler DTCG (alias đệ quy, kiểu dữ liệu, kiểm tra shape theme); copy/adapt từ Freecord.
 - `src/ts.ts`: `designTokensFromCompiled`, `renderTokensTs`, `EXPORT_GROUP_ORDER`.
 - `src/css.ts`: `renderTokensCss(tokens)` sinh biến `--f-*` (gồm `--f-leading-*`, `--f-tracking-*`, `--f-duration-*`, `--f-ease-*`, `--f-hairline`, `--f-z-*`) + theme selector + `prefers-color-scheme` + `prefers-reduced-motion` + focus/base rules.

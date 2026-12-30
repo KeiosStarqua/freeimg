@@ -15,7 +15,7 @@
 
 ### Color
 Use semantic CSS tokens from the companion CSS. Dark surfaces #0D1017 / #171C26 / #222936, primary text #F4F5FA, secondary #A1A8B9, iris #AA9BFF on #18132E. Light surfaces #F6F7FB / #FFFFFF / #EEF0F6, primary #171B25, secondary #565F70, iris #5944C8 with white on accent.
-Use success, warning, error and info for status only; pair with labels or icons. Default to system theme on first visit; set dark for intentional dark preference and store choice locally. Use stronger control border token where a boundary is the only way to identify the control. Never put text directly on unpredictable media without a sufficiently opaque surface.
+Use success, warning, error and info for status only; pair with labels or icons. Six decorative accent tokens (`accent-blue`, `accent-violet`, `accent-pink`, `accent-amber`, `accent-cyan`, `accent-green`) may tint Explore topic chips, avatar initials and gradient image placeholders only — never status states. Default to system theme on first visit; set dark for intentional dark preference and store choice locally. Use stronger control border token where a boundary is the only way to identify the control. Never put text directly on unpredictable media without a sufficiently opaque surface.
 
 ### Typography
 Inter with system sans fallback; self-host fonts or use bundled local fonts; no external font dependency. Monospace only for identifiers, hashes and advanced network details.
