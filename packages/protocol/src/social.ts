@@ -138,23 +138,15 @@ export class FimgurSocial {
     const p = parseParams(params)
     const bytes = canonicalBytes(state)
     parseAndValidateState(p, bytes)
-    const existing = await this.transport.get(params)
-    if (existing) {
-      try {
-        await this.transport.update(params, bytes)
-      } catch (e) {
-        if (!(e instanceof ProtocolError) || e.code !== 'NOT_FOUND') throw e
-        await this.transport.put(params, bytes)
-      }
-    } else {
-      try {
-        await this.transport.put(params, bytes)
-      } catch (e) {
-        // A concurrent writer may have created the contract first.
-        const current = await this.transport.get(params).catch(() => null)
-        if (!current) throw e
-        await this.transport.update(params, bytes)
-      }
+    // The transport's put already checks whether the contract exists and
+    // chooses PUT or UPDATE, so a pre-read here is a wasted roundtrip.
+    try {
+      await this.transport.put(params, bytes)
+    } catch (e) {
+      // A concurrent writer may have created the contract first.
+      const current = await this.transport.get(params).catch(() => null)
+      if (!current) throw e
+      await this.transport.update(params, bytes)
     }
     return { params, bytes, state }
   }
@@ -164,25 +156,15 @@ export class FimgurSocial {
     const p = parseParams(params)
     validateRecordLog(p, { version: 1, kind: p.kind, records: [record] })
     const bytes = canonicalBytes({ version: 1, kind: p.kind, records: [record] })
-    // Check existence first so concurrent first writes use the put path and
-    // recover from a duplicate PUT that the node stalls until timeout.
-    const existing = await this.transport.get(params)
-    if (existing) {
-      try {
-        await this.transport.update(params, bytes)
-      } catch (e) {
-        if (!(e instanceof ProtocolError) || e.code !== 'NOT_FOUND') throw e
-        await this.transport.put(params, bytes)
-      }
-    } else {
-      try {
-        await this.transport.put(params, bytes)
-      } catch (e) {
-        // A concurrent writer may have created the contract first.
-        const current = await this.transport.get(params).catch(() => null)
-        if (!current) throw e
-        await this.transport.update(params, bytes)
-      }
+    // The transport's put chooses PUT for new contracts and UPDATE for
+    // existing ones, avoiding a duplicate existence read.
+    try {
+      await this.transport.put(params, bytes)
+    } catch (e) {
+      // A concurrent writer may have created the contract first.
+      const current = await this.transport.get(params).catch(() => null)
+      if (!current) throw e
+      await this.transport.update(params, bytes)
     }
     return { params, bytes, record }
   }

@@ -230,8 +230,12 @@ export function findEntry(entries: DiscoveryEntry[], authorId: string, postId: s
   return entries.find((e) => e.authorId === authorId && e.postId === postId)
 }
 
-export async function publishDiscoveryForPost(key: KeyPair, post: PostState, remove = false) {
-  const social = socialClient()
+export async function publishDiscoveryForPost(
+  key: KeyPair,
+  post: PostState,
+  remove = false,
+  social: FimgurSocial = socialClient(),
+) {
   const specs: { index: 'latest' | 'tag'; bucket: string }[] = [{ index: 'latest', bucket: 'all' }]
   for (const tag of post.tags) specs.push({ index: 'tag', bucket: tag })
   for (const spec of specs) {
@@ -311,8 +315,12 @@ export function mergeFeedItems(...lists: FeedItem[][]): FeedItem[] {
   return [...merged.values()]
 }
 
-export async function publishPublicFeedForPost(key: KeyPair, post: PostState, remove = false) {
-  const social = socialClient()
+export async function publishPublicFeedForPost(
+  key: KeyPair,
+  post: PostState,
+  remove = false,
+  social: FimgurSocial = socialClient(),
+) {
   const params = paramsFor.publicFeed(publicFeedDay(post.createdAt), publicFeedShard(post.authorId))
   const state = await social.read(params)
   const records = ((state?.records ?? []) as unknown) as PublicFeedRecord[]
@@ -381,6 +389,28 @@ export async function readRecentJournal(userId: string, months = 3): Promise<Jou
 
 // ---- posts ----
 
+// Serializes discovery/public-feed read-modify-write updates so two uploads
+// finishing close together cannot overwrite each other's index entries.
+let postIndexQueue: Promise<void> = Promise.resolve()
+
+function queuePostIndex(work: () => Promise<void>): Promise<void> {
+  const next = postIndexQueue.then(work, work)
+  postIndexQueue = next.catch(() => {})
+  return next
+}
+
+async function indexPost(
+  key: KeyPair,
+  state: PostState,
+  event: 'post.created' | 'post.updated' | 'post.deleted',
+) {
+  const social = backgroundSocialClient()
+  const deleted = state.status === 'deleted'
+  await publishDiscoveryForPost(key, state, deleted, social)
+  await publishPublicFeedForPost(key, state, deleted || state.visibility !== 'public', social)
+  await appendJournalSafe(key, event, postRef(key.publicKeyHex, state.postId))
+}
+
 export async function publishSocialPost(
   key: KeyPair,
   input: Parameters<FimgurSocial['publishPost']>[1],
@@ -388,9 +418,11 @@ export async function publishSocialPost(
   const social = socialClient()
   const result = await social.publishPost(key, input)
   const state = result.state as unknown as PostState
-  await appendJournalSafe(key, 'post.created', postRef(key.publicKeyHex, result.postId))
-  await publishDiscoveryForPost(key, state)
-  await publishPublicFeedForPost(key, state)
+  // Indexing and journal writes are best-effort; the post contract is already
+  // published, so do not hold the upload result on these extra contracts.
+  void queuePostIndex(() => indexPost(key, state, 'post.created')).catch((e) =>
+    console.warn('Background post indexing failed:', e),
+  )
   return { postId: result.postId, state }
 }
 
@@ -402,9 +434,7 @@ export async function updateSocialPost(
   const social = socialClient()
   const result = await social.updatePost(key, post.postId, changes)
   const state = result.state as unknown as PostState
-  await appendJournalSafe(key, 'post.updated', postRef(key.publicKeyHex, post.postId))
-  await publishDiscoveryForPost(key, state, state.status === 'deleted')
-  await publishPublicFeedForPost(key, state, state.status !== 'active' || state.visibility !== 'public')
+  await queuePostIndex(() => indexPost(key, state, 'post.updated'))
   return state
 }
 
@@ -412,9 +442,7 @@ export async function deleteSocialPost(key: KeyPair, post: PostState): Promise<P
   const social = socialClient()
   const result = await social.deletePost(key, post.postId)
   const state = result.state as unknown as PostState
-  await appendJournalSafe(key, 'post.deleted', postRef(key.publicKeyHex, post.postId))
-  await publishDiscoveryForPost(key, state, true)
-  await publishPublicFeedForPost(key, state, true)
+  await queuePostIndex(() => indexPost(key, state, 'post.deleted'))
   return state
 }
 

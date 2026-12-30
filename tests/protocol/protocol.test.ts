@@ -226,6 +226,32 @@ test('post contract stores ordered media references and rejects tampering', asyn
   assert.equal((await social.readPost(alice.publicKeyHex, unlisted.postId))!.visibility, 'unlisted')
 })
 
+test('new post publish goes straight to transport put without a pre-read', async () => {
+  const base = new MemorySocialTransport()
+  const calls: string[] = []
+  const transport = {
+    get: (params: Uint8Array) => {
+      calls.push('get')
+      return base.get(params)
+    },
+    put: (params: Uint8Array, state: Uint8Array) => {
+      calls.push('put')
+      return base.put(params, state)
+    },
+    update: (params: Uint8Array, state: Uint8Array) => {
+      calls.push('update')
+      return base.update(params, state)
+    },
+  }
+  const social = new FimgurSocial(transport)
+  const alice = keys('fast-post')
+  await social.publishPost(alice, {
+    title: 'Fast',
+    items: [{ reference: { kind: 'media', v: 1, binding: 'a', descriptor: 'AA' }, width: 10, height: 10 }],
+  })
+  assert.deepEqual(calls, ['put'])
+})
+
 test('comments use CRDT record logs, replies and tombstones', async () => {
   const transport = new MemorySocialTransport()
   const social = new FimgurSocial(transport)
