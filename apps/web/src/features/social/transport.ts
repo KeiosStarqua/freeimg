@@ -45,14 +45,14 @@ export class LoopbackSocialTransport implements SocialTransport {
   }
 }
 
-export function createSocialTransport(): SocialTransport {
+export function createSocialTransport(timeoutMs = 90_000): SocialTransport {
   if (__FIMGUR_WEBSITE__) {
     const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/v1/contract/command'
     return new FreenetSocialTransport({
       wasm,
       wasmHash: SOCIAL_WASM_CODE_HASH,
       connect: () => openFreenetWs(url, { timeoutMs: 9000 }),
-      timeoutMs: 90_000,
+      timeoutMs,
     })
   }
   return new LoopbackSocialTransport()
@@ -63,6 +63,38 @@ let client: FimgurSocial | null = null
 export function socialClient(): FimgurSocial {
   if (!client) client = new FimgurSocial(createSocialTransport())
   return client
+}
+
+const FEED_CONCURRENCY = 8
+const FEED_TIMEOUT_MS = 12_000
+
+// Each websocket serializes its requests, and a missing-contract lookup can
+// take 5-30s. Feed reads fan out over several short-lived connections so one
+// slow shard does not block the page.
+export async function mapFeedReads<T, R>(
+  items: T[],
+  fn: (social: FimgurSocial, item: T) => Promise<R>,
+): Promise<R[]> {
+  if (!items.length) return []
+  const results = new Array<R>(items.length)
+  let next = 0
+  const workers = Math.min(FEED_CONCURRENCY, items.length)
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      const transport = createSocialTransport(FEED_TIMEOUT_MS) as SocialTransport & { reset?: () => void }
+      const social = new FimgurSocial(transport)
+      try {
+        for (;;) {
+          const index = next++
+          if (index >= items.length) break
+          results[index] = await fn(social, items[index])
+        }
+      } finally {
+        transport.reset?.()
+      }
+    }),
+  )
+  return results
 }
 
 // Best-effort journal/notification writes get their own connection so slow

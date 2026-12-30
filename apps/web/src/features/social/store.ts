@@ -17,6 +17,7 @@ import {
   parseParams,
   publicFeedDay,
   publicFeedShard,
+  publicFeedShards,
   resolveHandleClaim,
   sha256Hex,
   sortComments,
@@ -26,7 +27,7 @@ import {
   type ModerationSummary,
 } from '@fimgur/protocol'
 import type { FimgurSocial } from '@fimgur/protocol'
-import { backgroundSocialClient, isTooLarge, socialClient } from './transport.ts'
+import { backgroundSocialClient, isTooLarge, mapFeedReads, socialClient } from './transport.ts'
 import { readSentMessages, saveSentMessage } from './outbox.ts'
 import { prekeyStoreFor } from './prekeys.ts'
 import type {
@@ -124,18 +125,20 @@ export async function collectDiscovery(
   index: 'latest' | 'trending' | 'top' | 'tag' | 'search' = 'latest',
   bucket = 'all',
 ): Promise<DiscoveryEntry[]> {
-  const social = socialClient()
   const seen = new Map<string, DiscoveryEntry>()
-  for (const publisher of [...new Set(publishers)]) {
+  // One publisher being offline must not hide the rest of the feed.
+  const states = await mapFeedReads([...new Set(publishers)], async (social, publisher) => {
     try {
-      const state = (await social.readDiscoveryIndex(discoveryParams(index, publisher, bucket))) as unknown as
-        | DiscoveryState
-        | null
-      if (!state) continue
-      for (const entry of state.entries) seen.set(`${entry.authorId}/${entry.postId}`, entry)
+      return (await social.readDiscoveryIndex(
+        discoveryParams(index, publisher, bucket),
+      )) as unknown as DiscoveryState | null
     } catch {
-      // One publisher being offline must not hide the rest of the feed.
+      return null
     }
+  })
+  for (const state of states) {
+    if (!state) continue
+    for (const entry of state.entries) seen.set(`${entry.authorId}/${entry.postId}`, entry)
   }
   return [...seen.values()]
 }
@@ -153,17 +156,23 @@ function displayOrder(
 async function verifyEntries(entries: DiscoveryEntry[], limit: number): Promise<FeedItem[]> {
   const blocked = new Set(loadBlocked())
   const muted = new Set(loadMuted())
-  const social = socialClient()
+  const candidates = entries.filter((entry) => !blocked.has(entry.authorId) && !muted.has(entry.authorId))
   const out: FeedItem[] = []
-  for (const entry of entries) {
-    if (out.length >= limit) break
-    if (blocked.has(entry.authorId) || muted.has(entry.authorId)) continue
-    try {
-      const state = (await social.readPost(entry.authorId, entry.postId)) as unknown as PostState | null
-      if (!state || state.status !== 'active' || state.visibility !== 'public') continue
-      out.push({ entry, post: state })
-    } catch {
-      // Skip entries whose post state cannot be verified right now.
+  for (let start = 0; start < candidates.length && out.length < limit; start += limit) {
+    const chunk = candidates.slice(start, start + limit)
+    // Skip entries whose post state cannot be verified right now.
+    const verified = await mapFeedReads(chunk, async (social, entry) => {
+      try {
+        const state = (await social.readPost(entry.authorId, entry.postId)) as unknown as PostState | null
+        if (!state || state.status !== 'active' || state.visibility !== 'public') return null
+        return { entry, post: state }
+      } catch {
+        return null
+      }
+    })
+    for (const item of verified) {
+      if (out.length >= limit) break
+      if (item) out.push(item)
     }
   }
   return out
@@ -287,13 +296,20 @@ function discoveryEntryFromFeed(record: PublicFeedRecord): DiscoveryEntry {
 }
 
 export async function collectPublicFeed(days = 2, now = Date.now()): Promise<DiscoveryEntry[]> {
-  const social = socialClient()
-  const records: PublicFeedRecord[] = []
+  const tasks: { day: string; shard: string }[] = []
   for (let i = 0; i < days; i++) {
     const day = publicFeedDay(now - i * 86_400_000)
-    const dayRecords = await social.readPublicFeedDay(day, { tolerateErrors: true })
-    records.push(...(dayRecords as unknown as PublicFeedRecord[]))
+    for (const shard of publicFeedShards()) tasks.push({ day, shard })
   }
+  const chunks = await mapFeedReads(tasks, async (social, { day, shard }) => {
+    try {
+      const state = await social.read(paramsFor.publicFeed(day, shard))
+      return ((state?.records ?? []) as unknown) as PublicFeedRecord[]
+    } catch {
+      return []
+    }
+  })
+  const records = chunks.flat()
   return mergePublicFeedRecords(records as unknown as Record<string, unknown>[]).map((r) =>
     discoveryEntryFromFeed(r as unknown as PublicFeedRecord),
   )
