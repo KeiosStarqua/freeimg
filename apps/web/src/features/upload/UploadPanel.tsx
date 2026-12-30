@@ -88,7 +88,7 @@ export function UploadPanel() {
             </span>
             <p className="f-dropzone-title">Drop images here, paste, or choose files</p>
             <p className="f-dropzone-sub">
-              PNG, JPEG, WebP or GIF · up to 20 MiB each · re-encoded to WebP with EXIF/GPS removed.
+              PNG, JPEG, WebP or GIF · up to 20 MiB each · re-encoded to WebP or JPEG with EXIF/GPS removed.
               Images are public and immutable once published.
             </p>
             <input

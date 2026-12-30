@@ -7,7 +7,7 @@ Lớp media phía trình duyệt cho Fimgur: chuẩn bị ảnh (WebP + thumbnai
 ## Ownership
 
 - `media-transport.ts`: `createMediaTransport()` trả `FreenetMediaTransport` (website mode qua `openFreenetWs` tới cùng host) hoặc `LoopbackTransport` gọi `POST /media/put|get` kèm header `x-fimgur` lấy từ `<meta name="fimgur-token">`.
-- `image.ts`: `prepareBrowserImage(file)` decode bằng `createImageBitmap`, kiểm giới hạn pixel/edge, re-encode WebP 0.86 (loại EXIF/GPS), tạo thumbnail ≤ 512 px và ≤ 32 KiB.
+- `image.ts`: `prepareBrowserImage(file)` decode bằng `createImageBitmap`, kiểm giới hạn pixel/edge, re-encode WebP 0.86 (loại EXIF/GPS), fallback JPEG/PNG đúng MIME/extension khi trình duyệt trả PNG cho WebP (Safari/iOS) để tránh phình ảnh PNG, tạo thumbnail ≤ 512 px và ≤ 32 KiB.
 - `client.ts`: `mediaClient()` tạo singleton `FreeMedia` cho browse và `uploadClient()` tạo singleton riêng cho upload (mỗi instance có transport/WS riêng, `MemoryStore` cache theo phiên); `friendlyError(e)` chuyển `MediaError.code` thành câu thông báo, không lộ khóa/tên tệp riêng tư.
 
 ## Local Contracts

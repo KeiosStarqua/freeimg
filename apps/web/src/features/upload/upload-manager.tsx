@@ -167,7 +167,7 @@ export function UploadProvider({
             }
           },
         })
-        const postTitle = options.title.trim() || image.name.replace(/\.webp$/i, '') || 'Untitled'
+        const postTitle = options.title.trim() || image.name.replace(/\.[^.]+$/, '') || 'Untitled'
         const tags = [...new Set(options.tagsText.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))]
         patch(id, { evidence: evidenceFor('acknowledged', 'Publishing signed post contract'), progress: null })
         setStatus(`Publishing post · ${postTitle}`)

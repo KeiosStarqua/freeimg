@@ -112,7 +112,16 @@ export function identityInitials(name: string | null | undefined): string {
 function canvasToBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(Error('Image encoding failed'))),
+      (blob) => {
+        if (!blob) return reject(Error('Image encoding failed'))
+        if (blob.type === 'image/webp') return resolve(blob)
+        // Safari/iOS returns PNG for image/webp; fall back to JPEG for profiles.
+        canvas.toBlob(
+          (jpeg) => (jpeg ? resolve(jpeg) : reject(Error('Image encoding failed'))),
+          'image/jpeg',
+          quality,
+        )
+      },
       'image/webp',
       quality,
     )
@@ -166,6 +175,7 @@ export async function uploadIdentityImage(
   const prepared = await prepareBrowserImage(file)
   const source = await createImageBitmap(new Blob([prepared.bytes], { type: prepared.mime }))
   let bytes: Uint8Array
+  let mime = 'image/webp'
   let dims: ImageSize
   let thumbnail: { bytes: Uint8Array; mime: string; width: number; height: number } | undefined
   try {
@@ -182,14 +192,15 @@ export async function uploadIdentityImage(
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, dims.width, dims.height)
     const blob = await encodeCanvas(canvas, spec.quality, spec.maxBytes)
+    mime = blob.type === 'image/webp' || blob.type === 'image/png' || blob.type === 'image/jpeg' ? blob.type : 'image/webp'
     bytes = new Uint8Array(await blob.arrayBuffer())
     try {
       const resized = await createImageBitmap(canvas)
       try {
-        const thumb = await makeThumbnail(resized)
+        const thumb = await makeThumbnail(resized, mime)
         thumbnail = {
           bytes: new Uint8Array(await thumb.blob.arrayBuffer()),
-          mime: 'image/webp',
+          mime: thumb.mime,
           width: thumb.width,
           height: thumb.height,
         }
@@ -202,13 +213,14 @@ export async function uploadIdentityImage(
   } finally {
     source.close()
   }
-  const base = prepared.name.replace(/\.webp$/i, '').slice(0, 80) || 'image'
-  const name = `${opts.kind}-${base}.webp`
+  const ext = mime === 'image/png' ? '.png' : mime === 'image/jpeg' ? '.jpg' : '.webp'
+  const base = prepared.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'image'
+  const name = `${opts.kind}-${base}${ext}`
   const out = await uploadPublicImage(
     mediaClient(),
     {
       name,
-      mime: 'image/webp',
+      mime,
       bytes,
       width: dims.width,
       height: dims.height,
@@ -222,7 +234,7 @@ export async function uploadIdentityImage(
   )
   const reference = out.reference as Record<string, unknown>
   validateReferenceBudget(reference)
-  const previewUrl = URL.createObjectURL(new Blob([bytes as unknown as BlobPart], { type: 'image/webp' }))
+  const previewUrl = URL.createObjectURL(new Blob([bytes as unknown as BlobPart], { type: mime }))
   return {
     reference,
     previewUrl,
