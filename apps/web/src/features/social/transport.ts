@@ -78,6 +78,11 @@ const FEED_CONCURRENCY = 8
 const FEED_TIMEOUT_MS = 600
 const FEED_BUDGET_MS = 800
 
+export type FeedReadOptions = {
+  timeoutMs?: number
+  budgetMs?: number
+}
+
 // Each websocket serializes its requests, and a missing-contract lookup can
 // take 5-30s. Feed reads fan out over several short-lived connections and are
 // capped to a sub-second budget so Explore only shows what the node already
@@ -86,15 +91,18 @@ export async function mapFeedReads<T, R>(
   items: T[],
   fn: (social: FimgurSocial, item: T) => Promise<R>,
   fallback: (item: T) => R,
+  options: FeedReadOptions = {},
 ): Promise<R[]> {
   if (!items.length) return []
+  const timeoutMs = options.timeoutMs ?? FEED_TIMEOUT_MS
+  const budgetMs = options.budgetMs ?? FEED_BUDGET_MS
   const results = new Array<R>(items.length)
-  const deadline = Date.now() + FEED_BUDGET_MS
+  const deadline = Date.now() + budgetMs
   let next = 0
   const workers = Math.min(FEED_CONCURRENCY, items.length)
   await Promise.all(
     Array.from({ length: workers }, async () => {
-      const transport = createSocialTransport(FEED_TIMEOUT_MS) as SocialTransport & {
+      const transport = createSocialTransport(timeoutMs) as SocialTransport & {
         reset?: () => void
         timeoutMs?: number
       }
@@ -109,7 +117,7 @@ export async function mapFeedReads<T, R>(
             continue
           }
           if (transport.timeoutMs !== undefined)
-            transport.timeoutMs = Math.min(FEED_TIMEOUT_MS, remaining)
+            transport.timeoutMs = Math.min(timeoutMs, remaining)
           try {
             results[index] = await fn(social, items[index])
           } catch {

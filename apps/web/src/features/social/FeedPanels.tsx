@@ -157,28 +157,35 @@ function FeedShell({
 export function ExplorePanel() {
   const session = useSession()
   const ownId = ownDiscoveryPublisher(session)
-  const publishers = useMemo(() => knownPublishers(ownId), [ownId, session.status])
+  const publishers = useMemo(() => knownPublishers(ownId), [ownId])
   const [sort, setSort] = useState<'latest' | 'top'>('latest')
   const feed = useLoad(
     async () => {
-      const [discovery, global] = await Promise.all([
-        loadFeed(publishers, sort, 'all'),
-        loadGlobalFeed(48),
-      ])
-      const merged = mergeFeedItems(discovery, global).sort((a, b) =>
-        sort === 'top'
-          ? b.entry.scoreEstimate - a.entry.scoreEstimate || b.post.createdAt - a.post.createdAt
-          : b.post.createdAt - a.post.createdAt,
-      )
-      const primary = await moderateFeed(merged)
-      if (primary.length || sort === 'latest') return primary
-      const [fallbackDiscovery, fallbackGlobal] = await Promise.all([
-        loadFeed(publishers, 'latest', 'all'),
-        loadGlobalFeed(48),
-      ])
-      return moderateFeed(mergeFeedItems(fallbackDiscovery, fallbackGlobal))
+      const load = async (readOptions?: { timeoutMs: number; budgetMs: number }) => {
+        const [discovery, global] = await Promise.all([
+          loadFeed(publishers, sort, 'all', 36, readOptions),
+          loadGlobalFeed(48, 2, readOptions),
+        ])
+        const merged = mergeFeedItems(discovery, global).sort((a, b) =>
+          sort === 'top'
+            ? b.entry.scoreEstimate - a.entry.scoreEstimate || b.post.createdAt - a.post.createdAt
+            : b.post.createdAt - a.post.createdAt,
+        )
+        const primary = await moderateFeed(merged)
+        if (primary.length || sort === 'latest') return primary
+        const [fallbackDiscovery, fallbackGlobal] = await Promise.all([
+          loadFeed(publishers, 'latest', 'all', 36, readOptions),
+          loadGlobalFeed(48, 2, readOptions),
+        ])
+        return moderateFeed(mergeFeedItems(fallbackDiscovery, fallbackGlobal))
+      }
+      const fast = await load()
+      if (fast.length) return fast
+      // An empty fast pass may only mean the node has not cached the shards
+      // or posts yet (600ms timeout); retry slowly before claiming no posts.
+      return load({ timeoutMs: 6000, budgetMs: 8000 })
     },
-    [publishers.join(','), session.status, sort],
+    [publishers.join(','), sort],
     [] as FeedItem[],
   )
   return (

@@ -33,6 +33,7 @@ import {
   isTooLarge,
   mapFeedReads,
   socialClient,
+  type FeedReadOptions,
   writeSocialClient,
 } from './transport.ts'
 import { readSentMessages, saveSentMessage } from './outbox.ts'
@@ -131,6 +132,7 @@ export async function collectDiscovery(
   publishers: string[],
   index: 'latest' | 'trending' | 'top' | 'tag' | 'search' = 'latest',
   bucket = 'all',
+  readOptions?: FeedReadOptions,
 ): Promise<DiscoveryEntry[]> {
   const seen = new Map<string, DiscoveryEntry>()
   // One publisher being offline must not hide the rest of the feed.
@@ -141,6 +143,7 @@ export async function collectDiscovery(
         discoveryParams(index, publisher, bucket),
       )) as unknown as DiscoveryState | null,
     () => null,
+    readOptions,
   )
   for (const state of states) {
     if (!state) continue
@@ -159,7 +162,11 @@ function displayOrder(
   return (a: DiscoveryEntry, b: DiscoveryEntry) => b.createdAt - a.createdAt
 }
 
-async function verifyEntries(entries: DiscoveryEntry[], limit: number): Promise<FeedItem[]> {
+async function verifyEntries(
+  entries: DiscoveryEntry[],
+  limit: number,
+  readOptions?: FeedReadOptions,
+): Promise<FeedItem[]> {
   const blocked = new Set(loadBlocked())
   const muted = new Set(loadMuted())
   const candidates = entries.filter((entry) => !blocked.has(entry.authorId) && !muted.has(entry.authorId))
@@ -175,6 +182,7 @@ async function verifyEntries(entries: DiscoveryEntry[], limit: number): Promise<
         return { entry, post: state }
       },
       () => null,
+      readOptions,
     )
     for (const item of verified) {
       if (out.length >= limit) break
@@ -189,9 +197,10 @@ export async function loadFeed(
   index: 'latest' | 'trending' | 'top' | 'tag' | 'search' = 'latest',
   bucket = 'all',
   limit = 36,
+  readOptions?: FeedReadOptions,
 ): Promise<FeedItem[]> {
-  const entries = (await collectDiscovery(publishers, index, bucket)).sort(displayOrder(index))
-  return verifyEntries(entries, limit)
+  const entries = (await collectDiscovery(publishers, index, bucket, readOptions)).sort(displayOrder(index))
+  return verifyEntries(entries, limit, readOptions)
 }
 
 /** Search via search-index buckets when an indexer published them, else null. */
@@ -301,7 +310,11 @@ function discoveryEntryFromFeed(record: PublicFeedRecord): DiscoveryEntry {
   return entry
 }
 
-export async function collectPublicFeed(days = 2, now = Date.now()): Promise<DiscoveryEntry[]> {
+export async function collectPublicFeed(
+  days = 2,
+  now = Date.now(),
+  readOptions?: FeedReadOptions,
+): Promise<DiscoveryEntry[]> {
   const tasks: { day: string; shard: string }[] = []
   for (let i = 0; i < days; i++) {
     const day = publicFeedDay(now - i * 86_400_000)
@@ -314,6 +327,7 @@ export async function collectPublicFeed(days = 2, now = Date.now()): Promise<Dis
       return ((state?.records ?? []) as unknown) as PublicFeedRecord[]
     },
     () => [],
+    readOptions,
   )
   const records = chunks.flat()
   return mergePublicFeedRecords(records as unknown as Record<string, unknown>[]).map((r) =>
@@ -321,9 +335,13 @@ export async function collectPublicFeed(days = 2, now = Date.now()): Promise<Dis
   )
 }
 
-export async function loadGlobalFeed(limit = 36, days = 2): Promise<FeedItem[]> {
-  const entries = (await collectPublicFeed(days)).sort((a, b) => b.createdAt - a.createdAt)
-  return verifyEntries(entries, limit)
+export async function loadGlobalFeed(
+  limit = 36,
+  days = 2,
+  readOptions?: FeedReadOptions,
+): Promise<FeedItem[]> {
+  const entries = (await collectPublicFeed(days, Date.now(), readOptions)).sort((a, b) => b.createdAt - a.createdAt)
+  return verifyEntries(entries, limit, readOptions)
 }
 
 export function mergeFeedItems(...lists: FeedItem[][]): FeedItem[] {
