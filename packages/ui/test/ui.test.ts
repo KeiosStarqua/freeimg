@@ -63,6 +63,43 @@ test('theme bridges shadcn and component tokens to @fimgur/design-tokens', () =>
   assert.ok(theme.includes('.fui-button') && theme.includes('.fui-dropzone') && theme.includes('.fui-network-status'))
 })
 
+test('theme and app CSS stay on design tokens', () => {
+  const theme = readFileSync(join(root, 'src/styles/theme.css'), 'utf8')
+  const app = readFileSync(join(root, '../../apps/web/src/styles/app.css'), 'utf8')
+  const tokensCss = readFileSync(join(root, '../design-tokens/tokens.css'), 'utf8')
+  const defined = new Set([...tokensCss.matchAll(/(--f-[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
+  for (const [name, css] of [['theme.css', theme], ['app.css', app]] as const) {
+    assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, `${name} must not hardcode hex colors`)
+    assert.doesNotMatch(css, /\b(?:rgba?|hsla?|oklch)\(/, `${name} must not hardcode color functions`)
+    assert.doesNotMatch(
+      css,
+      /^\s*(?:padding|margin|gap)[a-z-]*:[^;]*\b[1-9]\d*(?:\.\d+)?(?:px|rem|em)/m,
+      `${name} must not hardcode spacing`,
+    )
+    assert.doesNotMatch(css, /line-height:[ \t]+(?!var\()/, `${name} must not hardcode line-height`)
+    assert.doesNotMatch(
+      css,
+      /letter-spacing:[ \t]+(?!var\(|normal\b)/,
+      `${name} must not hardcode letter-spacing`,
+    )
+    assert.doesNotMatch(
+      css,
+      /font-(?:size|weight|family):[ \t]+(?!var\(|inherit\b)/,
+      `${name} must not hardcode typography`,
+    )
+    assert.doesNotMatch(
+      css,
+      /(?:animation|transition)[^;]*\d+(?:\.\d+)?(?:ms|s)\b/,
+      `${name} must not hardcode motion durations`,
+    )
+    assert.doesNotMatch(css, /border-radius:\s*(?:calc\(|50%|[1-9])/, `${name} must not hardcode radii`)
+    assert.doesNotMatch(css, /z-index:\s*[1-9]/, `${name} must not hardcode z-index`)
+    for (const match of css.matchAll(/var\((--f-[a-z0-9-]+)/g)) {
+      assert.ok(defined.has(match[1]!), `${name} references undefined token ${match[1]}`)
+    }
+  }
+})
+
 test('components.json stays on the Radix style with Phosphor icons', () => {
   const config = JSON.parse(readFileSync(join(root, 'components.json'), 'utf8'))
   assert.equal(config.style, 'radix-nova')

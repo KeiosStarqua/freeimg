@@ -51,8 +51,15 @@
   --f-text-xl: 1.375rem;
   --f-text-2xl: 1.75rem;
   --f-text-3xl: 2.25rem;
+  --f-leading-none: 1;
   --f-leading-tight: 1.2;
+  --f-leading-snug: 1.4;
   --f-leading-normal: 1.5;
+  --f-tracking-tighter: -0.03em;
+  --f-tracking-tight: -0.02em;
+  --f-tracking-snug: -0.01em;
+  --f-tracking-wide: 0.05em;
+  --f-tracking-wider: 0.06em;
   --f-weight-normal: 400;
   --f-weight-medium: 500;
   --f-weight-semibold: 600;
@@ -71,6 +78,7 @@
   --f-radius-lg: 14px;
   --f-radius-xl: 20px;
   --f-radius-pill: 9999px;
+  --f-hairline: 1px;
   --f-target: 44px;
   --f-control-height: 44px;
   --f-header-height: 64px;
@@ -81,7 +89,13 @@
   --f-duration-fast: 120ms;
   --f-duration-normal: 180ms;
   --f-duration-slow: 240ms;
+  --f-duration-spin: 800ms;
+  --f-duration-indeterminate: 1100ms;
+  --f-duration-pulse: 1400ms;
   --f-ease-out: cubic-bezier(.2,.8,.2,1);
+  --f-ease-in-out: cubic-bezier(.4,0,.6,1);
+  --f-ease-linear: linear;
+  --f-z-base: 1;
   --f-z-header: 20;
   --f-z-popover: 40;
   --f-z-dialog: 60;
@@ -114,6 +128,9 @@
     --f-duration-fast: 0ms;
     --f-duration-normal: 0ms;
     --f-duration-slow: 0ms;
+    --f-duration-spin: 0ms;
+    --f-duration-indeterminate: 0ms;
+    --f-duration-pulse: 0ms;
   }
 }
 .fimgur :focus-visible { outline: 2px solid var(--f-focus); outline-offset: 3px; }

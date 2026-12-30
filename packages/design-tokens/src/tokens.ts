@@ -111,8 +111,17 @@ export const typography = {
     '3xl': '2.25rem',
   },
   lineHeights: {
+    none: 1,
     tight: 1.2,
+    snug: 1.4,
     normal: 1.5,
+  },
+  letterSpacing: {
+    tighter: '-0.03em',
+    tight: '-0.02em',
+    snug: '-0.01em',
+    wide: '0.05em',
+    wider: '0.06em',
   },
   fontWeights: {
     normal: 400,
@@ -153,13 +162,19 @@ export const motion = {
     fast: '120ms',
     normal: '180ms',
     slow: '240ms',
+    spin: '800ms',
+    indeterminate: '1100ms',
+    pulse: '1400ms',
   },
   easing: {
     out: 'cubic-bezier(.2,.8,.2,1)',
+    inOut: 'cubic-bezier(.4,0,.6,1)',
+    linear: 'linear',
   },
 } as const;
 
 export const layout = {
+  hairline: '1px',
   target: '44px',
   controlHeight: '44px',
   headerHeight: '64px',
@@ -170,6 +185,7 @@ export const layout = {
 } as const;
 
 export const zIndex = {
+  base: 1,
   header: 20,
   popover: 40,
   dialog: 60,

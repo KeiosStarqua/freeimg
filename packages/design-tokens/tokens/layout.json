@@ -1,5 +1,6 @@
 {
   "layout": {
+    "hairline": { "$type": "dimension", "$value": { "value": 1, "unit": "px" } },
     "target": { "$type": "dimension", "$value": { "value": 44, "unit": "px" } },
     "controlHeight": { "$type": "dimension", "$value": { "value": 44, "unit": "px" } },
     "headerHeight": { "$type": "dimension", "$value": { "value": 64, "unit": "px" } },

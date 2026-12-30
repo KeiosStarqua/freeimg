@@ -10,7 +10,7 @@
 - `tokens/*.json`: `typography`, `spacing`, `radii`, `effects`, `motion`, `layout`, `zIndex`; `tokens/themes/dark.json`, `light.json` chứa 16 semantic color token cùng tập key theo cùng thứ tự.
 - `src/dtcg.ts`: compiler DTCG (alias đệ quy, kiểu dữ liệu, kiểm tra shape theme); copy/adapt từ Freecord.
 - `src/ts.ts`: `designTokensFromCompiled`, `renderTokensTs`, `EXPORT_GROUP_ORDER`.
-- `src/css.ts`: `renderTokensCss(tokens)` sinh biến `--f-*` + theme selector + `prefers-color-scheme` + `prefers-reduced-motion` + focus/base rules.
+- `src/css.ts`: `renderTokensCss(tokens)` sinh biến `--f-*` (gồm `--f-leading-*`, `--f-tracking-*`, `--f-duration-*`, `--f-ease-*`, `--f-hairline`, `--f-z-*`) + theme selector + `prefers-color-scheme` + `prefers-reduced-motion` + focus/base rules.
 - `src/tokens.ts`, `tokens.css`: output sinh tự động, không sửa tay.
 - `src/index.ts`: public exports (`designTokens`, `themeColors`, `tokensCss`, renderers).
 - `scripts/build.ts`: compile JSON rồi ghi 2 output; `--check` fail nếu output lệch.
@@ -27,6 +27,7 @@
 ## Work Guidance
 
 - Thêm group export mới: cập nhật `EXPORT_GROUP_ORDER` trong `src/ts.ts`, `PRIMITIVE_GROUPS` trong `src/css.ts` nếu group sinh biến CSS, và file JSON tương ứng.
+- Typography dùng `lineHeights` (`none`, `tight`, `snug`, `normal`) và `letterSpacing` (`--f-tracking-*`); motion có thêm duration `spin`/`indeterminate`/`pulse` và easing `out`/`inOut`/`linear`; layout có `hairline` (1px); zIndex có `base`.
 - Chưa đụng `apps/web/src/styles/app.css`; việc nối UI là bước riêng.
 
 ## Verification

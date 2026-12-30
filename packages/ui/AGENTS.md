@@ -16,12 +16,12 @@
 
 ## Local Contracts
 
-- Áp dụng design tokens cho mọi component ở `src/components/` và `src/patterns/`, cũng như `apps/web`: mọi màu/spacing/radius/động tác đi qua biến `--f-*` của `@fimgur/design-tokens`, không hardcode hex/rgb hay tạo bộ token song song. Thêm/sửa giá trị trong `packages/design-tokens/tokens/*.json` rồi chạy `pnpm --filter @fimgur/design-tokens build`.
+- Áp dụng design tokens cho mọi component ở `src/components/` và `src/patterns/`, cũng như `apps/web`: mọi màu/typography (size, weight, line-height, letter-spacing)/spacing/radius/động tác (duration + easing)/z-index đi qua biến `--f-*` của `@fimgur/design-tokens`, không hardcode hex/rgb hay tạo bộ token song song; `test/ui.test.ts` kiểm tra cả `theme.css` và `apps/web/src/styles/app.css` (kể cả không dùng token chưa định nghĩa). Thêm/sửa giá trị trong `packages/design-tokens/tokens/*.json` rồi chạy `pnpm --filter @fimgur/design-tokens build`. Kích thước hình học đặc thù của component (media min-height, card max-width, grid tracks) vẫn là CSS layout, không phải design token.
 - Không dùng Tailwind hay CSS module: `apps/web` inline CSS thô vào website container (`?raw` trong `routes/__root.tsx`). Component chỉ dùng class `.fui-*` và `data-*` đã khai báo trong `theme.css`.
 - Icon chỉ dùng Phosphor (`@phosphor-icons/react`), theo AGENTS.md gốc; không trộn Lucide/Hugeicons dù Freecord dùng các bộ đó.
 - Dialog/Tooltip dùng Radix (`@radix-ui/react-dialog`, `@radix-ui/react-tooltip`) để có focus trap, Esc và khôi phục focus.
 - `NetworkStatus` chỉ nhận trạng thái có bằng chứng thực tế từ client; không tự suy luận bằng timer hay quảng cáo độ bền/replication.
-- Giữ target cảm ứng ≥ 44px, `:focus-visible` lấy `--f-focus`, tôn trọng `prefers-reduced-motion`, và không lồng control tương tác trong control khác (MediaCard).
+- Giữ target cảm ứng ≥ 44px (`--f-target`, kể cả `.fui-button[data-size="sm"]`/`.fui-chip`), `:focus-visible` lấy `--f-focus`, tôn trọng `prefers-reduced-motion`, và không lồng control tương tác trong control khác (MediaCard).
 - `apps/web` đã nối: `routes/__root.tsx` inline `@fimgur/ui/theme.css?raw` sau `tokens.css`, và `features/ui/components.tsx` là adapter dùng primitive/pattern của package này.
 
 ## Work Guidance

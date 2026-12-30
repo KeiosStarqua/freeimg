@@ -3,10 +3,15 @@
     "duration": {
       "fast": { "$type": "duration", "$value": { "value": 120, "unit": "ms" } },
       "normal": { "$type": "duration", "$value": { "value": 180, "unit": "ms" } },
-      "slow": { "$type": "duration", "$value": { "value": 240, "unit": "ms" } }
+      "slow": { "$type": "duration", "$value": { "value": 240, "unit": "ms" } },
+      "spin": { "$type": "duration", "$value": { "value": 800, "unit": "ms" } },
+      "indeterminate": { "$type": "duration", "$value": { "value": 1100, "unit": "ms" } },
+      "pulse": { "$type": "duration", "$value": { "value": 1400, "unit": "ms" } }
     },
     "easing": {
-      "out": { "$type": "css", "$value": "cubic-bezier(.2,.8,.2,1)" }
+      "out": { "$type": "css", "$value": "cubic-bezier(.2,.8,.2,1)" },
+      "inOut": { "$type": "css", "$value": "cubic-bezier(.4,0,.6,1)" },
+      "linear": { "$type": "css", "$value": "linear" }
     }
   }
 }

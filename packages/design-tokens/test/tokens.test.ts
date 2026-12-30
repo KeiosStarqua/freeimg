@@ -58,7 +58,21 @@ test('generated CSS exposes semantic variables, theme media and reduced motion',
   assert.ok(css.includes('@media (prefers-reduced-motion: reduce) {'));
   assert.ok(css.includes('--f-duration-fast: 120ms;'));
   assert.ok(css.includes('--f-duration-fast: 0ms;'));
+  assert.ok(css.includes('--f-duration-pulse: 1400ms;'));
+  assert.ok(css.includes('--f-duration-pulse: 0ms;'));
   assert.ok(css.includes('--f-target: 44px;'));
+  for (const token of [
+    '--f-hairline: 1px;',
+    '--f-leading-none: 1;',
+    '--f-leading-snug: 1.4;',
+    '--f-tracking-tighter: -0.03em;',
+    '--f-tracking-wider: 0.06em;',
+    '--f-ease-in-out: cubic-bezier(.4,0,.6,1);',
+    '--f-ease-linear: linear;',
+    '--f-z-base: 1;',
+  ]) {
+    assert.ok(css.includes(token), `missing ${token}`);
+  }
 });
 
 const config = {

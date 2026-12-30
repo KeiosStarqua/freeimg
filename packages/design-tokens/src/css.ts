@@ -7,6 +7,7 @@ const PRIMITIVE_GROUPS: readonly [string, string][] = [
   ['typography.fontFamily', 'font'],
   ['typography.fontSizes', 'text'],
   ['typography.lineHeights', 'leading'],
+  ['typography.letterSpacing', 'tracking'],
   ['typography.fontWeights', 'weight'],
   ['spacing', 'space'],
   ['radii', 'radius'],

@@ -30,10 +30,10 @@
 
 .fui-sr-only {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  width: var(--f-hairline);
+  height: var(--f-hairline);
   padding: 0;
-  margin: -1px;
+  margin: calc(var(--f-hairline) * -1);
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
@@ -47,7 +47,7 @@
   font: inherit;
   font-size: var(--f-text-sm);
   font-weight: var(--f-weight-medium);
-  line-height: 1.4;
+  line-height: var(--f-leading-snug);
   transition: background-color var(--f-duration-fast) var(--f-ease-out),
     border-color var(--f-duration-fast) var(--f-ease-out),
     color var(--f-duration-fast) var(--f-ease-out);
@@ -115,11 +115,11 @@
 }
 
 .fui-button[data-size='sm'] {
-  min-height: 36px;
+  min-height: var(--f-target);
   padding: 0 var(--f-space-3);
 }
 .fui-button[data-size='lg'] {
-  min-height: 48px;
+  min-height: var(--f-space-12);
   padding: 0 var(--f-space-5);
 }
 .fui-button[data-size='icon'] {
@@ -252,7 +252,7 @@
 
 .fui-progress {
   width: 100%;
-  height: 8px;
+  height: var(--f-space-2);
   overflow: hidden;
   border-radius: var(--f-radius-pill);
   background: var(--f-bg-hover);
@@ -269,12 +269,12 @@
   align-items: center;
   gap: var(--f-space-1);
   width: fit-content;
-  padding: 2px var(--f-space-2);
+  padding: var(--f-space-1) var(--f-space-2);
   border: 1px solid transparent;
   border-radius: var(--f-radius-pill);
   font-size: var(--f-text-xs);
   font-weight: var(--f-weight-medium);
-  line-height: 1.5;
+  line-height: var(--f-leading-normal);
 }
 .fui-badge[data-variant='default'],
 .fui-badge[data-variant='secondary'] {
@@ -321,7 +321,7 @@
 }
 .fui-alert > svg {
   grid-row: span 2;
-  margin-top: 2px;
+  margin-top: var(--f-space-1);
 }
 .fui-alert[data-variant='success'] {
   border-color: var(--f-success);
@@ -349,7 +349,7 @@
 .fui-skeleton {
   border-radius: var(--f-radius-md);
   background: var(--f-bg-hover);
-  animation: fui-pulse 1.4s ease-in-out infinite;
+  animation: fui-pulse var(--f-duration-pulse) var(--f-ease-in-out) infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .fui-skeleton {
@@ -368,10 +368,10 @@
 }
 .fui-separator[data-orientation='horizontal'] {
   width: 100%;
-  height: 1px;
+  height: var(--f-hairline);
 }
 .fui-separator[data-orientation='vertical'] {
-  width: 1px;
+  width: var(--f-hairline);
   align-self: stretch;
 }
 
@@ -440,7 +440,7 @@
   box-shadow: var(--f-shadow);
   color: var(--f-text);
   font-size: var(--f-text-xs);
-  line-height: 1.4;
+  line-height: var(--f-leading-snug);
 }
 
 .fui-toast-viewport {
@@ -490,7 +490,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--f-space-2);
-  min-height: 36px;
+  min-height: var(--f-target);
   padding: 0 var(--f-space-3);
   border: 1px solid var(--f-border);
   border-radius: var(--f-radius-pill);
@@ -567,7 +567,7 @@
 
 .fui-queue-item {
   display: grid;
-  grid-template-columns: 48px 1fr auto;
+  grid-template-columns: var(--f-space-12) 1fr auto;
   align-items: center;
   gap: var(--f-space-3);
   padding: var(--f-space-3);
@@ -576,8 +576,8 @@
   background: var(--f-bg-surface);
 }
 .fui-queue-thumb {
-  width: 48px;
-  height: 48px;
+  width: var(--f-space-12);
+  height: var(--f-space-12);
   object-fit: cover;
   border-radius: var(--f-radius-sm);
   background: var(--f-bg-hover);
@@ -694,8 +694,8 @@
   color: var(--f-text-secondary);
 }
 .fui-network-dot {
-  width: 8px;
-  height: 8px;
+  width: var(--f-space-2);
+  height: var(--f-space-2);
   flex: none;
   border-radius: var(--f-radius-pill);
   background: var(--f-text-secondary);
