@@ -200,6 +200,8 @@ export async function uploadPublicImage(
   }: { onProgress?: (event: any) => void; signal?: AbortSignal; context?: MediaContext } = {},
 ) {
   const job = await fm.prepare(image, { mode: 'public', ...context })
+  // Fimgur upload waits only for node PUT acks, matching River: contracts
+  // propagate on PUT and readers fetch them on demand; no readback GET here.
   const reference = await fm.upload(job.jobId, { onProgress, signal })
   return {
     jobId: job.jobId,

@@ -16,7 +16,7 @@ export type NetworkEvidence = {
 const LABELS: Record<NetworkPhase, string> = {
   local: 'Local · not yet published',
   publishing: 'Publishing',
-  acknowledged: 'Published · verification pending',
+  acknowledged: 'Published',
   verified: 'Available when last checked',
   partial: 'Partially available · Retry',
   unavailable: 'Could not retrieve · Retry',

@@ -14,6 +14,7 @@ Lớp media phía trình duyệt cho Fimgur: chuẩn bị ảnh (WebP + thumbnai
 
 - Không lưu ảnh/khóa vào localStorage; chỉ lưu lịch sử tham chiếu công khai ở `FimgurApp`.
 - Ảnh upload luôn public; từ chối MIME ngoài PNG/JPEG/WebP/GIF; không render SVG/HTML.
+- Upload chỉ PUT và chờ ack node, không GET kiểm tra tồn tại/readback; GET chỉ chạy khi người dùng xem/tải ảnh hoặc probe/keeper.
 - Transport lỗi phải ném `MediaError` để UI hiển thị mã lỗi đúng.
 
 ## Work Guidance

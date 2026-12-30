@@ -4,7 +4,7 @@ Fimgur là dịch vụ lưu ảnh kiểu Imgur chạy trên Freenet. Ảnh đư�
 
 ## Cách hoạt động
 
-- **Upload**: trình duyệt chọn ảnh PNG/JPEG/WebP/GIF → re-encode WebP (loại EXIF/GPS/ICC) + thumbnail ≤ 512 px/32 KiB → `FreeMedia.prepare(mode: 'public')` chia shard/parity + manifest → PUT từng object lên contract Freenet qua node cục bộ → GET xác minh lại.
+- **Upload**: trình duyệt chọn ảnh PNG/JPEG/WebP/GIF → re-encode WebP/JPEG (loại EXIF/GPS/ICC) + thumbnail ≤ 512 px/32 KiB → `FreeMedia.prepare(mode: 'public')` chia shard/parity + manifest → PUT song song lên contract Freenet qua node cục bộ và chỉ chờ node ack (không GET kiểm tra trước/sau PUT); GET chỉ chạy khi người xem/tải ảnh và probe/keeper.
 - **Chia sẻ**: reference FreeMedia (`{kind:'media', v:1, binding, descriptor}`) được mã hoá base64url thành link `http://127.0.0.1:8789/#i=<token>` (hoặc URL website Freenet). Link chỉ chứa tham chiếu nhỏ, không chứa byte ảnh.
 - **Xem/tải**: mở link → tải manifest + shard từ Freenet → xác minh key/params/SHA-256 → hiển thị thumbnail trước, ảnh gốc sau; thiếu shard thì dựng lại từ parity.
 - **Web** dùng TanStack Start SPA (React 19, TanStack Router, Vite 8) giống Freecord; chạy loopback qua dev server hoặc build thành website container một file để publish lên Freenet.

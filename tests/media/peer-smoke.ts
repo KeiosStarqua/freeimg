@@ -49,10 +49,8 @@ try {
   if (bytesToHex(got.state) !== bytesToHex(state)) throw Error('bytes mismatch')
   if (got.params.length !== 42 || bytesToHex(got.params) !== bytesToHex(obj.params)) throw Error('params mismatch')
   console.log('✓ immutable binary PUT/GET verified across two client connections', obj.ref.key.length, WASM_CODE_HASH_HEX.slice(0, 12))
-  // Repeated identical PUT is accepted (idempotent); different bytes under same
-  // params must fail client-side verification before network.
-  const put2 = await transportA.putImmutable(obj.ref, obj.params, obj.state)
-  if (!put2.idempotent && put2.key !== put.key) throw Error('idempotent put mismatch')
+  // Upload is PUT-only (no idempotency GET); different bytes under the same
+  // params must fail client-side verification before any network write.
   let rejected = false
   try {
     await transportA.putImmutable(obj.ref, obj.params, new TextEncoder().encode('free-media real peer object v2'))

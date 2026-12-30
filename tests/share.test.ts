@@ -59,6 +59,36 @@ test('share tokens roundtrip and strict validation', async () => {
   await assert.rejects(() => reader.download(out.reference, { ...FIMGUR_CONTEXT, authorId: 'other' }), /author/i)
 })
 
+test('uploadPublicImage publishes with PUT only and no readback GET', async () => {
+  const base = new MemoryMediaTransport()
+  const calls: string[] = []
+  const transport = {
+    async putImmutable(ref: any, params: Uint8Array, state: Uint8Array) {
+      calls.push('put')
+      return base.putImmutable(ref, params, state)
+    },
+    async get(ref: any, signal?: AbortSignal) {
+      calls.push('get')
+      return base.get(ref, signal)
+    },
+  }
+  const fm = new FreeMedia({ transport, retryAttempts: 1, sleepFn: async () => {} })
+  const img = {
+    name: 'photo.webp',
+    mime: 'image/webp',
+    bytes: pattern(70_000, 17),
+    width: 800,
+    height: 600,
+    thumbnail: { bytes: pattern(900, 19), mime: 'image/webp', width: 160, height: 120 },
+  }
+  const out = await uploadPublicImage(fm, img)
+  assert.ok(calls.length > 0)
+  assert.ok(calls.every((c) => c === 'put'))
+  const reader = new FreeMedia({ transport: base, retryAttempts: 1, sleepFn: async () => {} })
+  const got = await reader.download(out.reference, FIMGUR_CONTEXT)
+  assert.deepEqual(got.bytes, img.bytes)
+})
+
 test('share tokens reject private media references', async () => {
   const fm = new FreeMedia({ transport: new MemoryMediaTransport(), retryAttempts: 1, sleepFn: async () => {} })
   const job = await fm.prepare(

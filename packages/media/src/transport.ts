@@ -178,26 +178,12 @@ export class FreenetMediaTransport {
   async deriveKey(codeId, params) {
     return deriveObjectKey(params, codeId)
   }
-  async putImmutable(ref, params, state, signal, { checkExisting = true } = {}) {
+  async putImmutable(ref, params, state, signal) {
     const bytes = state instanceof Uint8Array ? state : new Uint8Array(state)
     verifyObjectState(ref, bytes)
     const expected = encodeParams(ref.kind, bytes)
     if (!params || expected.length !== params.length || expected.some((b, i) => b !== params[i]))
       throw new MediaError('INVALID', 'Params do not match state')
-    // A fresh random object key cannot exist yet; skip the network GET (missing
-    // contracts search until timeout). Retries re-check because a timed-out PUT
-    // may already have landed, and a duplicate PUT can stall until timeout.
-    if (checkExisting) {
-      try {
-        const existing = await this.get(ref, signal)
-        if (existing.state.length === bytes.length && existing.state.every((b, i) => b === bytes[i]))
-          return { key: b64uEncode(ref.key), idempotent: true, scope: 'network' }
-      } catch (e) {
-        const code = e instanceof MediaError ? e.code : ''
-        if (code === 'TIMEOUT' || code === 'CANCELLED') throw e
-        // NOT_FOUND / CORRUPT: proceed to put the exact valid state.
-      }
-    }
     const F = await import('@freenetorg/freenet-stdlib')
     const { ContractCodeT } = await import('@freenetorg/freenet-stdlib/common')
     const { RelatedContractsT } = await import('@freenetorg/freenet-stdlib/client-request')

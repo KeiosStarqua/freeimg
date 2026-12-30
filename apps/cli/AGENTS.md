@@ -21,6 +21,7 @@ CLI Fimgur (`@fimgur/cli`): upload/download ảnh qua FreeMedia, lệnh social p
 ## Local Contracts
 
 - Chỉ upload public; post upload dùng `socialMediaContext(pubkey)`; comment image dùng public upload reference làm `attachment`.
+- Upload và post publish (cả UI lẫn CLI) chỉ PUT/ack, không thêm GET kiểm tra trước hay đọc lại sau PUT; GET chỉ ở lệnh xem/tải/probe/keeper.
 - Không log seed/khóa; key file và file tải về ghi mode 0600; state dir Keeper mode 0700.
 - Link ổn định dùng `stableUrl()`/`shareUrl()` từ `@fimgur/core`; mặc định `http://127.0.0.1:8789`.
 - Social commands đọc/ghi qua `FimgurSocial` (`@fimgur/protocol`), giữ tương thích schema/merge/cap; discovery `latest` + mỗi tag, journal `YYYY-MM/00001` (retry segment 2 khi `TOO_LARGE`).

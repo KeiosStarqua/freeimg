@@ -12,7 +12,8 @@ Protocol.
   `fimgur`, `epoch` 0), `DEFAULT_BASE_URL`, `socialMediaContext` (context
   FreeMedia gắn identity), `encodeShareToken`/`decodeShareToken` (base64url JSON reference,
   chỉ chấp nhận descriptor public), `shareUrl`, `parseShareInput`
-  (URL/`#i=`/token), `uploadPublicImage` (prepare → upload → reference/token,
+  (URL/`#i=`/token), `uploadPublicImage` (prepare → PUT-only upload →
+  reference/token, PUT-only không readback GET,
   nhận `context` tuỳ chọn; mặc định `FIMGUR_CONTEXT`), `FimgurRoute`,
   `postRef`/`collectionRef`, `stableUrl`, `parseFimgurRoute` cho routes
   `#/p/<author>:<post>`, `#/i/<token>`, `#/u/<identity>`, `#/tag/<tag>`,
@@ -22,6 +23,7 @@ Protocol.
 
 - Giữ tương thích ngược `/#i=<token>` và `FIMGUR_CONTEXT` cho upload cũ.
 - Từ chối reference private hoặc descriptor không hợp lệ (`MediaError`).
+- `uploadPublicImage` là PUT/ack-only (không GET trước/sau PUT); mọi luồng upload web/CLI dùng hàm này nên không chờ verify readback.
 - Composite ref dùng `<64 hex owner/author>:<local id>`; ID được validate
   trước khi build/parse URL.
 - Không lưu trạng thái toàn cục; mọi thứ inject qua tham số.

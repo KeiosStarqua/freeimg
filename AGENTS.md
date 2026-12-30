@@ -86,6 +86,7 @@ When the user requests a durable behavior change, record it here or in the relev
 - Sources of truth for the protocol: `docs/free-media/FreeMedia-Protocol-Spec-v1.md`, `docs/free-media/adr-0001.md` và `docs/fimgur-protocol/Fimgur-Protocol-v1.md`.
 - Keep the scope small. Build only what the user asks for.
 - Before adding a dependency, check if the project already uses it.
+- Upload/publish actions (web UI + CLI) wait only for Freenet node PUT/ack, River-style: no pre-PUT existence GET and no post-PUT readback/verification GET in upload/post flows. Contracts propagate on PUT and are fetched on demand when a reader opens the link. GET-based verification/probe stays only in explicit read paths (viewer/history/download/download thumbnails/probe/keeper), never in send/upload actions. Upload UI evidence uses `acknowledged` ("Published"), not `verified`.
 
 ### Process
 

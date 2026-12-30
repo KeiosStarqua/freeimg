@@ -130,7 +130,6 @@ export function UploadProvider({
       if (!item) return
       const options = item.options
       const startedAt = performance.now()
-      let verifiedBytes: number | undefined
       patch(id, {
         runState: 'running',
         evidence: evidenceFor('local', 'Preparing image locally · EXIF/GPS stripped'),
@@ -155,15 +154,8 @@ export function UploadProvider({
                 ? { doneBytes: done, totalBytes: total }
                 : null
             if (phase === 'SHARDS_PUT') {
-              if (measured) verifiedBytes = measured.totalBytes
               patch(id, { evidence: evidenceFor('publishing'), progress: measured })
               setStatus(`${statusLabel('publishing')} · ${image.name}`)
-            } else if (phase === 'VERIFYING' || phase === 'COMMIT_PENDING' || phase === 'COMMITTED') {
-              patch(id, {
-                evidence: evidenceFor('acknowledged'),
-                progress: null,
-              })
-              setStatus(`${statusLabel('acknowledged')} · ${image.name}`)
             }
           },
         })
@@ -187,10 +179,7 @@ export function UploadProvider({
           visibility: options.visibility,
           ...(options.contentWarning.trim() ? { contentWarning: options.contentWarning.trim() } : {}),
         })
-        const evidence = evidenceFor('verified', 'Client fetched and verified the expected content', {
-          ...(verifiedBytes !== undefined ? { verifiedBytes } : {}),
-          checkedAt: Date.now(),
-        })
+        const evidence = evidenceFor('acknowledged', 'Node accepted the upload and post')
         const elapsedMs = Math.round(performance.now() - startedAt)
         const result: UploadResult = {
           elapsedMs,
@@ -212,7 +201,7 @@ export function UploadProvider({
         setShare({ result, evidence })
         onUploadedRef.current?.(result)
         setStatus(
-          `Uploaded, verified and published as a social post in ${formatDuration(elapsedMs)}.`,
+          `Uploaded and published as a social post in ${formatDuration(elapsedMs)}.`,
         )
         setNotice({
           message: `${result.name} uploaded and published as a post in ${formatDuration(elapsedMs)}.`,

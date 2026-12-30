@@ -403,10 +403,7 @@ export class FreeMedia {
           return
         }
         await this._retry(
-          (attempt) =>
-            this.transport.putImmutable(o.ref, params, state, signal, {
-              checkExisting: attempt > 0,
-            }),
+          () => this.transport.putImmutable(o.ref, params, state, signal),
           { signal },
         )
         job.receipts[key] = { put: true, at: this.now() }
@@ -415,17 +412,6 @@ export class FreeMedia {
         doneBytes += state.length
         report({ phase: 'SHARDS_PUT', object: o.role, doneBytes, totalBytes })
       })
-      job.phase = 'VERIFYING'
-      this._saveJob(job)
-      await runPool(objects, concurrency, async (o) => {
-        if (signal?.aborted) throw new MediaError('CANCELLED', 'Upload cancelled')
-        const state = this._cachedObject(o.ref)
-        const fetched = await this._retry(() => this.transport.get(o.ref, signal), { signal })
-        if (!eqBytes(fetched.state, state)) throw new MediaError('CORRUPT', 'Readback object differs from staged state')
-        verifyObjectState(o.ref, fetched.state)
-        job.evidence[refKey(o.ref)] = { ...(job.evidence[refKey(o.ref)] || {}), FETCH_VERIFIED: this.now() }
-      })
-      this._saveJob(job)
       if (verifyCommitAudience) await verifyCommitAudience(audience)
       if (signal?.aborted) throw new MediaError('CANCELLED', 'Upload cancelled')
       if (commit) {
@@ -444,9 +430,9 @@ export class FreeMedia {
         this._saveJob(job)
         report({ phase: 'COMMITTED', reference: job.reference })
       } else {
-        job.phase = 'VERIFIED'
+        job.phase = 'PUT_ACKED'
         this._saveJob(job)
-        report({ phase: 'VERIFIED', reference: job.reference })
+        report({ phase: 'PUT_ACKED', reference: job.reference })
       }
       return job.reference
     } catch (e) {
@@ -471,7 +457,7 @@ export class FreeMedia {
     const job = this._loadJob(jobId)
     if (!job) throw new MediaError('NOT_FOUND', 'Unknown upload job')
     if (job.phase === 'COMMITTED') return job.reference
-    if (!['VERIFIED', 'COMMIT_PENDING', 'RETRY_WAIT', 'CANCELED', 'SHARDS_PUT', 'VERIFYING'].includes(job.phase))
+    if (!['VERIFIED', 'PUT_ACKED', 'PUT_ACCEPTED', 'COMMIT_PENDING', 'RETRY_WAIT', 'CANCELED', 'SHARDS_PUT', 'VERIFYING'].includes(job.phase))
       throw new MediaError('INVALID', 'Job is not ready to commit')
     const descriptor = job.descriptor
     const reference = encodeReference(descriptor)

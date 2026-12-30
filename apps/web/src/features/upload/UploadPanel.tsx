@@ -305,7 +305,7 @@ export function UploadPanel() {
             <h2 id="share-title" className="f-section-title">Share post</h2>
             <p className="f-hint">
               Signed post on Freenet · the image lives in immutable FreeMedia objects bound to your
-              identity. Availability reflects the last check.
+              identity. Published after the node acknowledges the writes.
             </p>
           </div>
           <div className="f-share">
