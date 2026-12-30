@@ -317,7 +317,7 @@ export class FreeMedia {
       try {
         return await fn(attempt)
       } catch (e) {
-        lastErr = e instanceof MediaError ? e : new MediaError('INVALID', e?.message || String(e))
+        lastErr = e instanceof MediaError ? e : new MediaError('OFFLINE', e?.message || String(e))
         if (TERMINAL.has(lastErr.code) || lastErr.code === 'OFFLINE' && attempt === this.retryAttempts - 1) break
         if (attempt < this.retryAttempts - 1) {
           const base = this.retryBaseMs * 2 ** attempt
@@ -497,7 +497,7 @@ export class FreeMedia {
         this._cacheObject(ref, res.state)
         return { state: res.state, source: 'network' }
       } catch (e) {
-        lastErr = e instanceof MediaError ? e : new MediaError('INVALID', e?.message || String(e))
+        lastErr = e instanceof MediaError ? e : new MediaError('OFFLINE', e?.message || String(e))
         if (!['TIMEOUT', 'OFFLINE'].includes(lastErr.code)) break
         if (attempt < tries - 1) {
           const base = this.retryBaseMs * 2 ** attempt

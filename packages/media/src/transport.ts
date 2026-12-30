@@ -130,7 +130,12 @@ export class FreenetMediaTransport {
   serialize(fn, signal) {
     const run = async () => {
       if (signal?.aborted) throw new MediaError('CANCELLED', 'Request cancelled')
-      const client = await this.rawClient()
+      let client
+      try {
+        client = await this.rawClient()
+      } catch (e) {
+        throw this.classify(e)
+      }
       return new Promise((resolve, reject) => {
         let done = false
         const finish = (err, value) => {

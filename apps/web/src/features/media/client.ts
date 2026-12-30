@@ -27,6 +27,11 @@ export function uploadClient(): FreeMedia {
 
 export function friendlyError(e: unknown): string {
   const code = e instanceof MediaError ? ((e as any).code as string) : ''
+  // Transport/validation details matter (e.g. a node timeout must not be
+  // reported as an invalid share link); keep the generic copy only as fallback.
+  if (code === 'INVALID' && e instanceof Error && e.message && e.message !== 'INVALID') {
+    return e.message
+  }
   const map: Record<string, string> = {
     MANIFEST_UNAVAILABLE: 'Image metadata is unavailable on the network right now.',
     INSUFFICIENT_SHARDS: 'Not enough copies are reachable to recover this image.',

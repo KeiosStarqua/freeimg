@@ -102,6 +102,8 @@ export function formatDuration(ms: number): string {
 
 export function describeShareError(e: unknown): string {
   const message = friendlyError(e).trim()
-  const hint = HINTS[errorCode(e)]
+  const code = errorCode(e)
+  if (code === 'INVALID' && !/link|reference|token/i.test(message)) return message
+  const hint = HINTS[code]
   return hint ? `${message} ${hint}` : message
 }

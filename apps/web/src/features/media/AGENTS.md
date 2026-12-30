@@ -8,7 +8,7 @@ Lớp media phía trình duyệt cho Fimgur: chuẩn bị ảnh (WebP + thumbnai
 
 - `media-transport.ts`: `createMediaTransport({ connections })` trả `FreenetMediaTransport` / `PooledMediaTransport` nhiều websocket độc lập (mỗi connection vẫn FIFO serialize) ở website mode, hoặc `LoopbackTransport` gọi `POST /media/put|get` kèm header `x-fimgur` lấy từ `<meta name="fimgur-token">`.
 - `image.ts`: `prepareBrowserImage(file)` decode bằng `createImageBitmap`, kiểm giới hạn pixel/edge, re-encode WebP 0.86 (loại EXIF/GPS), fallback JPEG/PNG đúng MIME/extension khi trình duyệt trả PNG cho WebP (Safari/iOS) để tránh phình ảnh PNG, tạo thumbnail ≤ 512 px và ≤ 32 KiB.
-- `client.ts`: `mediaClient()` tạo singleton `FreeMedia` (1 connection) cho browse và `uploadClient()` tạo singleton riêng cho upload với pool 2 connection khớp `LIMITS.activeTransfers` (mỗi instance có `MemoryStore` cache theo phiên); `friendlyError(e)` chuyển `MediaError.code` thành câu thông báo, không lộ khóa/tên tệp riêng tư.
+- `client.ts`: `mediaClient()` tạo singleton `FreeMedia` (1 connection) cho browse và `uploadClient()` tạo singleton riêng cho upload với pool 2 connection khớp `LIMITS.activeTransfers` (mỗi instance có `MemoryStore` cache theo phiên); `friendlyError(e)` chuyển `MediaError.code` thành câu thông báo, không lộ khóa/tên tệp riêng tư; riêng `INVALID` giữ message gốc (timeout/kết nối nodal không bị báo nhầm thành link Fimgur sai), chỉ fallback câu "This link is not a valid Fimgur reference." khi không có message.
 
 ## Local Contracts
 

@@ -1,11 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { FileStore } from '../../packages/media/src/store-file.ts'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   FreeMedia,
+  FreenetMediaTransport,
+  WASM_CODE_HASH,
   MemoryMediaTransport,
   MemoryStore,
   createVault,
@@ -265,6 +268,36 @@ test('upload runs object PUTs up to activeTransfers concurrency', async () => {
   assert.equal(peak, 2)
   assert.equal(active, 0)
   assert.equal((await fm.getStatus(b64uEncode(job.mediaId))).phase, 'PUT_ACKED')
+})
+
+test('upload classifies and retries websocket connect timeouts', async () => {
+  const wasm = new Uint8Array(
+    readFileSync(
+      fileURLToPath(new URL('../../packages/contract-artifacts/dist/fimgur-media-object.wasm', import.meta.url)),
+    ),
+  )
+  let connects = 0
+  const transport = new FreenetMediaTransport({
+    wasm,
+    wasmHash: WASM_CODE_HASH,
+    connect: async () => {
+      connects++
+      throw Error('Freenet connection timeout')
+    },
+  })
+  const fm = new FreeMedia({
+    transport,
+    limits: { activeTransfers: 1 },
+    retryAttempts: 2,
+    retryBaseMs: 0,
+    sleepFn: async () => {},
+  })
+  const job = await fm.prepare(file(pattern(1000, 21)), { mode: 'public', ...ctx })
+  await assert.rejects(
+    () => fm.upload(job.jobId),
+    (e: any) => e instanceof MediaError && e.code === 'TIMEOUT',
+  )
+  assert.equal(connects, 2)
 })
 
 test('T10: resume upload after object PUTs, commit unknown outcome and restart-safe journal', async () => {
