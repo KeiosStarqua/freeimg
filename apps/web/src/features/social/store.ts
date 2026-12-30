@@ -67,18 +67,44 @@ const COLLECTIONS_KEY = 'freeimg.collections.v1'
 const BLOCKED_KEY = 'freeimg.blocked.v1'
 const MUTED_KEY = 'freeimg.muted.v1'
 
-function loadList(key: string): string[] {
+// The opaque website iframe denies Web Storage, so lists need an in-memory copy.
+const listMemory = new Map<string, string[]>()
+const touchedLists = new Set<string>()
+
+function readStoredList(key: string): string[] | null {
   try {
     const raw = JSON.parse(localStorage.getItem(key) || '[]')
     return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []
   } catch {
-    return []
+    return null
   }
 }
 
+function loadList(key: string): string[] {
+  if (touchedLists.has(key)) return listMemory.get(key) ?? []
+  const stored = readStoredList(key)
+  if (stored !== null) {
+    listMemory.set(key, stored)
+    return stored
+  }
+  return listMemory.get(key) ?? []
+}
+
 function saveList(key: string, values: string[]) {
+  const next = [...new Set(values)].sort()
+  touchedLists.add(key)
+  listMemory.set(key, next)
   try {
-    localStorage.setItem(key, JSON.stringify([...new Set(values)].sort()))
+    localStorage.setItem(key, JSON.stringify(next))
+  } catch {}
+}
+
+function hydrateList(key: string, values: string[]) {
+  if (touchedLists.has(key)) return
+  const next = [...new Set(values)].sort()
+  listMemory.set(key, next)
+  try {
+    localStorage.setItem(key, JSON.stringify(next))
   } catch {}
 }
 
@@ -673,12 +699,113 @@ export async function editCommentAuto(
 
 // ---- social graph ----
 
+// Social-edge records are sharded per target, so the followed target list
+// cannot be enumerated from the network; keep a private encrypted collection
+// as the durable list (localStorage is unavailable in the website iframe).
+const FOLLOWING_COLLECTION = 'following'
+
+type FollowListEntry = { type: 'user' | 'tag'; id: string }
+
+async function readFollowingCollection(
+  key: KeyPair,
+): Promise<{ revision: number; entries: FollowListEntry[] } | null> {
+  const [state] = await mapFeedReads(
+    [0],
+    (social) => social.readCollection(key.publicKeyHex, FOLLOWING_COLLECTION),
+    () => null,
+    { timeoutMs: 1500, budgetMs: 1800 },
+  )
+  if (!state || state.visibility !== 'private' || !state.encrypted) return null
+  const plain = openPrivateCollection(
+    key.secretKey,
+    key.publicKeyHex,
+    FOLLOWING_COLLECTION,
+    state.encrypted as any,
+  )
+  const entries = Array.isArray(plain.entries)
+    ? plain.entries.filter(
+        (e: any): e is FollowListEntry =>
+          Boolean(e) && (e.type === 'user' || e.type === 'tag') && typeof e.id === 'string',
+      )
+    : []
+  return { revision: typeof state.revision === 'number' ? state.revision : 0, entries }
+}
+
+export async function loadFollowingFromNetwork(
+  key: KeyPair,
+): Promise<{ users: string[]; tags: string[] }> {
+  try {
+    const current = await readFollowingCollection(key)
+    if (current) {
+      hydrateList(
+        FOLLOWING_KEY,
+        current.entries
+          .filter((e) => e.type === 'user' && /^[0-9a-f]{64}$/.test(e.id))
+          .map((e) => e.id),
+      )
+      hydrateList(
+        FOLLOWING_TAGS_KEY,
+        current.entries
+          .filter((e) => e.type === 'tag' && /^[a-z0-9_-]{1,32}$/.test(e.id))
+          .map((e) => e.id),
+      )
+    }
+  } catch {}
+  return { users: loadFollowing(), tags: loadFollowingTags() }
+}
+
+let followingSyncQueue: Promise<void> = Promise.resolve()
+
+function queueFollowingSync(key: KeyPair, users: string[], tags: string[]) {
+  const userSnapshot = [...new Set(users)].sort()
+  const tagSnapshot = [...new Set(tags)].sort()
+  const work = followingSyncQueue.then(async () => {
+    const current = await readFollowingCollection(key).catch(() => null)
+    const entries: (FollowListEntry & { addedAt: number })[] = [
+      ...tagSnapshot.map((id) => ({ type: 'tag' as const, id, addedAt: Date.now() })),
+      ...userSnapshot.map((id) => ({ type: 'user' as const, id, addedAt: Date.now() })),
+    ]
+    if (!current && entries.length === 0) return
+    await saveCollectionPlain(
+      key,
+      FOLLOWING_COLLECTION,
+      { name: '', visibility: 'private', entries },
+      current?.revision ?? 0,
+      false,
+    )
+  })
+  followingSyncQueue = work.catch((e) => {
+    console.warn('Following list sync failed:', e)
+  })
+  return work
+}
+
 export async function setFollow(key: KeyPair, targetId: string, active: boolean) {
-  await writeSocialClient().setSocialEdge(key, { targetType: 'user', targetId, relation: 'follow', active })
-  const next = active ? [...loadFollowing(), targetId] : loadFollowing().filter((x) => x !== targetId)
-  saveList(FOLLOWING_KEY, next)
+  const before = loadFollowing()
+  const wasActive = before.includes(targetId)
+  saveList(FOLLOWING_KEY, active ? [...before, targetId] : before.filter((x) => x !== targetId))
+  try {
+    await writeSocialClient().setSocialEdge(key, {
+      targetType: 'user',
+      targetId,
+      relation: 'follow',
+      active,
+    })
+  } catch (e) {
+    const now = loadFollowing()
+    saveList(
+      FOLLOWING_KEY,
+      wasActive ? [...now, targetId] : now.filter((x) => x !== targetId),
+    )
+    throw e
+  }
+  void queueFollowingSync(key, loadFollowing(), loadFollowingTags()).catch(() => {})
   if (active && targetId !== key.publicKeyHex) {
-    await sendNotificationBestEffort(key, { recipientId: targetId, type: 'follow', targetId: key.publicKeyHex })
+    void sendNotificationBestEffort(key, {
+      recipientId: targetId,
+      type: 'follow',
+      targetId: key.publicKeyHex,
+    }).catch(() => {})
   }
 }
 
@@ -688,16 +815,45 @@ export async function readFollowState(key: KeyPair | null, targetId: string): Pr
     const records = (await socialClient().readSocialEdges(key.publicKeyHex, 'user', targetId, 'follow')) as unknown as SocialEdgeRecord[]
     const mine = records.filter((r) => r.targetId === targetId)
     mine.sort((a, b) => b.revision - a.revision)
-    return mine[0]?.active ?? false
+    const record = mine[0]
+    const active = record?.active ?? false
+    const following = loadFollowing()
+    if (record && active !== following.includes(targetId)) {
+      saveList(
+        FOLLOWING_KEY,
+        active ? [...following, targetId] : following.filter((x) => x !== targetId),
+      )
+      void queueFollowingSync(key, loadFollowing(), loadFollowingTags()).catch(() => {})
+    }
+    return active
   } catch {
     return loadFollowing().includes(targetId)
   }
 }
 
 export async function setTagFollow(key: KeyPair, tag: string, active: boolean) {
-  await writeSocialClient().setSocialEdge(key, { targetType: 'tag', targetId: tag, relation: 'follow', active })
-  const next = active ? [...loadFollowingTags(), tag] : loadFollowingTags().filter((x) => x !== tag)
-  saveList(FOLLOWING_TAGS_KEY, next)
+  const before = loadFollowingTags()
+  const wasActive = before.includes(tag)
+  saveList(
+    FOLLOWING_TAGS_KEY,
+    active ? [...before, tag] : before.filter((x) => x !== tag),
+  )
+  try {
+    await writeSocialClient().setSocialEdge(key, {
+      targetType: 'tag',
+      targetId: tag,
+      relation: 'follow',
+      active,
+    })
+  } catch (e) {
+    const now = loadFollowingTags()
+    saveList(
+      FOLLOWING_TAGS_KEY,
+      wasActive ? [...now, tag] : now.filter((x) => x !== tag),
+    )
+    throw e
+  }
+  void queueFollowingSync(key, loadFollowing(), loadFollowingTags()).catch(() => {})
 }
 
 export async function setMute(key: KeyPair, targetId: string, active: boolean) {

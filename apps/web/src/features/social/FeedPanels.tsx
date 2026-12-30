@@ -37,6 +37,7 @@ import {
   loadFeed,
   loadGlobalFeed,
   loadFollowing,
+  loadFollowingFromNetwork,
   loadFollowingTags,
   loadModerators,
   mergeFeedItems,
@@ -420,16 +421,17 @@ export function TrendingPanel() {
 
 export function FollowingPanel() {
   const session = useSession()
-  const following = useMemo(() => loadFollowing(), [session.status])
-  const followingTags = useMemo(() => loadFollowingTags(), [session.status])
   const ownId = ownDiscoveryPublisher(session)
-  const publishers = useMemo(() => knownPublishers(ownId), [ownId, session.status])
   const feed = useLoad(
     async () => {
-      const userItems = await moderateFeed(await loadFeed(following, 'latest', 'all'))
+      const lists = session.key
+        ? await loadFollowingFromNetwork(session.key)
+        : { users: loadFollowing(), tags: loadFollowingTags() }
+      const publishers = knownPublishers(ownId)
+      const userItems = await moderateFeed(await loadFeed(lists.users, 'latest', 'all'))
       const tagItems = (
         await Promise.all(
-          followingTags.map((tag) => loadFeed(publishers, 'tag', tag, 24).catch(() => [] as FeedItem[])),
+          lists.tags.map((tag) => loadFeed(publishers, 'tag', tag, 24).catch(() => [] as FeedItem[])),
         )
       ).flat()
       const merged = new Map<string, FeedItem>()
@@ -437,10 +439,18 @@ export function FollowingPanel() {
         const id = `${item.post.authorId}/${item.post.postId}`
         if (!merged.has(id)) merged.set(id, item)
       }
-      return [...merged.values()].sort((a, b) => b.post.createdAt - a.post.createdAt)
+      return {
+        items: [...merged.values()].sort((a, b) => b.post.createdAt - a.post.createdAt),
+        users: lists.users,
+        tags: lists.tags,
+      }
     },
-    [following.join(','), followingTags.join(','), publishers.join(','), session.status],
-    [] as FeedItem[],
+    [ownId, session.key, session.status],
+    {
+      items: [] as FeedItem[],
+      users: loadFollowing(),
+      tags: loadFollowingTags(),
+    },
   )
   return (
     <FeedShell
@@ -450,9 +460,9 @@ export function FollowingPanel() {
       error={feed.error}
       onRefresh={feed.refresh}
       extra={
-        followingTags.length > 0 ? (
+        feed.data.tags.length > 0 ? (
           <div className="f-chip-row" aria-label="Followed tags">
-            {followingTags.map((tag) => (
+            {feed.data.tags.map((tag) => (
               <a key={tag} className="f-chip" href={'#/tag/' + tag}>
                 #{tag}
               </a>
@@ -461,13 +471,13 @@ export function FollowingPanel() {
         ) : undefined
       }
     >
-      {feed.data.length ? (
-        <PostGrid posts={feed.data.map((f) => f.post)} />
+      {feed.data.items.length ? (
+        <PostGrid posts={feed.data.items.map((f) => f.post)} />
       ) : (
         <EmptyState
           icon={<Users size={28} aria-hidden="true" />}
           title={
-            following.length || followingTags.length
+            feed.data.users.length || feed.data.tags.length
               ? 'No posts from followed identities or tags'
               : 'You are not following anyone yet'
           }
@@ -539,12 +549,16 @@ export function TagPanel({ tag }: { tag: string }) {
             onClick={() => {
               if (!session.key) return
               setNotice('')
-              setTagFollow(session.key, tag, !followingTag)
+              const next = !followingTag
+              setFollowingTag(next)
+              setTagFollow(session.key, tag, next)
                 .then(() => {
-                  setFollowingTag(!followingTag)
-                  setNotice(followingTag ? 'Tag unfollowed.' : 'Tag followed with a signed social edge.')
+                  setNotice(next ? 'Tag followed with a signed social edge.' : 'Tag unfollowed.')
                 })
-                .catch((e) => setNotice(friendlySocialError(e)))
+                .catch((e) => {
+                  setFollowingTag(!next)
+                  setNotice(friendlySocialError(e))
+                })
             }}
           >
             {followingTag ? 'Following tag' : 'Follow tag'}
@@ -774,6 +788,7 @@ export function ProfilePanel({ identityId }: { identityId: string }) {
     { identity: null as IdentityState | null, journal: [] as JournalEntry[], posts: [] as PostState[] },
   )
   const [following, setFollowing] = useState(false)
+  const [followBusy, setFollowBusy] = useState(false)
   const [muted, setMuted] = useState(false)
   const [blocked, setBlocked] = useState(false)
   const [notice, setNotice] = useState('')
@@ -888,14 +903,21 @@ export function ProfilePanel({ identityId }: { identityId: string }) {
                       type="button"
                       className={'f-btn ' + (following ? 'f-btn--secondary' : 'f-btn--primary')}
                       aria-pressed={following}
-                      disabled={!session.key}
-                      onClick={() =>
-                        act(async () => {
-                          if (!session.key) throw Error('Unlock an identity to follow.')
-                          await setFollow(session.key, identityId, !following)
-                          setFollowing(!following)
-                        }, following ? 'Unfollowed.' : 'Followed.')
-                      }
+                      disabled={!session.key || followBusy}
+                      onClick={() => {
+                        if (!session.key) return
+                        const next = !following
+                        setFollowing(next)
+                        setNotice('')
+                        setFollowBusy(true)
+                        void setFollow(session.key, identityId, next)
+                          .then(() => setNotice(next ? 'Followed.' : 'Unfollowed.'))
+                          .catch((e) => {
+                            setFollowing(!next)
+                            setNotice(friendlySocialError(e))
+                          })
+                          .finally(() => setFollowBusy(false))
+                      }}
                     >
                       {following ? 'Following' : 'Follow'}
                     </button>
@@ -939,8 +961,10 @@ export function ProfilePanel({ identityId }: { identityId: string }) {
                 )}
               </div>
             </div>
-            {!session.key && !isSelf && (
-              <p className="f-hint f-profile-note">Unlock an identity in Settings to follow, mute, block or message.</p>
+            {!isSelf && (!session.key || session.ephemeral) && (
+              <p className="f-hint f-profile-note">
+                You are using a guest identity. Save an identity in Settings to keep follows after reload.
+              </p>
             )}
             {notice && (
               <p className="f-inline-note" role="status">

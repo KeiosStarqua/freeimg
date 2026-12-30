@@ -819,13 +819,19 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                   className="f-btn f-btn--secondary f-post-follow"
                   disabled={busy || !key}
                   aria-pressed={following}
-                  onClick={() =>
+                  onClick={() => {
+                    if (!key) return
+                    const next = !following
+                    setFollowing(next)
                     void run(async () => {
-                      if (!key) throw Error('Unlock an identity to follow.')
-                      await setFollow(key, authorId, !following)
-                      setFollowing(!following)
-                    }, following ? 'Unfollowed.' : 'Followed.')
-                  }
+                      try {
+                        await setFollow(key, authorId, next)
+                      } catch (e) {
+                        setFollowing(!next)
+                        throw e
+                      }
+                    }, next ? 'Followed.' : 'Unfollowed.')
+                  }}
                 >
                   {following ? 'Following' : 'Follow'}
                 </button>
