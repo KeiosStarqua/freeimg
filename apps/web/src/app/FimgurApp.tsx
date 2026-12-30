@@ -42,6 +42,7 @@ import { PostPanel } from '../features/social/PostPanel.tsx'
 import { ModerationPanel } from '../features/social/ModerationPanel.tsx'
 import { MessagesPanel } from '../features/social/MessagesPanel.tsx'
 import { NotificationsPanel } from '../features/social/NotificationsPanel.tsx'
+import { flushPendingViews } from '../features/social/views.ts'
 import { CopyButton } from '../features/ui/components.tsx'
 import {
   BookmarksPanel,
@@ -144,6 +145,13 @@ function FimgurShell() {
     const onChange = () => setRoute(parseHash())
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)
+  }, [])
+
+  useEffect(() => {
+    const retry = () => void flushPendingViews()
+    void flushPendingViews()
+    window.addEventListener('online', retry)
+    return () => window.removeEventListener('online', retry)
   }, [])
 
   useEffect(() => {
