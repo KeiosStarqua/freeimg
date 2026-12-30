@@ -108,6 +108,16 @@ const TOPIC_CHIPS: { tag: string; label: string; icon: ReactNode }[] = [
   { tag: 'nature', label: 'Nature', icon: <Leaf size={16} aria-hidden="true" /> },
 ]
 
+function viewCountsFromEntries(
+  entries: { authorId: string; postId: string; scoreEstimate: number }[],
+): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const e of entries) {
+    if (e.scoreEstimate > 0) counts[e.authorId + '/' + e.postId] = Math.round(e.scoreEstimate / 1000)
+  }
+  return counts
+}
+
 function FeedSkeleton() {
   return <PostGridSkeleton count={8} />
 }
@@ -177,15 +187,23 @@ export function ExplorePanel() {
   const [sort, setSort] = useState<'latest' | 'top' | 'popular'>('latest')
   const feed = useLoad(
     async () => {
-      const load = async (readOptions?: { timeoutMs: number; budgetMs: number }) => {
+      const load = async (
+        readOptions?: { timeoutMs: number; budgetMs: number },
+      ): Promise<{ items: FeedItem[]; counts: Record<string, number> }> => {
+        const countsPromise = collectDiscovery(publishers, 'top', 'popular', readOptions)
+          .then(viewCountsFromEntries)
+          .catch(() => ({}) as Record<string, number>)
         if (sort === 'popular') {
           const discovery = await loadFeed(publishers, 'top', 'popular', 36, readOptions)
-          return moderateFeed(
-            discovery.sort(
-              (a, b) =>
-                b.entry.scoreEstimate - a.entry.scoreEstimate || b.post.createdAt - a.post.createdAt,
+          return {
+            items: await moderateFeed(
+              discovery.sort(
+                (a, b) =>
+                  b.entry.scoreEstimate - a.entry.scoreEstimate || b.post.createdAt - a.post.createdAt,
+              ),
             ),
-          )
+            counts: await countsPromise,
+          }
         }
         const [discovery, global] = await Promise.all([
           loadFeed(publishers, sort, 'all', 36, readOptions),
@@ -197,31 +215,28 @@ export function ExplorePanel() {
             : b.post.createdAt - a.post.createdAt,
         )
         const primary = await moderateFeed(merged)
-        if (primary.length || sort === 'latest') return primary
+        const counts = await countsPromise
+        if (primary.length || sort === 'latest') return { items: primary, counts }
         const [fallbackDiscovery, fallbackGlobal] = await Promise.all([
           loadFeed(publishers, 'latest', 'all', 36, readOptions),
           loadGlobalFeed(48, 2, readOptions),
         ])
-        return moderateFeed(mergeFeedItems(fallbackDiscovery, fallbackGlobal))
+        return {
+          items: await moderateFeed(mergeFeedItems(fallbackDiscovery, fallbackGlobal)),
+          counts,
+        }
       }
       const fast = await load()
-      if (fast.length) return fast
+      if (fast.items.length) return fast
       // An empty fast pass may only mean the node has not cached the shards
       // or posts yet (600ms timeout); retry slowly before claiming no posts.
       return load({ timeoutMs: 6000, budgetMs: 8000 })
     },
     [publishers.join(','), sort],
-    [] as FeedItem[],
+    { items: [] as FeedItem[], counts: {} as Record<string, number> },
   )
-  const posts = feed.data.map((f) => f.post)
-  const viewCounts = useMemo(() => {
-    if (sort !== 'popular') return undefined
-    const counts: Record<string, number> = {}
-    for (const item of feed.data) {
-      counts[item.post.authorId + '/' + item.post.postId] = Math.round(item.entry.scoreEstimate / 1000)
-    }
-    return counts
-  }, [feed.data, sort])
+  const posts = feed.data.items.map((f) => f.post)
+  const viewCounts = feed.data.counts
   // A lead row gives the first screen an editorial rhythm; smaller feeds stay in the compact masonry.
   const leadCount = posts.length >= 6 ? 4 : 0
   const lead = leadCount ? posts.slice(0, leadCount) : []
