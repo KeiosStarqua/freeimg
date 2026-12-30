@@ -31,7 +31,9 @@ test('dev server enforces origin, token and forwards media requests', async () =
   try {
     const page = await fetch(base + '/')
     assert.equal(page.status, 200)
-    assert.match(page.headers.get('content-security-policy') || '', /script-src 'self'/)
+    const csp = page.headers.get('content-security-policy') || ''
+    assert.match(csp, /script-src 'self'/)
+    assert.match(csp, /connect-src 'self' https:\/\/i\.imgur\.com/)
     const html = await page.text()
     const token = html.match(/<meta name="fimgur-token" content="([0-9a-f]{64})">/)?.[1]
     assert.ok(token, 'shell carries a session token')

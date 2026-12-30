@@ -93,7 +93,7 @@ async function buildShell() {
       "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; " +
       'script-src ' +
       ["'self'", ...hashes].join(' ') +
-      "; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'"
+      "; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://i.imgur.com"
     return { shell, csp, distClient }
   })()
   try {

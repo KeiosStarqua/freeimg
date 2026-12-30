@@ -16,6 +16,7 @@ import {
   Toast,
 } from '../ui/components.tsx'
 import { ACCEPT, SUPPORTED, useUpload } from './upload-manager.tsx'
+import { fetchImgurImage, parseImgurImageUrl } from './imgur.ts'
 
 export function UploadPanel() {
   const {
@@ -45,19 +46,44 @@ export function UploadPanel() {
     [enqueueFiles, title, description, tagsText, visibility, contentWarning],
   )
 
+  const addImgurUrl = useCallback(
+    async (url: string) => {
+      setNotice({ message: 'Fetching image from Imgur…', tone: 'info' })
+      try {
+        const file = await fetchImgurImage(url)
+        setNotice(null)
+        addFiles([file])
+      } catch (e) {
+        setNotice({
+          message: e instanceof Error ? e.message : 'Could not fetch the Imgur image',
+          tone: 'error',
+        })
+      }
+    },
+    [addFiles, setNotice],
+  )
+
   useEffect(() => {
     function onPaste(e: ClipboardEvent) {
       const files = Array.from(e.clipboardData?.items || [])
         .filter((it) => it.kind === 'file' && SUPPORTED.test(String(it.type).toLowerCase()))
         .map((it) => it.getAsFile())
         .filter((f): f is File => Boolean(f))
-      if (!files.length) return
+      if (files.length) {
+        e.preventDefault()
+        addFiles(files)
+        return
+      }
+      if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]'))
+        return
+      const url = parseImgurImageUrl(e.clipboardData?.getData('text/plain') || '')
+      if (!url) return
       e.preventDefault()
-      addFiles(files)
+      void addImgurUrl(url)
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-  }, [addFiles])
+  }, [addFiles, addImgurUrl])
 
   function confirmCopy() {
     setNotice({ message: 'Share link copied.', tone: 'success' })
@@ -86,9 +112,10 @@ export function UploadPanel() {
             <span className="f-dropzone-icon" aria-hidden="true">
               <ImageSquare size={26} />
             </span>
-            <p className="f-dropzone-title">Drop images here, paste, or choose files</p>
+            <p className="f-dropzone-title">Drop images here, paste files or an Imgur URL, or choose files</p>
             <p className="f-dropzone-sub">
               PNG, JPEG, WebP or GIF · up to 20 MiB each · re-encoded to WebP or JPEG with EXIF/GPS removed.
+              Paste a direct Imgur image URL like https://i.imgur.com/7MU7N0W.jpeg to upload from Imgur.
               Images are public and immutable once published.
             </p>
             <input
