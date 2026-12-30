@@ -297,32 +297,35 @@ export class FreenetSocialTransport implements SocialTransport {
     return { key: bytesToHex(keyBytes) }
   }
 
-  async put(params: Uint8Array, state: Uint8Array, options?: PutOptions) {
+  async put(params: Uint8Array, state: Uint8Array, options?: PutOptions): Promise<{ key: string; idempotent?: boolean }> {
     const p = parseParams(params)
     parseAndValidateState(p, state)
-    const keyBytes = this.contractKey(params)
     return this.serialize(async (client) => {
-      if (options?.create) return this.putRaw(client, params, state)
-      // If the contract already exists, PUT must merge through update_state.
-      try {
-        const F: any = await import('@freenetorg/freenet-stdlib')
-        const key = new F.ContractKey(Array.from(keyBytes), Array.from(this.wasmHash))
-        const existing = await client.get(new F.GetRequest(key, false, false))
-        if (existing?.state?.length) {
-          this.stats.updates++
-          return this.updateRaw(client, params, state)
-        }
-      } catch (e) {
-        if (!(e instanceof ProtocolError && e.code === 'NOT_FOUND')) {
-          const classified = this.classify(e)
-          if (classified.code !== 'NOT_FOUND') throw classified
+      if (!options?.create) {
+        try {
+          return await this.updateRaw(client, params, state)
+        } catch (e) {
+          if (!(e instanceof ProtocolError && e.code === 'NOT_FOUND')) {
+            const classified = e instanceof ProtocolError ? e : this.classify(e)
+            if (classified.code !== 'NOT_FOUND') throw classified
+          }
         }
       }
-      return this.putRaw(client, params, state)
+      try {
+        return await this.putRaw(client, params, state)
+      } catch (e) {
+        // A concurrent first writer may already have installed the contract.
+        try {
+          return await this.updateRaw(client, params, state)
+        } catch {
+          throw e
+        }
+      }
     })
   }
 
   private async updateRaw(client: FreenetWsClient, params: Uint8Array, state: Uint8Array) {
+    this.stats.updates++
     const F: any = await import('@freenetorg/freenet-stdlib')
     const keyBytes = this.contractKey(params)
     const key = new F.ContractKey(Array.from(keyBytes), Array.from(this.wasmHash))
@@ -335,10 +338,7 @@ export class FreenetSocialTransport implements SocialTransport {
   async update(params: Uint8Array, state: Uint8Array, signal?: AbortSignal) {
     const p = parseParams(params)
     parseAndValidateState(p, state)
-    return this.serialize(async (client) => {
-      this.stats.updates++
-      return this.updateRaw(client, params, state)
-    }, signal)
+    return this.serialize(async (client) => this.updateRaw(client, params, state), signal)
   }
 
   reset() {

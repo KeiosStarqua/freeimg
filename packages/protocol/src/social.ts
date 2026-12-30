@@ -133,21 +133,27 @@ export class FimgurSocial {
     return bytes
   }
 
+  private async write(params: Uint8Array, bytes: Uint8Array, options?: { create?: boolean }) {
+    try {
+      await this.transport.put(params, bytes, options)
+    } catch (e) {
+      if (e instanceof ProtocolError && e.code === 'OFFLINE') throw e
+      // A concurrent first writer may have created the contract; merge with
+      // update without an existence GET.
+      try {
+        await this.transport.update(params, bytes)
+      } catch {
+        throw e
+      }
+    }
+  }
+
   /** Validate and write a signed-document state (or merged document). */
   async putDocument(params: Uint8Array, state: Obj, options?: { create?: boolean }): Promise<PublishResult> {
     const p = parseParams(params)
     const bytes = canonicalBytes(state)
     parseAndValidateState(p, bytes)
-    // The transport's put already checks whether the contract exists and
-    // chooses PUT or UPDATE, so a pre-read here is a wasted roundtrip.
-    try {
-      await this.transport.put(params, bytes, options)
-    } catch (e) {
-      // A concurrent writer may have created the contract first.
-      const current = await this.transport.get(params).catch(() => null)
-      if (!current) throw e
-      await this.transport.update(params, bytes)
-    }
+    await this.write(params, bytes, options)
     return { params, bytes, state }
   }
 
@@ -156,16 +162,7 @@ export class FimgurSocial {
     const p = parseParams(params)
     validateRecordLog(p, { version: 1, kind: p.kind, records: [record] })
     const bytes = canonicalBytes({ version: 1, kind: p.kind, records: [record] })
-    // The transport's put chooses PUT for new contracts and UPDATE for
-    // existing ones, avoiding a duplicate existence read.
-    try {
-      await this.transport.put(params, bytes)
-    } catch (e) {
-      // A concurrent writer may have created the contract first.
-      const current = await this.transport.get(params).catch(() => null)
-      if (!current) throw e
-      await this.transport.update(params, bytes)
-    }
+    await this.write(params, bytes)
     return { params, bytes, record }
   }
 

@@ -281,6 +281,81 @@ test('Freenet social create put skips the existence GET', async () => {
   assert.deepEqual(calls, ['put'])
 })
 
+test('Freenet social put updates first and falls back to PUT without GET', async () => {
+  const alice = keys('update-first-transport')
+  const params = paramsFor.post(alice.publicKeyHex, 'post-update-first')
+  const state = new TextEncoder().encode(
+    canonicalJson(
+      buildPostState(
+        params,
+        {
+          title: 'Fast',
+          items: [{ reference: { kind: 'media', v: 1, binding: 'a', descriptor: 'AA' }, width: 10, height: 10 }],
+        },
+        alice,
+      ),
+    ),
+  )
+  const make = (update: () => unknown) => {
+    const calls: string[] = []
+    const client = {
+      ws: { readyState: 1, close() {} },
+      get: async () => {
+        calls.push('get')
+        throw new Error('Contract not found')
+      },
+      update: async () => {
+        calls.push('update')
+        return update()
+      },
+      put: async () => {
+        calls.push('put')
+        return {}
+      },
+    }
+    return { transport: new FreenetSocialTransport({ wasm: new Uint8Array([1]), client: client as any }), calls }
+  }
+  const existing = make(() => ({}))
+  await existing.transport.put(params, state)
+  assert.deepEqual(existing.calls, ['update'])
+
+  const missing = make(() => {
+    throw new Error('Contract not found')
+  })
+  await missing.transport.put(params, state)
+  assert.deepEqual(missing.calls, ['update', 'put'])
+
+  const created = make(() => ({}))
+  await created.transport.put(params, state, { create: true })
+  assert.deepEqual(created.calls, ['put'])
+})
+
+test('social writes do not read contracts just to write them', async () => {
+  const base = new MemorySocialTransport()
+  const calls: string[] = []
+  const transport = {
+    get: (params: Uint8Array) => {
+      calls.push('get')
+      return base.get(params)
+    },
+    put: (params: Uint8Array, state: Uint8Array, options?: { create?: boolean }) => {
+      calls.push(options?.create ? 'put:create' : 'put')
+      return base.put(params, state)
+    },
+    update: (params: Uint8Array, state: Uint8Array) => {
+      calls.push('update')
+      return base.update(params, state)
+    },
+  }
+  const social = new FimgurSocial(transport)
+  const alice = keys('write-no-get')
+  await social.publishIdentity(alice, { username: 'alice' })
+  await social.addComment(alice, 'post-a', { commentId: 'c1', content: 'hi' })
+  await social.castVote(alice, 'post-a', 1, 1)
+  assert.ok(calls.length > 0)
+  assert.ok(calls.every((c) => c !== 'get'))
+})
+
 test('comments use CRDT record logs, replies and tombstones', async () => {
   const transport = new MemorySocialTransport()
   const social = new FimgurSocial(transport)
