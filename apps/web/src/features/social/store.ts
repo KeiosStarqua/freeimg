@@ -27,7 +27,7 @@ import {
   type ModerationSummary,
 } from '@fimgur/protocol'
 import type { FimgurSocial } from '@fimgur/protocol'
-import { backgroundSocialClient, isTooLarge, mapFeedReads, socialClient } from './transport.ts'
+import { backgroundSocialClient, isTooLarge, mapFeedReads, socialClient, writeSocialClient } from './transport.ts'
 import { readSentMessages, saveSentMessage } from './outbox.ts'
 import { prekeyStoreFor } from './prekeys.ts'
 import type {
@@ -389,16 +389,13 @@ export async function appendJournalSafe(
 }
 
 export async function readRecentJournal(userId: string, months = 3): Promise<JournalEntry[]> {
-  const social = socialClient()
+  const chunks = await mapFeedReads(
+    recentSegments(months),
+    async (social, segment) => (await social.readJournal(userId, segment)) as unknown as JournalEntry[],
+    () => [] as JournalEntry[],
+  )
   const seen = new Map<string, JournalEntry>()
-  for (const segment of recentSegments(months)) {
-    try {
-      const records = (await social.readJournal(userId, segment)) as unknown as JournalEntry[]
-      for (const rec of records) seen.set(rec.eventId, rec)
-    } catch {
-      // month not initialized or offline; keep other segments
-    }
-  }
+  for (const records of chunks) for (const rec of records) seen.set(rec.eventId, rec)
   return [...seen.values()].sort((a, b) => b.timestamp - a.timestamp || b.sequence - a.sequence)
 }
 
@@ -430,7 +427,7 @@ export async function publishSocialPost(
   key: KeyPair,
   input: Parameters<FimgurSocial['publishPost']>[1],
 ): Promise<{ postId: string; state: PostState }> {
-  const social = socialClient()
+  const social = writeSocialClient()
   const result = await social.publishPost(key, input)
   const state = result.state as unknown as PostState
   // Indexing and journal writes are best-effort; the post contract is already
@@ -446,7 +443,7 @@ export async function updateSocialPost(
   post: PostState,
   changes: Parameters<FimgurSocial['updatePost']>[2],
 ): Promise<PostState> {
-  const social = socialClient()
+  const social = writeSocialClient()
   const result = await social.updatePost(key, post.postId, changes)
   const state = result.state as unknown as PostState
   await queuePostIndex(() => indexPost(key, state, 'post.updated'))
@@ -454,7 +451,7 @@ export async function updateSocialPost(
 }
 
 export async function deleteSocialPost(key: KeyPair, post: PostState): Promise<PostState> {
-  const social = socialClient()
+  const social = writeSocialClient()
   const result = await social.deletePost(key, post.postId)
   const state = result.state as unknown as PostState
   await queuePostIndex(() => indexPost(key, state, 'post.deleted'))
@@ -483,7 +480,7 @@ export async function readOwnVote(key: KeyPair, targetId: string): Promise<VoteR
 }
 
 export async function castVote(key: KeyPair, targetId: string, value: -1 | 0 | 1) {
-  return socialClient().castVote(key, targetId, value)
+  return writeSocialClient().castVote(key, targetId, value)
 }
 
 export async function readTally(targetId: string) {
@@ -567,7 +564,7 @@ export async function publishCommentRecordAuto(
   record: CommentRecord,
   journalKey?: KeyPair | null,
 ) {
-  const social = socialClient()
+  const social = writeSocialClient()
   let lastError: unknown
   for (let page = 1; page <= 8; page++) {
     const params = commentPageParams(postId, commentSlot(page))
@@ -590,7 +587,7 @@ export async function addCommentAuto(
   postId: string,
   input: { commentId?: string; content: string; parentId?: string; attachment?: Record<string, unknown> },
 ) {
-  const social = socialClient()
+  const social = writeSocialClient()
   let lastError: unknown
   for (let page = 1; page <= 8; page++) {
     try {
@@ -612,7 +609,7 @@ export async function editCommentAuto(
   comment: CommentRecord,
   changes: { content?: string; deleted?: boolean },
 ) {
-  const social = socialClient()
+  const social = writeSocialClient()
   for (let page = 1; page <= 5; page++) {
     let records: CommentRecord[] = []
     try {
@@ -630,7 +627,7 @@ export async function editCommentAuto(
 // ---- social graph ----
 
 export async function setFollow(key: KeyPair, targetId: string, active: boolean) {
-  await socialClient().setSocialEdge(key, { targetType: 'user', targetId, relation: 'follow', active })
+  await writeSocialClient().setSocialEdge(key, { targetType: 'user', targetId, relation: 'follow', active })
   const next = active ? [...loadFollowing(), targetId] : loadFollowing().filter((x) => x !== targetId)
   saveList(FOLLOWING_KEY, next)
   if (active && targetId !== key.publicKeyHex) {
@@ -651,18 +648,18 @@ export async function readFollowState(key: KeyPair | null, targetId: string): Pr
 }
 
 export async function setTagFollow(key: KeyPair, tag: string, active: boolean) {
-  await socialClient().setSocialEdge(key, { targetType: 'tag', targetId: tag, relation: 'follow', active })
+  await writeSocialClient().setSocialEdge(key, { targetType: 'tag', targetId: tag, relation: 'follow', active })
   const next = active ? [...loadFollowingTags(), tag] : loadFollowingTags().filter((x) => x !== tag)
   saveList(FOLLOWING_TAGS_KEY, next)
 }
 
 export async function setMute(key: KeyPair, targetId: string, active: boolean) {
-  await socialClient().setSocialEdge(key, { targetType: 'user', targetId, relation: 'mute', active })
+  await writeSocialClient().setSocialEdge(key, { targetType: 'user', targetId, relation: 'mute', active })
   setLocalMuted(targetId, active)
 }
 
 export async function setBlock(key: KeyPair, targetId: string, active: boolean) {
-  await socialClient().setSocialEdge(key, { targetType: 'user', targetId, relation: 'block', active })
+  await writeSocialClient().setSocialEdge(key, { targetType: 'user', targetId, relation: 'block', active })
   setLocalBlocked(targetId, active)
 }
 
@@ -744,7 +741,7 @@ export async function saveCollectionPlain(
     },
     key,
   )
-  await socialClient().putDocument(params, state)
+  await writeSocialClient().putDocument(params, state)
   saveCollectionSummary(key.publicKeyHex, {
     id: collectionId,
     name: input.name,
@@ -836,7 +833,7 @@ export async function sendPrivateMessageBestEffort(
   plaintext: string,
 ) {
   if (!plaintext.trim()) throw Error('Message cannot be empty.')
-  const social = socialClient()
+  const social = writeSocialClient()
   let lastError: unknown
   for (const segment of [monthSegment(0, 1), monthSegment(0, 2), monthSegment(0, 3)]) {
     try {
@@ -914,7 +911,7 @@ export async function reportTarget(
   reason: string,
   label?: string,
 ) {
-  return socialClient().putModerationRecord(key, providerId, {
+  return writeSocialClient().putModerationRecord(key, providerId, {
     kind: 'report',
     targetId,
     ...(label ? { label } : {}),

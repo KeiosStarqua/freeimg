@@ -87,6 +87,7 @@ When the user requests a durable behavior change, record it here or in the relev
 - Keep the scope small. Build only what the user asks for.
 - Before adding a dependency, check if the project already uses it.
 - Upload/publish/ghi contract actions (web UI + CLI + indexer) wait only for Freenet node PUT/UPDATE ack, River-style: no existence GET before writing and no post-write readback/verification GET in any write flow (media, post, identity, comment, vote, follow, collection, discovery, journal, notification, private message, moderation, release, public feed). Media new contracts use direct PUT; social writes try UPDATE first and fall back to PUT on NOT_FOUND (or direct PUT for known-fresh ids). Contracts propagate on write and are fetched on demand when a reader opens the link. GET-based verification/probe stays only in explicit read paths (viewer/history/download/thumbnails/probe/keeper), never in send/upload/write actions. Upload UI evidence uses `acknowledged` ("Published"), not `verified`.
+- Interactive actions (comment/post/message/vote/follow/etc.) must respond to the user in <1s: commit locally/optimistically in the UI immediately and run persistence + contract writes in the background on the dedicated write connection (`writeSocialClient`); never block the UI on node ack, feed reads, journal, or notifications. Only show a failure/retry notice when the background write fails.
 
 ### Process
 

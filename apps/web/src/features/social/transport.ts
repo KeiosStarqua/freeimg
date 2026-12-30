@@ -65,6 +65,15 @@ export function socialClient(): FimgurSocial {
   return client
 }
 
+// Interactive writes get their own connection so slow feed/post reads queued on
+// the read socket never delay a send.
+let writeClient: FimgurSocial | null = null
+
+export function writeSocialClient(): FimgurSocial {
+  if (!writeClient) writeClient = new FimgurSocial(createSocialTransport())
+  return writeClient
+}
+
 const FEED_CONCURRENCY = 8
 const FEED_TIMEOUT_MS = 600
 const FEED_BUDGET_MS = 800

@@ -164,7 +164,12 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     return warnings
   }
 
-  async function publishPendingComment(record: CommentRecord, signKey: NonNullable<typeof key> | null) {
+  async function publishPendingComment(
+    record: CommentRecord,
+    signKey: NonNullable<typeof key> | null,
+    quietSuccess = false,
+    pendingSave?: Promise<boolean>,
+  ) {
     const id = commentKey(record)
     if (publishingRef.current.has(id)) return
     publishingRef.current.add(id)
@@ -174,27 +179,30 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
         record,
         signKey && signKey.publicKeyHex === record.authorId ? signKey : undefined,
       )
+      if (pendingSave) await pendingSave
       await removePendingComment(record.authorId, record.commentId)
       pendingRef.current = pendingRef.current.filter((r) => commentKey(r) !== id)
       setPendingIds((prev) => prev.filter((x) => x !== id))
       setComments((prev) => prev.map((c) => (commentKey(c) === id ? record : c)))
       const warnings =
         signKey && signKey.publicKeyHex === record.authorId ? await notifyComment(record, signKey) : []
-      setNotice({
-        message: warnings.length
-          ? `Comment published; could not deliver: ${warnings.join(', ')}.`
-          : 'Comment published.',
-        tone: warnings.length ? 'info' : 'success',
-      })
+      if (warnings.length)
+        setNotice({
+          message: `Comment posted; could not deliver: ${warnings.join(', ')}.`,
+          tone: 'info',
+        })
+      else if (!quietSuccess) setNotice({ message: 'Comment published.', tone: 'success' })
     } catch (e) {
       const code = e instanceof ProtocolError ? e.code : ''
       if (code === 'INVALID' || code === 'TOO_LARGE') {
+        if (pendingSave) await pendingSave
         await removePendingComment(record.authorId, record.commentId)
         pendingRef.current = pendingRef.current.filter((r) => commentKey(r) !== id)
         setPendingIds((prev) => prev.filter((x) => x !== id))
         setComments((prev) => prev.filter((c) => commentKey(c) !== id))
         setNotice({ message: friendlySocialError(e), tone: 'error' })
       } else {
+        setPendingIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
         setNotice({
           message: 'Comment saved on this device; it will retry when Freenet is reachable.',
           tone: 'info',
@@ -426,13 +434,12 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
         ...(parent ? { parentId: parent } : {}),
         ...(attachment ? { attachment } : {}),
       })
-      // Show and persist the signed record before the contract write so a
-      // reload can restore and retry it instead of losing the comment.
+      // Show the signed comment as posted immediately (local commit, River-style);
+      // persistence and the network write run in the background.
       pendingRef.current = [
         ...pendingRef.current.filter((c) => commentKey(c) !== commentKey(record)),
         record,
       ]
-      setPendingIds((prev) => [...new Set([...prev, commentKey(record)])])
       setComments((prev) => [
         ...prev.filter((c) => commentKey(c) !== commentKey(record)),
         record,
@@ -441,18 +448,20 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
       setCommentFile(null)
       setReplyTo(null)
       if (fileInput.current) fileInput.current.value = ''
-      setNotice({ message: 'Comment saved; publishing to Freenet…', tone: 'info' })
+      setNotice({ message: 'Comment posted.', tone: 'success' })
       setPostingComment(false)
       const publishKey = key
       void (async () => {
-        const saved = await savePendingComment(record as unknown as Record<string, unknown>)
-        if (!saved) {
-          setNotice({
-            message: 'Comment is publishing, but this browser could not save it for retry.',
-            tone: 'info',
-          })
-        }
-        await publishPendingComment(record, publishKey)
+        const savePromise = savePendingComment(record as unknown as Record<string, unknown>)
+        void savePromise.then((saved) => {
+          if (!saved) {
+            setNotice({
+              message: 'Comment posted, but this browser could not save it for retry.',
+              tone: 'info',
+            })
+          }
+        })
+        await publishPendingComment(record, publishKey, true, savePromise)
       })()
     } catch (e) {
       setNotice({ message: friendlySocialError(e), tone: 'error' })
