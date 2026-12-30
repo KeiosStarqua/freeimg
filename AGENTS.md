@@ -150,7 +150,7 @@ Apply `@fimgur/design-tokens` (`--f-*` variables) to every component in `package
 - `packages/design-tokens/AGENTS.md` — `@fimgur/design-tokens`: DTCG JSON source, compiler và generated CSS/TS. Parent owns workspace layout và 2 draft design docs ở root.
 - `packages/ui/AGENTS.md` — `@fimgur/ui`: React primitive/pattern dùng lại, theme bridge sang `--f-*`, đã nối vào `apps/web`. Parent owns workspace layout.
 - `apps/web/AGENTS.md` — TanStack Start SPA nối Fimgur Social Protocol: identity vault/recovery/device keys, avatar/banner, upload → post, feed/trending/top/following/search/tag/profile, comments/votes, collections/bookmarks, notifications, forward-secret private messages, moderation, release registry, website container build. Parent owns workspace layout.
-- `apps/cli/AGENTS.md` — CLI upload/download, social flow (identity/post/comment/vote/follow/handle/collection/message/moderation/search) và FreeMedia Keeper. Parent owns workspace layout.
+- `apps/cli/AGENTS.md` — CLI upload/download, social flow đầy đủ ngang web (identity/vault/profile/devices, post/feed/journal/search, comment/vote/follow/handle/collection/bookmark, message/inbox/outbox, notify, moderation/local lists, release registry) và FreeMedia Keeper. Parent owns workspace layout.
 - `apps/indexer/AGENTS.md` — daemon discovery indexer đọc nguồn, verify post, tính score và publish index latest/trending/top/tag/search bằng publisher key. Parent owns workspace layout.
 
 The parent owns the root workspace config (`Cargo.toml`, `package.json`, `pnpm-workspace.yaml`, `.gitignore`), `packages/contract-artifacts/` và `tests/` root tests (`tests/share.test.ts`, `tests/server.test.ts`, `tests/vault.test.ts`).

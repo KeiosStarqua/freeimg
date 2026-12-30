@@ -3,15 +3,24 @@
 import {
   ProtocolError,
   buildCollectionState,
+  canonicalJson,
   discoveryEntryFromPost,
+  extractMentions,
+  isTargetHidden,
   journalSegment,
+  mergePublicFeedRecords,
   normalizeTags,
   openPrivateCollection,
   paramsFor,
+  publicFeedDay,
+  publicFeedShards,
   randomId,
   resolveHandleClaim,
+  resolveReleaseTarget,
+  sha256Hex,
   sortComments,
   summarizeModeration,
+  tallyVotes,
   type FimgurSocial,
   type KeyPair,
 } from '@fimgur/protocol'
@@ -97,6 +106,75 @@ export async function publishIdentityWithUsername(social: FimgurSocial, key: Key
   return social.publishIdentity(key, { username })
 }
 
+export function validateReferenceBudget(value: unknown, maxBytes = 4096): number {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('Identity image reference must be an object.')
+  const bytes = new TextEncoder().encode(canonicalJson(value)).length
+  if (bytes > maxBytes)
+    throw new Error(`Identity image reference is ${bytes} bytes; the protocol budget is ${maxBytes} bytes.`)
+  return bytes
+}
+
+export interface ProfileUpdateInput {
+  username?: string
+  displayName?: string
+  bio?: string
+  links?: string[]
+  /** undefined keeps the current avatar, null removes it, object sets it. */
+  avatar?: Record<string, unknown> | null
+  banner?: Record<string, unknown> | null
+}
+
+export async function publishProfileUpdate(
+  social: FimgurSocial,
+  key: KeyPair,
+  input: ProfileUpdateInput,
+) {
+  if (input.username !== undefined && !USERNAME_RE.test(input.username))
+    throw new Error('Invalid username (use [a-z0-9_.-]{1,32})')
+  if (input.links !== undefined) {
+    if (!Array.isArray(input.links) || input.links.length > 16) throw new Error('Up to 16 links are allowed')
+    for (const link of input.links) {
+      if (typeof link !== 'string' || !link || new TextEncoder().encode(link).length > 256)
+        throw new Error('Each link must be a non-empty string of at most 256 bytes')
+    }
+  }
+  const avatar = input.avatar === undefined ? undefined : input.avatar === null ? null : (validateReferenceBudget(input.avatar), input.avatar)
+  const banner = input.banner === undefined ? undefined : input.banner === null ? null : (validateReferenceBudget(input.banner), input.banner)
+  const prev = (await social.readIdentity(key.publicKeyHex)) as any
+  if (!prev && !input.username) {
+    throw new Error('Identity profile not found; pass --username to publish the initial profile')
+  }
+  const base = {
+    username: input.username ?? prev?.username ?? '',
+    displayName: input.displayName ?? prev?.displayName ?? '',
+    bio: input.bio ?? prev?.bio ?? '',
+    links: input.links ?? (Array.isArray(prev?.links) ? prev.links : []),
+  }
+  if (input.displayName !== undefined && base.displayName.length > 64) throw new Error('Display name is too long')
+  if (input.bio !== undefined && new TextEncoder().encode(base.bio).length > 1024) throw new Error('Bio is too long')
+  let result: any
+  if (prev && (avatar === null || banner === null)) {
+    // updateIdentity copies avatar/banner; rewrite to drop a removed field.
+    const nextAvatar = avatar === null ? undefined : avatar !== undefined ? avatar : prev.avatar
+    const nextBanner = banner === null ? undefined : banner !== undefined ? banner : prev.banner
+    result = await social.publishIdentity(key, {
+      ...base,
+      devices: prev.devices,
+      deviceEpoch: prev.deviceEpoch,
+      revision: (prev.revision as number) + 1,
+      ...(nextAvatar !== undefined ? { avatar: nextAvatar } : {}),
+      ...(nextBanner !== undefined ? { banner: nextBanner } : {}),
+    })
+  } else {
+    const clean: any = { ...base }
+    if (avatar !== undefined && avatar !== null) clean.avatar = avatar
+    if (banner !== undefined && banner !== null) clean.banner = banner
+    result = prev ? await social.updateIdentity(key, clean) : await social.publishIdentity(key, clean)
+  }
+  return result.state as any
+}
+
 // ---- media/post ----
 
 export async function uploadImageForSocial(
@@ -153,6 +231,29 @@ export async function publishDiscoveryForPost(
   }
 }
 
+export async function publishPublicFeedForPost(
+  social: FimgurSocial,
+  key: KeyPair,
+  post: any,
+  remove = false,
+) {
+  const tombstone = remove || post.status !== 'active' || post.visibility !== 'public'
+  const revision = Math.max(1, Number(post.revision) || 1)
+  const thumbnail = post.items?.[0]?.reference
+  // Record-log merge is LWW by revision, so no pre-write read is needed.
+  await social.publishPublicFeedEntry(key, {
+    postId: post.postId,
+    authorId: post.authorId,
+    title: post.title ?? '',
+    tags: post.tags ?? [],
+    ...(thumbnail !== undefined ? { thumbnail } : {}),
+    createdAt: post.createdAt,
+    postRevision: revision,
+    deleted: tombstone,
+    revision,
+  })
+}
+
 export async function appendJournalSafe(social: FimgurSocial, key: KeyPair, type: string, target: string) {
   for (const page of [1, 2]) {
     try {
@@ -192,6 +293,7 @@ export async function createPost(
   const state = result.state as any
   await appendJournalSafe(social, key, 'post.created', postRef(key.publicKeyHex, result.postId))
   await publishDiscoveryForPost(social, key, state)
+  await publishPublicFeedForPost(social, key, state, state.visibility !== 'public')
   return { postId: result.postId, state }
 }
 
@@ -260,6 +362,7 @@ export async function editPost(
   const state = result.state as any
   await appendJournalSafe(social, key, 'post.updated', postRef(authorId, postId))
   await publishDiscoveryForPost(social, key, state, state.status === 'deleted')
+  await publishPublicFeedForPost(social, key, state, state.status !== 'active' || state.visibility !== 'public')
   return state
 }
 
@@ -270,6 +373,7 @@ export async function deletePost(social: FimgurSocial, key: KeyPair, ref: string
   const state = result.state as any
   await appendJournalSafe(social, key, 'post.deleted', postRef(authorId, postId))
   await publishDiscoveryForPost(social, key, state, true)
+  await publishPublicFeedForPost(social, key, state, true)
   return state
 }
 
@@ -323,6 +427,34 @@ export async function addCommentAuto(
   throw lastError
 }
 
+export async function notifyCommentBestEffort(
+  social: FimgurSocial,
+  key: KeyPair,
+  postAuthorId: string,
+  postId: string,
+  record: { content?: string; parentId?: string },
+): Promise<string[]> {
+  const warnings: string[] = []
+  const ref = postRef(postAuthorId, postId)
+  if (postAuthorId !== key.publicKeyHex) {
+    const ok = await sendNotificationBestEffort(social, key, postAuthorId, 'comment', ref)
+    if (!ok) warnings.push('post author notification')
+  }
+  const parentAuthor = record.parentId ? String(record.parentId).split(':')[0] : ''
+  if (parentAuthor && parentAuthor !== key.publicKeyHex) {
+    const ok = await sendNotificationBestEffort(social, key, parentAuthor, 'reply', ref)
+    if (!ok) warnings.push('reply notification')
+  }
+  for (const handle of extractMentions(record.content ?? '')) {
+    const resolved = await resolveHandleQuery(social, handle)
+    if (resolved && resolved.owner !== key.publicKeyHex) {
+      const ok = await sendNotificationBestEffort(social, key, resolved.owner, 'mention', ref)
+      if (!ok) warnings.push('@' + handle + ' notification')
+    }
+  }
+  return warnings
+}
+
 export async function editCommentAuto(
   social: FimgurSocial,
   key: KeyPair,
@@ -363,19 +495,44 @@ export function voteTargetForPost(authorId: string, postId: string): string {
   return postRef(authorId, postId)
 }
 
+export function voteTargetForComment(
+  postId: string,
+  comment: { authorId: string; commentId: string },
+): string {
+  return sha256Hex(new TextEncoder().encode(`comment:${postId}:${comment.authorId}:${comment.commentId}`))
+}
+
 export async function castVoteValue(
   social: FimgurSocial,
   key: KeyPair,
   postRefInput: string,
   value: -1 | 0 | 1,
+  opts: { commentRef?: string } = {},
 ) {
   const { authorId, postId } = parsePostRef(postRefInput)
-  return social.castVote(key, voteTargetForPost(authorId, postId), value)
+  const target = opts.commentRef
+    ? voteTargetForComment(postId, parseCommentRef(opts.commentRef))
+    : voteTargetForPost(authorId, postId)
+  return social.castVote(key, target, value)
 }
 
-export async function readTallyForPost(social: FimgurSocial, postRefInput: string) {
+export async function readTallyForPost(
+  social: FimgurSocial,
+  postRefInput: string,
+  opts: { commentRef?: string } = {},
+) {
   const { authorId, postId } = parsePostRef(postRefInput)
-  return social.readVoteTally(voteTargetForPost(authorId, postId))
+  const target = opts.commentRef
+    ? voteTargetForComment(postId, parseCommentRef(opts.commentRef))
+    : voteTargetForPost(authorId, postId)
+  return social.readVoteTally(target)
+}
+
+export async function readOwnVote(social: FimgurSocial, key: KeyPair, targetId: string) {
+  const records = (await social.readVoteBucket(targetId, key.publicKeyHex)) as any[]
+  const mine = records.filter((r) => r.voterId === key.publicKeyHex)
+  mine.sort((a, b) => (b.revision ?? 0) - (a.revision ?? 0))
+  return mine[0] ?? null
 }
 
 // ---- social graph ----
@@ -550,6 +707,79 @@ export async function listCollections(social: FimgurSocial, key: KeyPair, ids: s
     } catch {}
   }
   return out
+}
+
+export async function addToCollection(
+  social: FimgurSocial,
+  key: KeyPair,
+  collectionId: string,
+  postRefInput: string,
+  add = true,
+) {
+  if (!TOKEN_RE.test(collectionId)) throw new Error('Invalid collection id')
+  const { authorId, postId } = parsePostRef(postRefInput)
+  const existing = await readCollectionPlain(social, key, key.publicKeyHex, collectionId)
+  if (!existing) throw new Error('Collection not found.')
+  const entries = existing.entries as any[]
+  const matches = (e: any) =>
+    e?.postId === postId && (existing.visibility === 'private' ? !e?.authorId || e.authorId === authorId : true)
+  const present = entries.some(matches)
+  let next: any[]
+  if (add) {
+    if (present) return { added: false, changed: false }
+    const entry =
+      existing.visibility === 'private'
+        ? { postId, authorId, addedAt: Date.now() }
+        : {
+            postId,
+            addedAt: Date.now(),
+            position: String(Date.now()).padStart(16, '0') + entries.length,
+          }
+    next = [...entries, entry]
+  } else {
+    if (!present) return { added: false, changed: false }
+    next = entries.filter((e) => !matches(e))
+  }
+  await saveCollectionPlain(
+    social,
+    key,
+    collectionId,
+    { name: existing.name, description: existing.description, visibility: existing.visibility, entries: next },
+    existing.state.revision,
+  )
+  return { added: add, changed: true }
+}
+
+export async function editCollection(
+  social: FimgurSocial,
+  key: KeyPair,
+  collectionId: string,
+  changes: { name?: string; description?: string; visibility?: 'public' | 'unlisted' | 'private' },
+) {
+  if (!TOKEN_RE.test(collectionId)) throw new Error('Invalid collection id')
+  const existing = await readCollectionPlain(social, key, key.publicKeyHex, collectionId)
+  if (!existing) throw new Error('Collection not found.')
+  const visibility = (changes.visibility ?? existing.visibility) as 'public' | 'unlisted' | 'private'
+  if (!['public', 'unlisted', 'private'].includes(visibility)) throw new Error('Invalid visibility')
+  const name = changes.name ?? existing.name
+  const description = changes.description !== undefined ? (changes.description || undefined) : existing.description
+  const entries = (existing.entries as any[]).map((e) =>
+    visibility === 'private'
+      ? { postId: e.postId, ...(e.authorId ? { authorId: e.authorId } : {}), addedAt: e.addedAt ?? Date.now() }
+      : {
+          postId: e.postId,
+          addedAt: e.addedAt ?? Date.now(),
+          position: e.position ?? String(Date.now()).padStart(16, '0') + Math.floor(Math.random() * 1000),
+        },
+  )
+  const state = await saveCollectionPlain(
+    social,
+    key,
+    collectionId,
+    { name, description, visibility, entries },
+    existing.state.revision,
+  )
+  return { id: collectionId, ref: postRef(key.publicKeyHex, collectionId), state }
 }
 
 export async function toggleBookmark(
@@ -772,4 +1002,292 @@ export async function searchDiscovery(
       return `${e.authorId}:${e.postId}`.includes(q)
     })
     .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+}
+
+// ---- global public feed and aggregated reads (mirror web store.ts) ----
+
+function discoveryEntryFromFeed(record: any) {
+  const entry: any = {
+    postId: record.postId,
+    authorId: record.authorId,
+    title: record.title,
+    tags: record.tags,
+    createdAt: record.createdAt,
+    postRevision: record.postRevision,
+    scoreEstimate: 0,
+  }
+  if (record.thumbnail !== undefined) entry.thumbnail = record.thumbnail
+  return entry
+}
+
+export async function collectPublicFeed(
+  social: FimgurSocial,
+  days = 2,
+  now = Date.now(),
+) {
+  const records: any[] = []
+  for (let i = 0; i < days; i++) {
+    const day = publicFeedDay(now - i * 86_400_000)
+    for (const shard of publicFeedShards()) {
+      try {
+        const state = (await social.read(paramsFor.publicFeed(day, shard))) as any
+        if (state?.records) records.push(...state.records)
+      } catch {}
+    }
+  }
+  return mergePublicFeedRecords(records).map((r) => discoveryEntryFromFeed(r))
+}
+
+export function displayOrder(index: 'latest' | 'trending' | 'top' | 'tag' | 'search') {
+  if (index === 'trending' || index === 'top') {
+    return (a: any, b: any) => (b.scoreEstimate ?? 0) - (a.scoreEstimate ?? 0) || (b.createdAt ?? 0) - (a.createdAt ?? 0)
+  }
+  return (a: any, b: any) => (b.createdAt ?? 0) - (a.createdAt ?? 0)
+}
+
+export interface FeedItem {
+  entry: any
+  post: any
+}
+
+export async function verifyEntries(
+  social: FimgurSocial,
+  entries: any[],
+  limit = 36,
+  opts: { blocked?: string[]; muted?: string[] } = {},
+): Promise<FeedItem[]> {
+  const blocked = new Set(opts.blocked ?? [])
+  const muted = new Set(opts.muted ?? [])
+  const candidates = entries.filter((entry) => !blocked.has(entry.authorId) && !muted.has(entry.authorId))
+  const out: FeedItem[] = []
+  for (const entry of candidates) {
+    if (out.length >= limit) break
+    try {
+      const post = (await social.readPost(entry.authorId, entry.postId)) as any
+      if (!post || post.status !== 'active' || post.visibility !== 'public') continue
+      out.push({ entry, post })
+    } catch {}
+  }
+  return out
+}
+
+export async function loadFeed(
+  social: FimgurSocial,
+  publishers: string[],
+  index: 'latest' | 'trending' | 'top' | 'tag' | 'search' = 'latest',
+  bucket = 'all',
+  limit = 36,
+  opts: { blocked?: string[]; muted?: string[] } = {},
+): Promise<FeedItem[]> {
+  const entries = (await collectDiscovery(social, publishers, index, bucket)).sort(displayOrder(index))
+  return verifyEntries(social, entries, limit, opts)
+}
+
+export async function loadGlobalFeed(
+  social: FimgurSocial,
+  limit = 36,
+  days = 2,
+  opts: { blocked?: string[]; muted?: string[] } = {},
+): Promise<FeedItem[]> {
+  const entries = (await collectPublicFeed(social, days)).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+  return verifyEntries(social, entries, limit, opts)
+}
+
+export async function searchIndexFeed(
+  social: FimgurSocial,
+  publishers: string[],
+  query: string,
+  limit = 36,
+  opts: { blocked?: string[]; muted?: string[] } = {},
+): Promise<FeedItem[] | null> {
+  const tokens = [
+    ...new Set(
+      query
+        .toLowerCase()
+        .split(/[^a-z0-9_-]+/)
+        .filter((t) => /^[a-z0-9_-]{1,32}$/.test(t)),
+    ),
+  ].slice(0, 6)
+  if (!tokens.length) return []
+  const matches = new Map<string, { entry: any; hits: Set<string>; publisher: string }>()
+  let indexFound = false
+  for (const publisher of [...new Set(publishers)]) {
+    for (const token of tokens) {
+      try {
+        const state = (await social.readDiscoveryIndex(discoveryParams('search', publisher, token))) as any
+        if (!state) continue
+        indexFound = true
+        for (const entry of state.entries ?? []) {
+          const key = `${entry.authorId}/${entry.postId}`
+          const current = matches.get(key)
+          if (!current) matches.set(key, { entry, hits: new Set([token]), publisher })
+          else if (current.publisher === publisher) {
+            current.hits.add(token)
+            if ((entry.scoreEstimate ?? 0) > (current.entry.scoreEstimate ?? 0)) current.entry = entry
+          }
+        }
+      } catch {}
+    }
+  }
+  if (!indexFound) return null
+  const entries = [...matches.values()]
+    .filter((m) => m.hits.size === tokens.length)
+    .map((m) => m.entry)
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+  return verifyEntries(social, entries, limit, opts)
+}
+
+export async function searchFeed(
+  social: FimgurSocial,
+  publishers: string[],
+  query: string,
+  limit = 36,
+  opts: { blocked?: string[]; muted?: string[] } = {},
+): Promise<FeedItem[]> {
+  const q = String(query || '').trim().toLowerCase()
+  if (!q) throw new Error('Search query required')
+  const indexed = await searchIndexFeed(social, publishers, q, limit, opts).catch(() => null)
+  if (indexed) return indexed
+  const [discovery, global] = await Promise.all([
+    loadFeed(social, publishers, 'latest', 'all', limit, opts),
+    loadGlobalFeed(social, limit, 2, opts),
+  ])
+  const seen = new Map<string, FeedItem>()
+  for (const item of [...discovery, ...global]) {
+    const key = `${item.post.authorId}/${item.post.postId}`
+    if (!seen.has(key)) seen.set(key, item)
+  }
+  return [...seen.values()].filter(({ post }) =>
+    `${post.title}\n${post.description}\n${(post.tags || []).join(' ')}`.toLowerCase().includes(q),
+  )
+}
+
+export function mergeFeedItems(...lists: FeedItem[][]): FeedItem[] {
+  const merged = new Map<string, FeedItem>()
+  for (const list of lists) {
+    for (const item of list) {
+      const key = `${item.post.authorId}/${item.post.postId}`
+      if (!merged.has(key)) merged.set(key, item)
+    }
+  }
+  return [...merged.values()]
+}
+
+export function readRecentJournal(social: FimgurSocial, userId: string, months = 3) {
+  const seen = new Map<string, any>()
+  const segments = recentSegments(months)
+  return (async () => {
+    for (const segment of segments) {
+      try {
+        const records = (await social.readJournal(userId, segment)) as any[]
+        for (const rec of records) seen.set(rec.eventId, rec)
+      } catch {}
+    }
+    return [...seen.values()].sort((a, b) => b.timestamp - a.timestamp || b.sequence - a.sequence)
+  })()
+}
+
+export async function loadAuthorFeed(
+  social: FimgurSocial,
+  authorId: string,
+  limit = 48,
+  opts: { blocked?: string[]; muted?: string[] } = {},
+): Promise<FeedItem[]> {
+  const [ownIndex, global, journal] = await Promise.all([
+    collectDiscovery(social, [authorId], 'latest', 'all'),
+    collectPublicFeed(social),
+    readRecentJournal(social, authorId, 4).catch(() => [] as any[]),
+  ])
+  const entries = new Map<string, any>()
+  for (const entry of ownIndex) entries.set(`${entry.authorId}/${entry.postId}`, entry)
+  for (const entry of global) {
+    if (entry.authorId === authorId) entries.set(`${entry.authorId}/${entry.postId}`, entry)
+  }
+  const sorted = [...entries.values()].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+  const items = await verifyEntries(social, sorted, limit, opts)
+  const posts = new Map(items.map((item) => [item.post.postId, item]))
+  for (const entry of journal) {
+    if (entry.type !== 'post.created' && entry.type !== 'post.updated') continue
+    const prefix = `${authorId}:`
+    if (typeof entry.target !== 'string' || !entry.target.startsWith(prefix)) continue
+    const postId = entry.target.slice(prefix.length)
+    if (!POST_ID_RE.test(postId) || posts.has(postId)) continue
+    try {
+      const post = (await social.readPost(authorId, postId)) as any
+      if (!post || post.status !== 'active' || post.visibility !== 'public') continue
+      const item: FeedItem = {
+        entry: discoveryEntryFromPost(post, 0, post.items?.[0]?.reference),
+        post,
+      }
+      posts.set(postId, item)
+      if (posts.size >= limit) break
+    } catch {}
+  }
+  return [...posts.values()].sort((a, b) => (b.post.createdAt ?? 0) - (a.post.createdAt ?? 0))
+}
+
+export async function loadFollowingFeed(
+  social: FimgurSocial,
+  input: { following: string[]; tags: string[]; publishers: string[]; limit?: number },
+  opts: { blocked?: string[]; muted?: string[] } = {},
+): Promise<FeedItem[]> {
+  const limit = input.limit ?? 36
+  const userItems = await loadFeed(social, input.following, 'latest', 'all', limit, opts)
+  const tagItems: FeedItem[] = []
+  for (const tag of input.tags) {
+    try {
+      tagItems.push(...(await loadFeed(social, input.publishers, 'tag', tag, 24, opts)))
+    } catch {}
+  }
+  return mergeFeedItems(userItems, tagItems).sort((a, b) => b.post.createdAt - a.post.createdAt).slice(0, limit)
+}
+
+export async function moderateFeed(
+  social: FimgurSocial,
+  items: FeedItem[],
+  providers: string[],
+): Promise<FeedItem[]> {
+  const clean = [...new Set(providers.filter((p) => AUTHOR_RE.test(p)))]
+  if (!clean.length) return items
+  const records: any[] = []
+  for (const provider of clean) {
+    try {
+      records.push(...((await social.readModeration(provider)) as any[]))
+    } catch {}
+  }
+  const summary = summarizeModeration(records)
+  return items.filter((item) => !isTargetHidden(summary, voteTargetForPost(item.post.authorId, item.post.postId)))
+}
+
+// ---- release registry ----
+
+export async function readReleaseRecord(social: FimgurSocial, protocol: string, authority: string) {
+  return (await social.readRelease(protocol, authority)) as any
+}
+
+export async function publishReleaseRecord(
+  social: FimgurSocial,
+  key: KeyPair,
+  protocol: string,
+  input: {
+    currentVersion: number
+    wasmHash: string
+    migrations?: { from: number; to: number; wasmHash: string }[]
+  },
+) {
+  if (!protocol || !protocol.trim()) throw new Error('Release protocol is required')
+  if (input.migrations !== undefined && !Array.isArray(input.migrations))
+    throw new Error('Migrations must be a JSON array')
+  const prev = await readReleaseRecord(social, protocol.trim(), key.publicKeyHex)
+  const result = await social.publishRelease(key, protocol.trim(), {
+    currentVersion: input.currentVersion,
+    wasmHash: input.wasmHash,
+    migrations: input.migrations ?? [],
+    revision: (prev?.revision ?? 0) + 1,
+  })
+  return { state: result.state as any, prev }
+}
+
+export function resolveReleaseFrom(state: any, fromVersion: number) {
+  return resolveReleaseTarget(state, fromVersion)
 }
