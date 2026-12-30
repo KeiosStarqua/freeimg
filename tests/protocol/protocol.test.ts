@@ -325,6 +325,14 @@ test('Freenet social put updates first and falls back to PUT without GET', async
   await missing.transport.put(params, state)
   assert.deepEqual(missing.calls, ['update', 'put'])
 
+  const missingParams = make(() => {
+    throw new Error(
+      'update error for contract X, reason: could not get the contract before applying; asking the client to retry',
+    )
+  })
+  await missingParams.transport.put(params, state)
+  assert.deepEqual(missingParams.calls, ['update', 'put'])
+
   const created = make(() => ({}))
   await created.transport.put(params, state, { create: true })
   assert.deepEqual(created.calls, ['put'])

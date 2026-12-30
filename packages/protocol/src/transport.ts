@@ -250,7 +250,12 @@ export class FreenetSocialTransport implements SocialTransport {
   classify(e: unknown): ProtocolError {
     if (e instanceof ProtocolError) return e
     const msg = String((e as any)?.message || e)
-    if (/not found|missing contract|unknown contract/i.test(msg)) return new ProtocolError('NOT_FOUND', 'Contract not found')
+    if (
+      /not found|missing contract|unknown contract|parameters not found|not hosted|could not get the contract|no fetch was started/i.test(
+        msg,
+      )
+    )
+      return new ProtocolError('NOT_FOUND', 'Contract not found')
     if (/timeout/i.test(msg)) return new ProtocolError('TIMEOUT', 'Freenet request timed out')
     if (/disconnect|closed|connect/i.test(msg)) return new ProtocolError('OFFLINE', msg)
     if (/invalid|verification|hash|reject/i.test(msg)) return new ProtocolError('INVALID', msg)

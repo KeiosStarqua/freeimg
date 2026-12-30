@@ -82,6 +82,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
   const key = session.key
   const [post, setPost] = useState<PostState | null>(null)
   const [comments, setComments] = useState<CommentRecord[]>([])
+  const [commentsLoaded, setCommentsLoaded] = useState(false)
   const [summary, setSummary] = useState<ModerationSummary>(emptySummary)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -202,6 +203,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
         setComments((prev) => prev.filter((c) => commentKey(c) !== id))
         setNotice({ message: friendlySocialError(e), tone: 'error' })
       } else {
+        if (pendingSave) await pendingSave
         setPendingIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
         setNotice({
           message: 'Comment saved on this device; it will retry when Freenet is reachable.',
@@ -220,6 +222,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     setRevealed(false)
     setCwRevealed(false)
     setComments([])
+    setCommentsLoaded(false)
     pendingRef.current = []
     setPendingIds([])
     ;(async () => {
@@ -237,12 +240,8 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
           setEditVisibility(state.visibility)
           setEditWarning(state.contentWarning ?? '')
         }
-        const storedPending = (await pendingPromise).filter(
-          (r) => r.postId === postId && typeof r.authorId === 'string' && typeof r.commentId === 'string',
-        ) as unknown as CommentRecord[]
-        if (!alive) return
-        pendingRef.current = storedPending
-        setPendingIds(storedPending.map(commentKey))
+        let serverRecords: CommentRecord[] = []
+        let pendingReady = false
         const overlay = (records: CommentRecord[]) => {
           const confirmed = new Set(records.map(commentKey))
           const stillPending = pendingRef.current.filter((r) => !confirmed.has(commentKey(r)))
@@ -253,10 +252,23 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
           setPendingIds(stillPending.map(commentKey))
           return [...records, ...stillPending]
         }
-        await readAllComments(postId, (next) => {
-          if (alive) setComments(overlay(next))
+        // Start the page read before waiting on the delegate so restored
+        // pending comments and server comments appear together quickly.
+        const commentsPromise = readAllComments(postId, (next) => {
+          serverRecords = next
+          if (alive && pendingReady) setComments(overlay(next))
         })
+        const storedPending = (await pendingPromise).filter(
+          (r) => r.postId === postId && typeof r.authorId === 'string' && typeof r.commentId === 'string',
+        ) as unknown as CommentRecord[]
         if (!alive) return
+        pendingRef.current = storedPending
+        setPendingIds(storedPending.map(commentKey))
+        pendingReady = true
+        setComments(overlay(serverRecords))
+        await commentsPromise
+        if (!alive) return
+        setCommentsLoaded(true)
         for (const record of pendingRef.current) void publishPendingComment(record, keyRef.current)
         const providers = loadModerators()
         if (providers.length) {
@@ -266,7 +278,10 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
       } catch (e) {
         if (alive) setError(friendlySocialError(e))
       } finally {
-        if (alive) setLoading(false)
+        if (alive) {
+          setLoading(false)
+          setCommentsLoaded(true)
+        }
       }
     })()
     return () => {
@@ -448,21 +463,22 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
       setCommentFile(null)
       setReplyTo(null)
       if (fileInput.current) fileInput.current.value = ''
-      setNotice({ message: 'Comment posted.', tone: 'success' })
       setPostingComment(false)
       const publishKey = key
-      void (async () => {
-        const savePromise = savePendingComment(record as unknown as Record<string, unknown>)
-        void savePromise.then((saved) => {
-          if (!saved) {
-            setNotice({
-              message: 'Comment posted, but this browser could not save it for retry.',
-              tone: 'info',
-            })
-          }
-        })
-        await publishPendingComment(record, publishKey, true, savePromise)
-      })()
+      // Save the signed pending record and start the contract write in
+      // parallel; confirm only once the pending record survives a reload.
+      const savePromise = savePendingComment(record as unknown as Record<string, unknown>)
+      void publishPendingComment(record, publishKey, true, savePromise)
+      void savePromise.then((saved) => {
+        setNotice(
+          saved
+            ? { message: 'Comment posted.', tone: 'success' }
+            : {
+                message: 'Comment posted, but this browser could not save it for retry.',
+                tone: 'info',
+              },
+        )
+      })
     } catch (e) {
       setNotice({ message: friendlySocialError(e), tone: 'error' })
       setPostingComment(false)
@@ -969,7 +985,9 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
 
             {orderedComments.length === 0 ? (
               <p className="f-hint">
-                No comments yet. Comments are signed records in comment-page contracts.
+                {commentsLoaded
+                  ? 'No comments yet. Comments are signed records in comment-page contracts.'
+                  : 'Loading comments…'}
               </p>
             ) : (
               <ul className="f-comment-list">

@@ -26,8 +26,15 @@ import {
   type KeyPair,
   type ModerationSummary,
 } from '@fimgur/protocol'
-import type { FimgurSocial } from '@fimgur/protocol'
-import { backgroundSocialClient, isTooLarge, mapFeedReads, socialClient, writeSocialClient } from './transport.ts'
+import { FimgurSocial } from '@fimgur/protocol'
+import {
+  backgroundSocialClient,
+  createSocialTransport,
+  isTooLarge,
+  mapFeedReads,
+  socialClient,
+  writeSocialClient,
+} from './transport.ts'
 import { readSentMessages, saveSentMessage } from './outbox.ts'
 import { prekeyStoreFor } from './prekeys.ts'
 import type {
@@ -513,32 +520,39 @@ export async function readAllComments(
   postId: string,
   onUpdate?: (records: CommentRecord[]) => void,
 ): Promise<CommentRecord[]> {
-  const social = socialClient()
+  // Own connection: comment reads must not queue behind unrelated post-page
+  // lookups (missing contracts can stall a shared socket for 10s+).
+  const transport = createSocialTransport()
+  const social = new FimgurSocial(transport)
   const merged = new Map<string, CommentRecord>()
   const emit = () => onUpdate?.([...merged.values()])
-  for (let page = 1; page <= 5; page++) {
-    let records: CommentRecord[] = []
-    let bytes: Uint8Array | null = null
-    try {
-      const params = commentPageParams(postId, commentSlot(page))
-      bytes = await social.readBytes(params)
-      if (bytes)
-        records = ((parseAndValidateState(parseParams(params), bytes) as any).records ?? []) as CommentRecord[]
-    } catch {
-      continue
-    }
-    if (!records.length) break
-    for (const rec of records) {
-      const key = `${rec.authorId}/${rec.commentId}`
-      const prev = merged.get(key)
-      if (!prev || rec.revision > prev.revision || (rec.revision === prev.revision && JSON.stringify(rec) > JSON.stringify(prev)))
-        merged.set(key, rec)
+  try {
+    for (let page = 1; page <= 5; page++) {
+      let records: CommentRecord[] = []
+      let bytes: Uint8Array | null = null
+      try {
+        const params = commentPageParams(postId, commentSlot(page))
+        bytes = await social.readBytes(params)
+        if (bytes)
+          records = ((parseAndValidateState(parseParams(params), bytes) as any).records ?? []) as CommentRecord[]
+      } catch {
+        continue
+      }
+      if (!records.length) break
+      for (const rec of records) {
+        const key = `${rec.authorId}/${rec.commentId}`
+        const prev = merged.get(key)
+        if (!prev || rec.revision > prev.revision || (rec.revision === prev.revision && JSON.stringify(rec) > JSON.stringify(prev)))
+          merged.set(key, rec)
+      }
+      emit()
+      if (bytes && bytes.length < COMMENT_PAGE_FULL_BYTES) break
     }
     emit()
-    if (bytes && bytes.length < COMMENT_PAGE_FULL_BYTES) break
+    return [...merged.values()]
+  } finally {
+    ;(transport as { reset?: () => void }).reset?.()
   }
-  emit()
-  return [...merged.values()]
 }
 
 export function sortedComments(records: CommentRecord[], order: 'new' | 'old' | 'top' | 'best', scoreFor?: (r: CommentRecord) => number) {

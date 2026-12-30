@@ -40,8 +40,10 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
 - `src/transport.ts`: `SocialTransport`, `MemorySocialTransport`,
   `FreenetSocialTransport` (PUT/UPDATE/GET trên Freenet websocket, serialize
   queue như media transport, retry một lần trên connection mới khi websocket
-  đóng giữa request; `put` UPDATE trước, fallback PUT khi NOT_FOUND, không
-  existence GET; `put(..., { create: true })` PUT thẳng cho contract mới),
+  đóng giữa request; `put` UPDATE trước, fallback PUT khi NOT_FOUND (classify
+  gồm missing contract parameters/parameters not found/could not get the
+  contract/no fetch was started/not hosted), không existence GET;
+  `put(..., { create: true })` PUT thẳng cho contract mới),
   `openFreenetWs` (onNotify/onDelegateResponse).
 - `src/vault.ts`: `UserVaultDelegate` + `connectUserVaultDelegate` client cho
   Freenet delegate `fimgur-user-vault` (register + application messages
