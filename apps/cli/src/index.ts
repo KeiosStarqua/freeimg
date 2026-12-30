@@ -66,7 +66,9 @@ import {
   readOwnNotifications,
   readRecentJournal,
   readReleaseRecord,
+  readPostViews,
   readTallyForPost,
+  recordPostView,
   reportTarget,
   resolveHandleQuery,
   resolveRecipient,
@@ -163,6 +165,8 @@ function usage() {
   fimgur comment delete <postRef> <authorId:commentId>
   fimgur vote <postRef> up|down|clear [--comment authorId:commentId]
   fimgur tally <postRef> [--comment authorId:commentId]
+  fimgur view record <postRef> [--time <ms>]
+  fimgur view show <postRef>
   fimgur follow <pubkey|@handle> | unfollow <pubkey|@handle> | mute <pubkey|@handle> | unmute <pubkey|@handle> | block <pubkey|@handle> | unblock <pubkey|@handle>
   fimgur following | blocked | muted [--json]
   fimgur tags follow <tag> | tags unfollow <tag> | tags list
@@ -628,6 +632,30 @@ async function run() {
     )
     console.log(JSON.stringify(tally))
     return
+  }
+
+  if (command === 'view') {
+    const action = args._[1]
+    const ref = args._[2]
+    if (action === 'record') {
+      if (!ref) throw new Error('Usage: view record <postRef> [--time <ms>]')
+      const timeArg = stringArg(args, 'time')
+      const viewedAt = timeArg === undefined ? undefined : Number(timeArg)
+      if (viewedAt !== undefined && (!Number.isSafeInteger(viewedAt) || viewedAt < 0))
+        throw new Error('Invalid --time')
+      const result = await withSocial((social) =>
+        recordPostView(social, ref, viewedAt === undefined ? {} : { viewedAt }),
+      )
+      console.log(`View recorded: ${result.viewId}`)
+      return
+    }
+    if (action === 'show') {
+      if (!ref) throw new Error('Usage: view show <postRef>')
+      const tally = await withSocial((social) => readPostViews(social, ref))
+      console.log(JSON.stringify(tally))
+      return
+    }
+    throw new Error('Usage: view record <postRef> | view show <postRef>')
   }
 
   if (['follow', 'unfollow', 'mute', 'unmute', 'block', 'unblock'].includes(command)) {

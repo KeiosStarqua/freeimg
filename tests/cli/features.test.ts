@@ -37,7 +37,9 @@ import {
   readOwnNotifications,
   readRecentJournal,
   readReleaseRecord,
+  readPostViews,
   readTallyForPost,
+  recordPostView,
   resolveReleaseFrom,
   searchFeed,
   voteTargetForPost,
@@ -379,4 +381,23 @@ test('local CLI state stores following/publishers/moderators lists and known pub
     else process.env.FIMGUR_STATE_FILE = oldState
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('CLI view record/show uses anonymous view receipts and dedupes by viewId', async () => {
+  const { social } = setup()
+  const alice = key('cli-view-alice')
+  const post = await social.publishPost(
+    alice,
+    {
+      title: 'Viewed',
+      tags: [],
+      items: [{ reference: { key: 'img' }, width: 10, height: 10 }],
+    },
+    { postId: 'v1' },
+  )
+  const ref = `${alice.publicKeyHex}:${post.postId}`
+  const first = await recordPostView(social, ref, { viewedAt: 1000 })
+  await recordPostView(social, ref, { viewedAt: 1000, viewId: first.viewId })
+  const tally = await readPostViews(social, ref)
+  assert.equal(tally.count, 1)
 })

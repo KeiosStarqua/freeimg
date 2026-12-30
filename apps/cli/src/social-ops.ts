@@ -6,6 +6,7 @@ import {
   canonicalJson,
   discoveryEntryFromPost,
   extractMentions,
+  generateKeyPair,
   isTargetHidden,
   journalSegment,
   mergePublicFeedRecords,
@@ -533,6 +534,24 @@ export async function readOwnVote(social: FimgurSocial, key: KeyPair, targetId: 
   const mine = records.filter((r) => r.voterId === key.publicKeyHex)
   mine.sort((a, b) => (b.revision ?? 0) - (a.revision ?? 0))
   return mine[0] ?? null
+}
+
+// ---- views ----
+
+export async function recordPostView(
+  social: FimgurSocial,
+  postRefInput: string,
+  opts: { viewedAt?: number; viewId?: string } = {},
+) {
+  const { authorId, postId } = parsePostRef(postRefInput)
+  const target = voteTargetForPost(authorId, postId)
+  const viewer = generateKeyPair()
+  return social.recordView(viewer, target, { viewedAt: opts.viewedAt, viewId: opts.viewId })
+}
+
+export async function readPostViews(social: FimgurSocial, postRefInput: string) {
+  const { authorId, postId } = parsePostRef(postRefInput)
+  return social.readViewCount(voteTargetForPost(authorId, postId))
 }
 
 // ---- social graph ----

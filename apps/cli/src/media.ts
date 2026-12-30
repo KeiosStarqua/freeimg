@@ -20,6 +20,9 @@ const mediaWasmPath = fileURLToPath(
 const socialWasmPath = fileURLToPath(
   new URL('../../../packages/contract-artifacts/dist/fimgur-social-object.wasm', import.meta.url),
 )
+const viewWasmPath = fileURLToPath(
+  new URL('../../../packages/contract-artifacts/dist/fimgur-view-object.wasm', import.meta.url),
+)
 
 export async function makeMedia(peerPort: number, { store }: { store?: any } = {}) {
   const wasm = new Uint8Array(await readFile(mediaWasmPath))
@@ -41,9 +44,11 @@ export async function makeMedia(peerPort: number, { store }: { store?: any } = {
 
 export async function makeSocial(peerPort: number) {
   const wasm = new Uint8Array(await readFile(socialWasmPath))
+  const viewWasm = new Uint8Array(await readFile(viewWasmPath))
   const transport = new FreenetSocialTransport({
     wasm,
     wasmHash: SOCIAL_WASM_CODE_HASH,
+    viewWasm,
     connect: () =>
       openSocialWs('ws://127.0.0.1:' + peerPort + '/v1/contract/command', { timeoutMs: 9000 }),
     timeoutMs: 45_000,
