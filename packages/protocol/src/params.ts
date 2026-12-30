@@ -6,6 +6,9 @@ import { ProtocolError } from './errors.ts'
 export const SOCIAL_WASM_CODE_HASH_HEX =
   'b1877167b44e0854767e510937ca705269bb3d58ef843ed6873ed3c00daaec5f'
 export const SOCIAL_WASM_CODE_HASH = hexToBytes(SOCIAL_WASM_CODE_HASH_HEX)
+export const VIEW_WASM_CODE_HASH_HEX =
+  'f70091f7236a7e092eec73f983a2da4df5eac8c9d97b91c40f33c3872473c5ff'
+export const VIEW_WASM_CODE_HASH = hexToBytes(VIEW_WASM_CODE_HASH_HEX)
 
 export const TAGS = Object.freeze({
   identity: 'fimgur.identity.v1',
@@ -17,6 +20,7 @@ export const TAGS = Object.freeze({
   journal: 'fimgur.journal.v1',
   comment: 'fimgur.comment.v1',
   vote: 'fimgur.vote.v1',
+  view: 'fimgur.view.v1',
   social: 'fimgur.social.v1',
   notification: 'fimgur.notification.v1',
   private: 'fimgur.private.v1',
@@ -33,6 +37,7 @@ export const CAPS: Record<Kind, number> = Object.freeze({
   journal: 256 * 1024,
   comment: 512 * 1024,
   vote: 1024 * 1024,
+  view: 512 * 1024,
   collection: 256 * 1024,
   social: 256 * 1024,
   discovery: 512 * 1024,
@@ -48,6 +53,7 @@ export const RECORD_LOG_KINDS: ReadonlySet<Kind> = new Set([
   'journal',
   'comment',
   'vote',
+  'view',
   'social',
   'notification',
   'private',
@@ -61,6 +67,7 @@ export const SIGNATURE_DOMAINS = Object.freeze({
   journalEntry: 'fimgur.journal-entry.v1',
   comment: 'fimgur.comment.v1',
   vote: 'fimgur.vote.v1',
+  view: 'fimgur.view.v1',
   socialEdge: 'fimgur.social-edge.v1',
   notification: 'fimgur.notification.v1',
   privateMessage: 'fimgur.private-message.v1',
@@ -183,6 +190,14 @@ function checkArgs(kind: Kind, args: string[]): boolean {
       )
     case 'vote':
       return args.length === 2 && isToken(args[0], 1, 160) && isShard(args[1])
+    case 'view':
+      return (
+        args.length === 4 &&
+        isToken(args[0], 1, 160) &&
+        isDigits(args[1], 1, 12) &&
+        isShard(args[2]) &&
+        isSegment(args[3])
+      )
     case 'social':
       return args.length === 2 && isPubKey(args[0]) && isShard(args[1])
     case 'notification':
@@ -213,6 +228,8 @@ export const paramsFor = Object.freeze({
   comment: (postId: string, epoch: string | number, shard: string, segment: string) =>
     build(TAGS.comment, [postId, String(epoch), shard, segment]),
   vote: (targetId: string, shard: string) => build(TAGS.vote, [targetId, shard]),
+  view: (postId: string, epoch: string | number, shard: string, segment: string) =>
+    build(TAGS.view, [postId, String(epoch), shard, segment]),
   social: (userId: string, shard: string) => build(TAGS.social, [userId, shard]),
   notification: (userId: string, segment: string) => build(TAGS.notification, [userId, segment]),
   private: (userId: string, segment: string) => build(TAGS.private, [userId, segment]),
@@ -255,6 +272,30 @@ export function voteShard(voterId: string): string {
 
 export function voteBucketParams(targetId: string, voterId: string) {
   return paramsFor.vote(targetId, voteShard(voterId))
+}
+
+/** 30-minute client-side replay window for view receipts (configurable per caller). */
+export const DEFAULT_VIEW_DEDUPE_MS = 30 * 60 * 1000
+
+/** 16 view shards (00..0f): sha256(viewId)[0] % 16. */
+export function viewShard(viewId: string): string {
+  const first = parseInt(shardFor(viewId).slice(0, 2), 16)
+  return (first % 16).toString(16).padStart(2, '0')
+}
+
+export function viewShards(): string[] {
+  const out: string[] = []
+  for (let i = 0; i < 16; i++) out.push(i.toString(16).padStart(2, '0'))
+  return out
+}
+
+/** Deterministic view-page coordinates; shard defaults to the viewId bucket. */
+export function viewPageParams(
+  postId: string,
+  slot: { viewId?: string; epoch?: string | number; shard?: string; segment?: string } = {},
+) {
+  const shard = slot.shard ?? (slot.viewId ? viewShard(slot.viewId) : '00')
+  return paramsFor.view(postId, slot.epoch ?? 0, shard, slot.segment ?? '00001')
 }
 
 export type SocialRelation = 'follow' | 'block' | 'mute'

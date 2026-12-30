@@ -459,6 +459,35 @@ export function buildVoteRecord(pParams: Uint8Array, input: VoteInput, key: KeyP
   return assertRecord(p, record)
 }
 
+export interface ViewInput {
+  viewId?: string
+  postId?: string
+  viewedAt?: number
+  revision?: number
+}
+
+export function buildViewRecord(pParams: Uint8Array, input: ViewInput = {}, key: KeyPair): Obj {
+  const p = parseParams(pParams)
+  if (p.kind !== 'view') throw new ProtocolError('INVALID', 'Expected view params')
+  if (input.postId !== undefined && input.postId !== p.args[0])
+    throw new ProtocolError('INVALID', 'View postId does not match page params')
+  const record = signRecord(
+    {
+      viewId: input.viewId ?? randomId(),
+      postId: p.args[0],
+      viewerId: key.publicKeyHex,
+      viewedAt: input.viewedAt ?? Date.now(),
+      epoch: p.args[1],
+      shard: p.args[2],
+      segment: p.args[3],
+      revision: input.revision ?? 1,
+    },
+    key,
+    SIGNATURE_DOMAINS.view,
+  )
+  return assertRecord(p, record)
+}
+
 export interface SocialEdgeInput {
   relation?: 'follow' | 'block' | 'mute'
   targetType: 'user' | 'tag'

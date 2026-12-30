@@ -10,7 +10,10 @@ import { ProtocolError } from './errors.ts'
 import {
   SOCIAL_WASM_CODE_HASH,
   SOCIAL_WASM_CODE_HASH_HEX,
+  VIEW_WASM_CODE_HASH,
+  VIEW_WASM_CODE_HASH_HEX,
   parseParams,
+  type Kind,
 } from './params.ts'
 import { mergeStates, parseAndValidateState } from './schema.ts'
 
@@ -28,15 +31,21 @@ export interface SocialTransport {
 export class MemorySocialTransport implements SocialTransport {
   store = new Map<string, { params: Uint8Array; state: Uint8Array }>()
   codeHash: Uint8Array
+  viewCodeHash: Uint8Array
   offline = false
   stats = { puts: 0, gets: 0, updates: 0 }
 
-  constructor({ codeHash = SOCIAL_WASM_CODE_HASH }: { codeHash?: Uint8Array } = {}) {
+  constructor({
+    codeHash = SOCIAL_WASM_CODE_HASH,
+    viewCodeHash = VIEW_WASM_CODE_HASH,
+  }: { codeHash?: Uint8Array; viewCodeHash?: Uint8Array } = {}) {
     this.codeHash = codeHash
+    this.viewCodeHash = viewCodeHash
   }
 
   keyFor(params: Uint8Array): string {
-    return bytesToHex(deriveContractKey(params, this.codeHash))
+    const hash = parseParams(params).kind === 'view' ? this.viewCodeHash : this.codeHash
+    return bytesToHex(deriveContractKey(params, hash))
   }
 
   async get(params: Uint8Array): Promise<Uint8Array | null> {
@@ -145,6 +154,8 @@ export async function openFreenetWs(
 export class FreenetSocialTransport implements SocialTransport {
   wasm: Uint8Array
   wasmHash: Uint8Array
+  viewWasm?: Uint8Array
+  viewWasmHash: Uint8Array
   client: FreenetWsClient | null
   connect?: () => Promise<FreenetWsClient>
   timeoutMs: number
@@ -154,12 +165,16 @@ export class FreenetSocialTransport implements SocialTransport {
   constructor({
     wasm,
     wasmHash = SOCIAL_WASM_CODE_HASH,
+    viewWasm,
+    viewWasmHash = VIEW_WASM_CODE_HASH,
     client = null,
     connect,
     timeoutMs = 30_000,
   }: {
     wasm: Uint8Array
     wasmHash?: Uint8Array | string
+    viewWasm?: Uint8Array
+    viewWasmHash?: Uint8Array | string
     client?: FreenetWsClient | null
     connect?: () => Promise<FreenetWsClient>
     timeoutMs?: number
@@ -174,9 +189,34 @@ export class FreenetSocialTransport implements SocialTransport {
     }
     if (bytesToHex(this.wasmHash) !== SOCIAL_WASM_CODE_HASH_HEX)
       throw new ProtocolError('UNSUPPORTED', 'Unexpected social contract WASM hash')
+    if (typeof viewWasmHash === 'string') {
+      if (!/^[0-9a-f]{64}$/.test(viewWasmHash)) throw new ProtocolError('INVALID', 'Invalid wasm hash')
+      this.viewWasmHash = Uint8Array.from(viewWasmHash.match(/../g)!.map((h) => parseInt(h, 16)))
+    } else {
+      this.viewWasmHash = Uint8Array.from(viewWasmHash)
+    }
+    if (bytesToHex(this.viewWasmHash) !== VIEW_WASM_CODE_HASH_HEX)
+      throw new ProtocolError('UNSUPPORTED', 'Unexpected view contract WASM hash')
+    if (viewWasm !== undefined) {
+      if (!(viewWasm instanceof Uint8Array) || !viewWasm.length)
+        throw new ProtocolError('INVALID', 'View contract WASM missing')
+      this.viewWasm = Uint8Array.from(viewWasm)
+    }
     this.client = client
     this.connect = connect
     this.timeoutMs = timeoutMs
+  }
+
+  private hashFor(kind: Kind): Uint8Array {
+    return kind === 'view' ? this.viewWasmHash : this.wasmHash
+  }
+
+  private codeFor(kind: Kind): { wasm: Uint8Array; wasmHash: Uint8Array } {
+    if (kind === 'view') {
+      if (!this.viewWasm) throw new ProtocolError('UNSUPPORTED', 'View contract WASM missing')
+      return { wasm: this.viewWasm, wasmHash: this.viewWasmHash }
+    }
+    return { wasm: this.wasm, wasmHash: this.wasmHash }
   }
 
   async rawClient(): Promise<FreenetWsClient> {
@@ -263,13 +303,15 @@ export class FreenetSocialTransport implements SocialTransport {
   }
 
   contractKey(params: Uint8Array): Uint8Array {
-    return deriveContractKey(params, this.wasmHash)
+    return deriveContractKey(params, this.hashFor(parseParams(params).kind))
   }
 
   async get(params: Uint8Array, signal?: AbortSignal): Promise<Uint8Array | null> {
+    const kind = parseParams(params).kind
+    const hash = this.hashFor(kind)
     const keyBytes = this.contractKey(params)
     const F: any = await import('@freenetorg/freenet-stdlib')
-    const key = new F.ContractKey(Array.from(keyBytes), Array.from(this.wasmHash))
+    const key = new F.ContractKey(Array.from(keyBytes), Array.from(hash))
     try {
       const out = await this.serialize((client) => client.get(new F.GetRequest(key, false, false)), signal)
       this.stats.gets++
@@ -288,9 +330,10 @@ export class FreenetSocialTransport implements SocialTransport {
     const F: any = await import('@freenetorg/freenet-stdlib')
     const { ContractCodeT } = await import('@freenetorg/freenet-stdlib/common')
     const { RelatedContractsT } = await import('@freenetorg/freenet-stdlib/client-request')
-    const keyBytes = this.contractKey(params)
-    const key = new F.ContractKey(Array.from(keyBytes), Array.from(this.wasmHash))
-    const code = new ContractCodeT(Array.from(this.wasm), Array.from(this.wasmHash))
+    const { wasm, wasmHash } = this.codeFor(parseParams(params).kind)
+    const keyBytes = deriveContractKey(params, wasmHash)
+    const key = new F.ContractKey(Array.from(keyBytes), Array.from(wasmHash))
+    const code = new ContractCodeT(Array.from(wasm), Array.from(wasmHash))
     const contract = new F.WasmContractV1(code, Array.from(params), key)
     const container = new F.ContractContainer(F.ContractType.WasmContractV1, contract)
     const out = await client.put(new F.PutRequest(container, Array.from(state), new RelatedContractsT([]), true))
@@ -332,8 +375,10 @@ export class FreenetSocialTransport implements SocialTransport {
   private async updateRaw(client: FreenetWsClient, params: Uint8Array, state: Uint8Array) {
     this.stats.updates++
     const F: any = await import('@freenetorg/freenet-stdlib')
+    const kind = parseParams(params).kind
+    const hash = this.hashFor(kind)
     const keyBytes = this.contractKey(params)
-    const key = new F.ContractKey(Array.from(keyBytes), Array.from(this.wasmHash))
+    const key = new F.ContractKey(Array.from(keyBytes), Array.from(hash))
     const updateData = new F.UpdateData(F.UpdateDataType.StateUpdate, new F.StateUpdate(Array.from(state)))
     const req = new F.UpdateRequest(key, updateData)
     await client.update(req)

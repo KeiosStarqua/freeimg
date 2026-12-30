@@ -22,7 +22,10 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   `voteShard`, `socialShard(targetType, targetId, relation)`,
   `socialGraphParams(..., relation)` cho `follow|block|mute`,
   `publicFeedDay`, `publicFeedShard` (sha256(authorId)[0] % 4),
-  `publicFeedShards()` (`00..03`) và `paramsFor.publicFeed(day, shard)`.
+  `publicFeedShards()` (`00..03`) và `paramsFor.publicFeed(day, shard)`;
+  `VIEW_WASM_CODE_HASH_HEX`, `paramsFor.view(postId, epoch, shard, segment)`,
+  `viewShard(viewId)` (sha256[0] % 16, `00..0f`), `viewShards()`,
+  `viewPageParams`, `DEFAULT_VIEW_DEDUPE_MS` (30 phút).
 - `src/schema.ts`: validate từng kind mirror Rust, `decodeState`,
   `validateStateBytes`, `mergeStates`, `mergeSignedDocs`, `mergeRecordLogs`.
 - `src/build.ts`: builder state/record có ký + tự validate; `makeDeviceGrant`
@@ -36,14 +39,18 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   `prekeys/1`, `messageId: prekey:bundle`), `signRecord`,
   `buildModerationRecord` (`label|report|filter`), `buildPublicFeedRecord`
   (record-log global feed, ký domain `fimgur.public-feed-entry.v1`, có
-  `deleted` tombstone), `makeRecordLogState`.
+  `deleted` tombstone), `buildViewRecord` (view receipt ẩn danh,
+  `{viewId, postId, viewerId, viewedAt, epoch, shard, segment, revision,
+  signature}`), `makeRecordLogState`.
 - `src/transport.ts`: `SocialTransport`, `MemorySocialTransport`,
   `FreenetSocialTransport` (PUT/UPDATE/GET trên Freenet websocket, serialize
   queue như media transport, retry một lần trên connection mới khi websocket
   đóng giữa request; `put` UPDATE trước, fallback PUT khi NOT_FOUND (classify
   gồm missing contract parameters/parameters not found/could not get the
   contract/no fetch was started/not hosted), không existence GET;
-  `put(..., { create: true })` PUT thẳng cho contract mới),
+  `put(..., { create: true })` PUT thẳng cho contract mới; nhận thêm
+  `viewWasm`/`viewWasmHash` để ghi/đọc kind `view` bằng WASM `view-object` riêng;
+  `MemorySocialTransport` chọn `viewCodeHash` cho kind `view`),
   `openFreenetWs` (onNotify/onDelegateResponse).
 - `src/vault.ts`: `UserVaultDelegate` + `connectUserVaultDelegate` client cho
   Freenet delegate `fimgur-user-vault` (register + application messages
@@ -54,7 +61,9 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   `{ create: true }` PUT thẳng; update/record cùng đi qua update-first của
   transport)
   (publish/update
-  post, journal, comment, vote + `readAllVotes`/`readVoteTally`, collection,
+  post, journal, comment, vote + `readAllVotes`/`readVoteTally`, view
+  (`recordView`, `readViewsPage`, `readAllViews` đọc 16 shard × segment,
+  `readViewCount`), collection,
   social edge follow/block/mute, discovery, notification, private message
   (legacy v1 + v2 forwarding with `publishPrekeyBundle`/`ensurePrekeyBundle`/
   `readPrekeyBundle`/`sendForwardSecretPrivateMessage`,
@@ -63,7 +72,8 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   `grantDevice`/`revokeDevice` theo epoch, global public feed
   `publishPublicFeedEntry`/`readPublicFeedShard`/`readPublicFeedDay`) +
   `journalSegment`.
-- `src/projections.ts`: `tallyVotes`, `voteShards`, `trendingScore(Milli)`,
+- `src/projections.ts`: `tallyVotes`, `voteShards`, `summarizeViews`
+  (`{count, viewers}` dedupe theo `viewId`), `trendingScore(Milli)`,
   `handleKey`/`resolveHandleClaim`, `discoveryEntryFromPost`,
   `summarizeModeration`/`isTargetHidden` (labels/reports/filters),
   `mergePublicFeedRecords` (LWW theo `authorId/postId`, bỏ tombstone),
@@ -74,7 +84,9 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
 
 - Wire format/signature/canonical JSON phải khớp tuyệt đối với
   `contracts/social-object`; đổi một bên phải đổi bên kia + rebuild wasm và
-  cập nhật hash.
+  cập nhật hash. Kind `view` khớp `contracts/view-object` (WASM hash riêng
+  `VIEW_WASM_CODE_HASH_HEX`); không thêm kind này vào social-object vì sẽ đổi
+  hash social và làm mất contract cũ.
 - Không lưu secret vào state public; private collection/message chỉ lưu
   ciphertext + nonce/alg.
 - Mọi state/record phải được validate trước khi gửi; gửi kèm single-record
@@ -101,6 +113,7 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
 ## Work Guidance
 
 - Test: `node --test tests/protocol/protocol.test.ts tests/protocol/forward-secrecy.test.ts`.
+- View contract: `VIEW_WASM_CODE_HASH_HEX` = `f70091f7236a7e092eec73f983a2da4df5eac8c9d97b91c40f33c3872473c5ff`; đọc/ghi view cần `viewWasm` trong `FreenetSocialTransport`.
 - Peer thật: `node tests/protocol/peer-smoke.ts` (cần binary `freenet`; dùng
   `tools/lab/peer.ts`).
 - Đổi hash wasm: rebuild qua `pueue add --group rust -- bash tools/scripts/contract.sh`,

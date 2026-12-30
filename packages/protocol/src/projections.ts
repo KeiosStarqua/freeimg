@@ -32,6 +32,27 @@ export function tallyVotes(records: Obj[]): VoteTally {
   return { up, down, net: up - down, voters: latest.size }
 }
 
+export interface ViewTally {
+  count: number
+  viewers: number
+}
+
+/** Collapse view receipts (possibly across pages/shards) by viewId LWW. */
+export function summarizeViews(records: Obj[]): ViewTally {
+  const latest = new Map<string, Obj>()
+  for (const r of records) {
+    if (typeof r.viewId !== 'string') continue
+    const prev = latest.get(r.viewId)
+    if (!prev || (r.revision as number) > (prev.revision as number)) latest.set(r.viewId, r)
+    else if ((r.revision as number) === (prev.revision as number)) {
+      if (JSON.stringify(r) > JSON.stringify(prev)) latest.set(r.viewId, r)
+    }
+  }
+  const viewers = new Set<string>()
+  for (const r of latest.values()) if (typeof r.viewerId === 'string') viewers.add(r.viewerId)
+  return { count: latest.size, viewers: viewers.size }
+}
+
 /** All vote bucket shards, 00..ff. */
 export function voteShards(): string[] {
   const out: string[] = []

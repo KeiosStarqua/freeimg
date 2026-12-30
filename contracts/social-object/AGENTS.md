@@ -60,6 +60,7 @@ contract được chọn bằng phần tử đầu của params canonical JSON
   `packages/contract-artifacts/artifacts.json`. Đổi source release phải build
   lại, cập nhật hash ở cả hai nơi và `docs/fimgur-protocol/`.
 - Không sửa tay artifact.
+- View receipt (`fimgur.view.v1`) nằm ở contract riêng `contracts/view-object` (WASM hash riêng) để giữ nguyên hash social; không thêm kind `view` vào WASM này.
 
 ## Work Guidance
 

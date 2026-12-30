@@ -10,12 +10,15 @@ riêng tư, discovery index, global public feed và các giới hạn.
 
 - `Fimgur-Protocol-v1.md`: nguồn sự thật về params, state schema, signature,
   merge, caps, sharding, encryption (kể cả private message v2 prekey),
-  URL routes, user-vault delegate và trạng thái/giới hạn triển khai.
+  URL routes, user-vault delegate, view-object (`fimgur.view.v1`, sharded view
+  receipt ẩn danh, dedupe 30 phút, bucket `top/popular`) và trạng thái/giới hạn
+  triển khai.
 
 ## Local Contracts
 
 - Thay đổi wire format/schema/merge/cap/hash wasm phải cập nhật file này cùng
-  `contracts/social-object/AGENTS.md` và `packages/protocol/AGENTS.md`.
+  `contracts/social-object/AGENTS.md` (hoặc `contracts/view-object/AGENTS.md`)
+  và `packages/protocol/AGENTS.md`.
 - Không ghi kết quả kiểm chứng chưa chạy là PASS.
 
 ## Work Guidance

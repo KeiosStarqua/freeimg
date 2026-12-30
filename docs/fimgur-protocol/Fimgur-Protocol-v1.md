@@ -6,6 +6,7 @@ Fimgur sử dụng ba protocol độc lập:
 | --- | --- | --- |
 | FreeMedia v1 | Lưu trữ/chia sẻ media bất biến | `contracts/media-object`, `packages/media` |
 | Fimgur Social Protocol v1 | Danh tính, bài đăng, bình luận, vote, collection, social graph, discovery, notification, private inbox, moderation, release registry | `contracts/social-object`, `packages/protocol` |
+| Fimgur View Protocol v1 | View receipt ẩn danh, sharded counter cho lượt xem post | `contracts/view-object`, `packages/protocol` |
 | Freenet Network | Lưu trữ và đồng bộ contract phân tán | Freenet Core |
 
 FreeMedia v1 giữ nguyên (params `FMOB` 42 byte, shard/parity/manifest/thumbnail).
@@ -24,6 +25,12 @@ Toàn bộ 14 loại social contract dùng chung một WASM binary
   `packages/contract-artifacts/artifacts.json`.
 - Loại contract chọn bằng phần tử đầu của params; contract key là
   `blake3(wasm_hash || params)` (đúng cách Freenet tính instance id).
+- View contract (`fimgur.view.v1`) dùng WASM binary riêng
+  `packages/contract-artifacts/dist/fimgur-view-object.wasm` (crate
+  `fimgur-view-object`, `blake3(wasm)` =
+  `f70091f7236a7e092eec73f983a2da4df5eac8c9d97b91c40f33c3872473c5ff`, khớp
+  `VIEW_WASM_CODE_HASH_HEX`). Tách riêng để `fimgur-social-object.wasm` giữ
+  nguyên hash, nên mọi post/vote/comment cũ vẫn đọc được.
 
 ### 1.1 Encoding
 
@@ -53,6 +60,7 @@ message = "fimgur.sig.v1\n" + domain + "\n" + canonical_json(payload)
 | `fimgur.journal-entry.v1` | journal entry |
 | `fimgur.comment.v1` | comment record |
 | `fimgur.vote.v1` | vote record |
+| `fimgur.view.v1` | view receipt record (view contract) |
 | `fimgur.social-edge.v1` | social edge record |
 | `fimgur.notification.v1` | notification record |
 | `fimgur.private-message.v1` | private message record |
@@ -72,7 +80,7 @@ message = "fimgur.sig.v1\n" + domain + "\n" + canonical_json(payload)
    Bất kỳ ai cũng append được record hợp lệ mà không cần owner online.
    Gồm: `handle-registry`, `user-journal`, `comment-page`, `vote-bucket`,
    `social-graph`, `notification-inbox`, `private-inbox`, `moderation`,
-   `public-feed`.
+   `public-feed`, và `view` (trong WASM `view-object` riêng).
 
 Nếu state sau merge vượt cap, contract trả `InvalidUpdate` (client thấy
 `TOO_LARGE`) — không âm thầm bỏ record. Client chọn segment/shard tiếp theo.
@@ -97,6 +105,7 @@ với nhiều peer khi tăng cap).
 | `journal` | `["fimgur.journal.v1", userIdPubKey, segment]` | 256 KiB | record-log | userId |
 | `comment` | `["fimgur.comment.v1", postId, epoch, shard, segment]` | 512 KiB | record-log | comment author |
 | `vote` | `["fimgur.vote.v1", targetId, shard]` | 1 MiB | record-log | voter |
+| `view` | `["fimgur.view.v1", postId(targetId), epoch, shard, segment]` | 512 KiB | record-log | anonymous viewer key |
 | `social` | `["fimgur.social.v1", userIdPubKey, shard]` | 256 KiB | record-log | userId |
 | `notification` | `["fimgur.notification.v1", userIdPubKey, segment]` | 256 KiB | record-log | sender |
 | `private` | `["fimgur.private.v1", userIdPubKey, segment]` | 256 KiB | record-log | sender |
@@ -359,6 +368,43 @@ multi-writer, phân mảnh theo ngày UTC và 4 shard tác giả:
 - Client cần retry/đồng bộ lại khi reconnect vì ghi thành công ở node local
   không đảm bảo mọi peer đã nhận bản cập nhật ngay.
 
+### 2.15 view-object
+
+Contract riêng (`fimgur-view-object.wasm`), params canonical
+`["fimgur.view.v1", postId, epoch, shard, segment]`: `postId` là target post
+`authorId:postId` (1–160 B), `epoch` digits 1–12 (hiện `0`), `shard` 2 hex
+`00..0f`, `segment` 1–2 phần (mặc định `00001`, tăng khi `TOO_LARGE`).
+
+Record (view receipt): `{viewId, postId, viewerId, viewedAt, epoch, shard,
+segment, revision, signature}`.
+
+- `viewId` = token 1–64 B (client sinh `randomId()`, mặc định 12 byte
+  base64url); `viewerId` = Ed25519 public key 64 hex của khoá **ẩn danh** sinh
+  cho lượt xem (không cần identity/tài khoản); `viewedAt` = ms epoch;
+  `revision ≥ 1`.
+- Record ký domain `fimgur.view.v1` bởi `viewerId`. Bắt buộc scope record
+  khớp params (`postId`/`epoch`/`shard`/`segment`), và `shard` =
+  `sha256(utf8(viewId))[0] % 16` → 16 shard `00..0f`. Nhờ scope trong record,
+  receipt không replay sang segment/shard khác.
+- Merge key = `viewId`; LWW `(revision, canonical bytes)`. Một receipt gửi
+  lại nhiều lần (retry/mạng lỗi) là idempotent, không cộng trùng. Nhiều
+  người xem ghi đồng thời vào cùng shard/segment được union khi merge.
+- Đếm view: đọc đủ 16 shard × các segment của post rồi dedupe theo `viewId`
+  (`summarizeViews` → `{count, viewers}`); Freenet contract là nguồn chính,
+  indexer/IndexedDB chỉ tổng hợp/cache.
+- Lượt xem được ghi khi người dùng **mở post** (không tính thumbnail/prefetch).
+  Client tự chống cộng trùng cục bộ trong cửa sổ 30 phút (`DEFAULT_VIEW_DEDUPE_MS`,
+  cấu hình được) — cùng một người mở lại post trong cửa sổ đó không tạo receipt
+  mới; quay lại sau 30 phút có thể tạo receipt mới. Người dùng chưa đăng nhập
+  vẫn tính view. Dedupe/anti-replay chỉ giảm trùng lặp, KHÔNG chống bot hoàn
+  toàn: bất kỳ ai cũng tạo được khoá ẩn danh + receipt hợp lệ.
+- Ghi view là nền (background write queue có retry, không chặn viewer); lỗi
+  không hiển thị như lỗi tương tác.
+- Quy ước tổng hợp: indexer publish bucket `popular` dưới index `top`
+  (`["fimgur.discovery.v1", "top", publisher, "popular", "00"]`), rank theo số
+  view, `scoreEstimate = views * 1000`. Các bucket khác giữ nguyên công thức.
+  Không có view contract/post cũ ⇒ 0 view (tương thích ngược).
+
 ## 3. Stable URL
 
 Legacy `/#i=<token>` giữ nguyên cho FreeMedia share link. Bổ sung trong
@@ -430,8 +476,13 @@ Identity key được mã hoá trong browser rồi lưu trong Freenet delegate
   release registry, discovery/search/top/trending và global `public-feed`
   sharded theo ngày/4 shard để discovery hoạt động không cần cấu hình publisher).
 - `apps/indexer`: daemon thu thập `latest` từ nguồn cấu hình, verify post, đọc
-  vote/comment, tính `scoreEstimate` và publish `latest/trending/top/tag/search`
-  index ký bằng publisher key riêng.
+  vote/comment/view, tính `scoreEstimate` và publish `latest/trending/top/tag/
+  search` + bucket `top/popular` (rank theo view) index ký bằng publisher key
+  riêng.
+- View contract + SDK: `contracts/view-object` (16 shard, receipt ẩn danh ký
+  Ed25519, merge theo `viewId`), `FimgurSocial.recordView/readAllViews/
+  readViewCount/summarizeViews`; web ghi view khi mở post (dedupe 30 phút,
+  pending queue cục bộ) và hiển thị view count; CLI `view record|show`.
 - `apps/cli`: upload/download, social flow đầy đủ (identity, post, comment,
   vote, follow/mute/block/tag, handle, collection/bookmark, message/inbox với
   `FilePrekeyStore`, notification, moderation, search) và FreeMedia Keeper
@@ -451,6 +502,8 @@ Giới hạn còn lại:
 - Stress mới chạy 2 peer local cô lập, chưa test nhiều peer qua mạng thật,
   network partition hoặc replication state sát cap; cap thực tế chưa được tinh
   chỉnh toàn mạng.
+- View count không chống bot tuyệt đối; dedupe 30 phút nằm ở client (contract
+  chỉ idempotent theo `viewId`); view cũ trước khi có view contract = 0.
 - Website container cần kiểm thử click-through trong iframe Freenet thật sau
   mỗi lần publish; delegate chỉ nhận `MessageOrigin::WebApp` nên ngoài shell
   Freenet sẽ bị từ chối (đúng thiết kế).

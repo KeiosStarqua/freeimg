@@ -13,11 +13,13 @@ import {
   SIGNATURE_DOMAINS,
   SOCIAL_WASM_CODE_HASH_HEX,
   TAGS,
+  VIEW_WASM_CODE_HASH_HEX,
   buildCollectionState,
   buildCommentRecord,
   buildIdentityState,
   buildPostState,
   buildSocialEdgeRecord,
+  buildViewRecord,
   buildVoteRecord,
   canonicalJson,
   commentPageParams,
@@ -50,6 +52,8 @@ import {
   tallyVotes,
   trendingScoreMilli,
   validateStateBytes,
+  viewPageParams,
+  viewShard,
   voteBucketParams,
   voteShard,
 } from '../../packages/protocol/src/index.ts'
@@ -72,6 +76,11 @@ test('canonical JSON, params and contracts hash vectors match expectations', () 
   )
   assert.equal(bytesToHex(blake3(wasm)), SOCIAL_WASM_CODE_HASH_HEX)
   assert.ok(wasm.length > 0)
+  const viewWasm = readFileSync(
+    fileURLToPath(new URL('../../packages/contract-artifacts/dist/fimgur-view-object.wasm', import.meta.url)),
+  )
+  assert.equal(bytesToHex(blake3(viewWasm)), VIEW_WASM_CODE_HASH_HEX)
+  assert.ok(viewWasm.length > 0)
 
   const alice = keys('alice')
   const postParams = paramsFor.post(alice.publicKeyHex, 'post-1')
@@ -477,6 +486,53 @@ test('votes are signed per voter, sharded and LWW by revision', async () => {
   const merged = mergeStates(parseParams(params), await transport.get(params), [bytes])
   const rec = (decodeState(params, merged).value as any).records[0]
   assert.equal(rec.value, -1)
+})
+
+
+test('views are anonymous signed receipts, sharded and deduped by viewId', async () => {
+  const transport = new MemorySocialTransport()
+  const social = new FimgurSocial(transport)
+  const author = keys('view-author')
+  const postId = `${author.publicKeyHex}:7AbC9dE`
+  const viewerA = generateKeyPair()
+  const viewerB = generateKeyPair()
+  const first = await social.recordView(viewerA, postId, { viewedAt: 1000 })
+  await social.recordView(viewerA, postId, { viewedAt: 2000 })
+  await social.recordView(viewerB, postId, { viewedAt: 3000 })
+  assert.deepEqual(await social.readViewCount(postId), { count: 3, viewers: 2 })
+
+  // Replaying the same viewId does not create another receipt.
+  const sizeBefore = transport.raw(first.params)?.length ?? 0
+  await social.recordView(viewerA, postId, { viewId: first.viewId, viewedAt: 1000 })
+  const sizeAfter = transport.raw(first.params)?.length ?? 0
+  assert.equal(sizeAfter, sizeBefore)
+  assert.equal((await social.readViewCount(postId)).count, 3)
+
+  // A valid receipt cannot be replayed into a different segment.
+  const stateBytes = transport.raw(first.params)!
+  const params = parseParams(first.params)
+  assert.equal(validateStateBytes(first.params, stateBytes), true)
+  const otherSegment = viewPageParams(postId, { viewId: first.viewId, segment: '00002' })
+  assert.equal(validateStateBytes(otherSegment, stateBytes), false)
+  // Shard/target scope and signature are enforced.
+  const otherShard = viewShard(first.viewId) === '00' ? '01' : '00'
+  assert.throws(
+    () => buildViewRecord(paramsFor.view(postId, 0, otherShard, '00001'), { viewId: first.viewId }, viewerA),
+    ProtocolError,
+  )
+  assert.throws(
+    () => buildViewRecord(viewPageParams(postId, { viewId: first.viewId }), { postId: 'other' }, viewerA),
+    ProtocolError,
+  )
+  const forged = { ...(first.record as Record<string, unknown>), viewedAt: 9999 } as Record<string, unknown>
+  assert.equal(
+    validateStateBytes(
+      first.params,
+      new TextEncoder().encode(canonicalJson({ version: 1, kind: 'view', records: [forged] })),
+    ),
+    false,
+  )
+  assert.equal(params.kind, 'view')
 })
 
 test('journal, handle registry and social graph records', async () => {

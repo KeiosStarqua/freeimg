@@ -33,6 +33,7 @@ import {
   parseParams,
   publicFeedShard,
   socialShard,
+  viewShard,
   voteShard,
   type DecodedParams,
   type Kind,
@@ -464,6 +465,38 @@ function validateVoteRecord(p: DecodedParams, r: Obj): ValidatedRecord {
   return { key: voter, revision, value: r }
 }
 
+function validateViewRecord(p: DecodedParams, r: Obj): ValidatedRecord {
+  keysAllowed(r, [
+    'viewId',
+    'postId',
+    'viewerId',
+    'viewedAt',
+    'epoch',
+    'shard',
+    'segment',
+    'revision',
+    'signature',
+  ])
+  if (
+    strField(r, 'postId') !== p.args[0] ||
+    strField(r, 'epoch') !== p.args[1] ||
+    strField(r, 'shard') !== p.args[2] ||
+    strField(r, 'segment') !== p.args[3]
+  ) {
+    fail('View scope mismatch')
+  }
+  const viewId = strField(r, 'viewId')
+  if (!isTokenText(viewId, 1, 64)) fail('Invalid viewId')
+  const viewer = strField(r, 'viewerId')
+  if (!isPubKey(viewer)) fail('Invalid viewerId')
+  uintField(r, 'viewedAt')
+  const revision = uintField(r, 'revision')
+  if (revision === 0) fail('Invalid revision')
+  if (viewShard(viewId) !== p.args[2]) fail('View shard mismatch')
+  verifyRecordSig(r, viewer, SIGNATURE_DOMAINS.view)
+  return { key: viewId, revision, value: r }
+}
+
 function validateSocialRecord(p: DecodedParams, r: Obj): ValidatedRecord {
   keysAllowed(r, ['userId', 'relation', 'targetType', 'targetId', 'active', 'revision', 'signature'])
   const user = p.args[0]
@@ -633,6 +666,9 @@ export function validateRecordLog(p: DecodedParams, value: unknown): ValidatedRe
         break
       case 'vote':
         validated = validateVoteRecord(p, r)
+        break
+      case 'view':
+        validated = validateViewRecord(p, r)
         break
       case 'social':
         validated = validateSocialRecord(p, r)

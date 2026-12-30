@@ -10,6 +10,7 @@ import {
   FimgurSocial,
   FreenetSocialTransport,
   SOCIAL_WASM_CODE_HASH,
+  VIEW_WASM_CODE_HASH,
   commentPageParams,
   generateKeyPair,
   openFreenetWs,
@@ -28,6 +29,13 @@ const wasm = new Uint8Array(
     ),
   ),
 )
+const viewWasm = new Uint8Array(
+  readFileSync(
+    fileURLToPath(
+      new URL('../../packages/contract-artifacts/dist/fimgur-view-object.wasm', import.meta.url),
+    ),
+  ),
+)
 let node: any
 try {
   node = await peer(dir, port)
@@ -35,6 +43,8 @@ try {
     new FreenetSocialTransport({
       wasm,
       wasmHash: SOCIAL_WASM_CODE_HASH,
+      viewWasm,
+      viewWasmHash: VIEW_WASM_CODE_HASH,
       connect: () => openFreenetWs(`ws://127.0.0.1:${port}/v1/contract/command`, { timeoutMs: 9000 }),
       timeoutMs: 45_000,
     })
@@ -122,6 +132,13 @@ try {
   const tally = tallyVotes(records)
   if (tally.up !== 2) throw Error('vote tally failed: ' + JSON.stringify(tally))
   console.log('✓ vote shard contracts verified')
+
+  const viewTarget = `${alice.publicKeyHex}:${post.postId}`
+  await socialA.recordView(generateKeyPair(), viewTarget)
+  await socialB.recordView(generateKeyPair(), viewTarget)
+  const views = await socialB.readViewCount(viewTarget)
+  if (views.count !== 2) throw Error('view count failed: ' + JSON.stringify(views))
+  console.log('✓ view contract sharded receipts verified')
 
   const params = paramsFor.journal(alice.publicKeyHex, '2026-12/00001')
   const j = await socialB.read(params)

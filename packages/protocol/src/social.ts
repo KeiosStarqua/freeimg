@@ -35,6 +35,7 @@ import {
   buildPublicFeedRecord,
   buildReleaseState,
   buildSocialEdgeRecord,
+  buildViewRecord,
   buildVoteRecord,
   editPostState,
   makeDeviceGrant,
@@ -53,6 +54,7 @@ import {
   type VoteInput,
 } from './build.ts'
 import {
+  CAPS,
   commentPageParams,
   paramsFor,
   parseParams,
@@ -62,12 +64,16 @@ import {
   randomId,
   socialGraphParams,
   socialShard,
+  viewPageParams,
+  viewShard,
+  viewShards,
   voteBucketParams,
   type DecodedParams,
   type SocialRelation,
 } from './params.ts'
 import {
   resolveHandleClaim,
+  summarizeViews,
   tallyVotes,
   voteShards,
 } from './projections.ts'
@@ -439,6 +445,88 @@ export class FimgurSocial {
 
   async readVoteTally(targetId: string): Promise<ReturnType<typeof tallyVotes>> {
     return tallyVotes(await this.readAllVotes(targetId))
+  }
+
+  // ---- views ----
+
+  /**
+   * Record one anonymous view receipt. Callers are responsible for the replay
+   * window (see DEFAULT_VIEW_DEDUPE_MS); retries with the same viewId merge
+   * idempotently inside the view contract.
+   */
+  async recordView(
+    viewerKey: KeyPair,
+    postId: string,
+    options: {
+      viewId?: string
+      viewedAt?: number
+      revision?: number
+      epoch?: string | number
+      segment?: string
+      params?: Uint8Array
+    } = {},
+  ): Promise<PublishResult & { viewId: string }> {
+    const viewId = options.viewId ?? randomId()
+    const params =
+      options.params ??
+      paramsFor.view(
+        postId,
+        options.epoch ?? 0,
+        viewShard(viewId),
+        options.segment ?? '00001',
+      )
+    const record = buildViewRecord(
+      params,
+      { viewId, postId, viewedAt: options.viewedAt, revision: options.revision },
+      viewerKey,
+    )
+    const result = await this.putRecord(params, record)
+    return { ...result, viewId }
+  }
+
+  async readViewsPage(
+    postId: string,
+    slot: { epoch?: string | number; shard?: string; segment?: string } = {},
+  ): Promise<Obj[]> {
+    const state = await this.read(viewPageParams(postId, slot))
+    return state ? (state.records as Obj[]) : []
+  }
+
+  /** Read every view shard/page for a post and dedupe receipts by viewId. */
+  async readAllViews(
+    postId: string,
+    options: { epoch?: string | number; maxSegments?: number } = {},
+  ): Promise<Obj[]> {
+    const epoch = options.epoch ?? 0
+    const maxSegments = options.maxSegments ?? 8
+    const fullBytes = CAPS.view - 32 * 1024
+    const merged = new Map<string, Obj>()
+    for (const shard of viewShards()) {
+      for (let page = 1; page <= maxSegments; page++) {
+        const segment = String(page).padStart(5, '0')
+        const params = viewPageParams(postId, { epoch, shard, segment })
+        const bytes = await this.readBytes(params)
+        if (!bytes) break
+        const state = parseAndValidateState(parseParams(params), bytes)
+        for (const record of state.records as Obj[]) {
+          const id = String(record.viewId)
+          const prev = merged.get(id)
+          if (
+            !prev ||
+            (record.revision as number) > (prev.revision as number) ||
+            ((record.revision as number) === (prev.revision as number) &&
+              canonicalBytes(record).join(',') > canonicalBytes(prev).join(','))
+          )
+            merged.set(id, record)
+        }
+        if (bytes.length < fullBytes) break
+      }
+    }
+    return [...merged.values()]
+  }
+
+  async readViewCount(postId: string): Promise<ReturnType<typeof summarizeViews>> {
+    return summarizeViews(await this.readAllViews(postId))
   }
 
   // ---- collections ----

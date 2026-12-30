@@ -6,9 +6,9 @@ Công cụ phát triển cục bộ: loopback dev server, lab peer Freenet, scri
 
 ## Ownership
 
-- `dev-server/server.ts`: HTTP server bind `127.0.0.1` (mặc định 8789), serve SPA đã build từ `apps/web/dist`, chèn meta token phiên, chặn Host/Origin/Sec-Fetch-Site cross-site, bật CSP (`connect-src 'self' https://i.imgur.com` để upload ảnh từ URL Imgur trực tiếp), và bridge `POST /media/put|get` (`FreenetMediaTransport`, transport ghi/đọc riêng để GET browse không xếp hàng sau PUT upload) cùng `POST /social/put|update|get` (`FreenetSocialTransport`) (JSON, header `x-fimgur`, body ≤ 2 MB) tới peer mặc định 7509.
+- `dev-server/server.ts`: HTTP server bind `127.0.0.1` (mặc định 8789), serve SPA đã build từ `apps/web/dist`, chèn meta token phiên, chặn Host/Origin/Sec-Fetch-Site cross-site, bật CSP (`connect-src 'self' https://i.imgur.com` để upload ảnh từ URL Imgur trực tiếp), và bridge `POST /media/put|get` (`FreenetMediaTransport`, transport ghi/đọc riêng để GET browse không xếp hàng sau PUT upload) cùng `POST /social/put|update|get` (`FreenetSocialTransport` với social + view wasm) (JSON, header `x-fimgur`, body ≤ 2 MB) tới peer mặc định 7509.
 - `lab/peer.ts`: spawn `freenet local` cô lập với thư mục tạm, chờ websocket `/v1/contract/command`; tìm binary `.bin/freenet`, `FREENET`, fallback `../freecord/.bin/freenet`.
-- `scripts/contract.sh`: build wasm `fimgur-media-object`, `fimgur-social-object` và `fimgur-user-vault` (delegate), copy vào `packages/contract-artifacts/dist/`, kiểm tra export contract (`validate_state`/`update_state`/`summarize_state`/`get_state_delta`) và export `process` của delegate.
+- `scripts/contract.sh`: build wasm `fimgur-media-object`, `fimgur-social-object`, `fimgur-view-object` và `fimgur-user-vault` (delegate), copy vào `packages/contract-artifacts/dist/`, kiểm tra export contract (`validate_state`/`update_state`/`summarize_state`/`get_state_delta`) và export `process` của delegate.
 - `scripts/setup-linux.sh`: tải `freenet`/`fdev` 1.0.0 đã ghim SHA-256 vào `.bin/`.
 
 ## Local Contracts

@@ -14,14 +14,15 @@ Fimgur là dịch vụ lưu ảnh kiểu Imgur chạy trên Freenet. Ảnh đư�
 ```
 contracts/media-object/       Rust/WASM contract bất biến (FMOB v1)
 contracts/social-object/      Rust/WASM contract Fimgur Social Protocol (14 kinds, gồm global public-feed)
+contracts/view-object/        Rust/WASM contract Fimgur View (fimgur.view.v1, sharded view receipt ẩn danh)
 delegates/user-vault/         Rust/WASM delegate giữ encrypted identity vault
 packages/media/               @fimgur/media — FreeMedia v1 client (copy từ Freecord)
 packages/protocol/            @fimgur/protocol — Fimgur Social Protocol SDK
 packages/core/                @fimgur/core — context Fimgur + share link + stable social routes
 packages/contract-artifacts/  wasm artifacts + artifacts.json
-apps/web/                     TanStack Start SPA (identity/vault, avatar/banner, post/feed/comment/vote/collection/notifications/forward-secret messages/moderation/release)
+apps/web/                     TanStack Start SPA (identity/vault, avatar/banner, post/feed/comment/vote/view/collection/notifications/forward-secret messages/moderation/release)
 apps/cli/                     CLI upload/download + social flow + FreeMedia Keeper
-apps/indexer/                discovery indexer daemon (verify post, rank, publish latest/trending/top/tag/search)
+apps/indexer/                discovery indexer daemon (verify post, rank by votes/comments/views, publish latest/trending/top/tag/search + top/popular)
 tools/dev-server/             loopback server 127.0.0.1:8789 + bridge /media/* và /social/*
 tools/lab/                    spawn peer Freenet cô lập cho test
 tools/scripts/                build contract/delegate + setup binary
@@ -56,6 +57,8 @@ pnpm cli identity new --username alice
 pnpm cli post ./photo.png --title "Mountain" --tags nature,travel
 pnpm cli comment <authorId>:<postId> "hello" --key-file ~/.config/fimgur/identity.json
 pnpm cli vote <authorId>:<postId> up
+pnpm cli view record <authorId>:<postId>
+pnpm cli view show <authorId>:<postId>
 pnpm cli follow <identityId>
 pnpm cli message send @bob "encrypted hello"
 pnpm cli inbox
@@ -70,7 +73,7 @@ Website dùng guest key trong bộ nhớ khi chưa có identity để upload th�
 
 ## Indexer & Keeper
 
-- `apps/indexer/src/index.ts`: CLI (`--peer-port`, `--key-file`, repeatable `--source`, `--config`, `--interval`, `--max-posts`, `--no-tallies`) và API `Indexer`/`runIndexerOnce`; verify post, đọc vote tally 256 shard + comment pages, publish signed `latest`/`trending`/`top`/`tag`/`search` indexes (bucket `all`, `<tag>`, `<token>`), tự trim khi gặp cap/`TOO_LARGE`.
+- `apps/indexer/src/index.ts`: CLI (`--peer-port`, `--key-file`, repeatable `--source`, `--config`, `--interval`, `--max-posts`, `--no-tallies`) và API `Indexer`/`runIndexerOnce`; verify post, đọc vote tally 256 shard + comment pages + view count (16 shard), publish signed `latest`/`trending`/`top`/`tag`/`search` indexes (bucket `all`, `<tag>`, `<token>`) và bucket `top/popular` rank theo view (`scoreEstimate = views * 1000`), tự trim khi gặp cap/`TOO_LARGE`.
 - `packages/media/src/keeper.ts` + `pnpm cli keeper ...`: track manifest, `check` shard health, `repair`, `backup` (checksum manifest; chưa có restore), `daemon`.
 - Web đọc thêm `trending`/`top`/`search` index của publisher đã cấu hình và fallback về `latest` local khi chưa có indexer. Post public cũng ghi record vào `public-feed` sharded theo ngày (UTC `YYYY-MM-DD`, shard `00..03`) để Explore/Trending/Tag/Search/Following có discovery mặc định không cần cấu hình publisher; indexer cũng đọc global feed làm nguồn.
 
@@ -111,12 +114,14 @@ pnpm run build:web                         # Vite SPA loopback (dist/client + di
 pnpm run build:website                     # website container một file
 cargo test -p fimgur-media-object          # 6 Rust test (chạy qua pueue group rust)
 cargo test -p fimgur-social-object         # 7 Rust test
+cargo test -p fimgur-view-object           # 4 Rust test
 cargo test -p fimgur-user-vault            # 8 Rust test
 ```
 
 Artifact wasm:
 - `packages/contract-artifacts/dist/fimgur-media-object.wasm`, blake3 `0ec077312ec9305646932a55485299c5b26efa7c966ff2d29779eacd6d276f7b` (trùng byte với FreeMedia v1 của Freecord; `WASM_CODE_HASH_HEX` trong `packages/media/src/protocol.ts`).
 - `packages/contract-artifacts/dist/fimgur-social-object.wasm`, blake3 `b1877167b44e0854767e510937ca705269bb3d58ef843ed6873ed3c00daaec5f` (thêm `public-feed`; hash cũ `d7d2ed66…` không được client mới đọc tự động).
+- `packages/contract-artifacts/dist/fimgur-view-object.wasm`, blake3 `f70091f7236a7e092eec73f983a2da4df5eac8c9d97b91c40f33c3872473c5ff` (`VIEW_WASM_CODE_HASH_HEX` trong `packages/protocol/src/params.ts`; contract riêng để giữ nguyên hash social).
 - `packages/contract-artifacts/dist/fimgur-user-vault.wasm`, blake3 `2b4dd456ae0330f2740eaf628bc3faf7b657fa48921a2816775db95e0ebb1de4`.
 
 Ghi chú: peer test dùng thư mục tạm cô lập. Nếu chưa tải `.bin/freenet`, `tools/lab/peer.ts` tự dùng `../freecord/.bin/freenet` nếu có.

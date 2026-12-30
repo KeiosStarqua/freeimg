@@ -20,6 +20,7 @@ import {
 import {
   FreenetSocialTransport,
   SOCIAL_WASM_CODE_HASH,
+  VIEW_WASM_CODE_HASH,
 } from '@fimgur/protocol'
 
 const run = promisify(execFile)
@@ -27,6 +28,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url))
 const webDir = join(root, 'apps', 'web')
 const artifact = join(root, 'packages', 'contract-artifacts', 'dist', 'fimgur-media-object.wasm')
 const socialArtifact = join(root, 'packages', 'contract-artifacts', 'dist', 'fimgur-social-object.wasm')
+const viewArtifact = join(root, 'packages', 'contract-artifacts', 'dist', 'fimgur-view-object.wasm')
 
 const types: Record<string, string> = {
   html: 'text/html; charset=utf-8',
@@ -69,6 +71,7 @@ async function buildShell() {
       join(webDir, 'vite.config.ts'),
       artifact,
       socialArtifact,
+      viewArtifact,
     ]
     let outputTime = 0
     for (const path of artifacts) {
@@ -170,9 +173,12 @@ async function makeClient(peerPort: number): Promise<DevServerClient> {
   const writeTransport = mediaTransport()
   const readTransport = mediaTransport()
   const socialWasm = new Uint8Array(await readFile(socialArtifact))
+  const viewWasm = new Uint8Array(await readFile(viewArtifact))
   const social = new FreenetSocialTransport({
     wasm: socialWasm,
     wasmHash: SOCIAL_WASM_CODE_HASH,
+    viewWasm,
+    viewWasmHash: VIEW_WASM_CODE_HASH,
     connect: () => openFreenetWs('ws://127.0.0.1:' + peerPort + '/v1/contract/command', { timeoutMs: 9000 }),
     timeoutMs: 45_000,
   })

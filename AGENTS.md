@@ -138,6 +138,7 @@ Apply `@fimgur/design-tokens` (`--f-*` variables) to every component in `package
 
 - `contracts/media-object/AGENTS.md` — `contracts/`: Freenet immutable object contract (Rust/WASM) and its build and hash rules. Parent owns the repo-wide layout.
 - `contracts/social-object/AGENTS.md` — `contracts/`: Fimgur Social Protocol WASM contract (14 kinds dispatch theo params, canonical JSON + Ed25519 + CRDT/LWW merge, global public-feed). Parent owns repo-wide layout.
+- `contracts/view-object/AGENTS.md` — `contracts/`: Fimgur View WASM contract riêng (`fimgur.view.v1`, sharded view receipt ẩn danh, merge theo `viewId`). Parent owns repo-wide layout.
 - `delegates/user-vault/AGENTS.md` — `delegates/`: Freenet user-vault delegate WASM giữ encrypted identity-vault blob trong secret store theo từng website app. Parent owns repo-wide layout.
 - `packages/media/AGENTS.md` — `packages/`: FreeMedia v1 client library (protocol, crypto, RS, manifest, transport, store, custodian, Keeper). Parent owns workspace layout.
 - `packages/protocol/AGENTS.md` — `@fimgur/protocol`: Fimgur Social Protocol SDK (canonical JSON, crypto, params/schema/merge, builders, transports, client, projections, forward-secret private encryption/prekeys, user-vault delegate client). Parent owns workspace layout.
@@ -150,8 +151,8 @@ Apply `@fimgur/design-tokens` (`--f-*` variables) to every component in `package
 - `packages/design-tokens/AGENTS.md` — `@fimgur/design-tokens`: DTCG JSON source, compiler và generated CSS/TS. Parent owns workspace layout và 2 draft design docs ở root.
 - `packages/ui/AGENTS.md` — `@fimgur/ui`: React primitive/pattern dùng lại, theme bridge sang `--f-*`, đã nối vào `apps/web`. Parent owns workspace layout.
 - `apps/web/AGENTS.md` — TanStack Start SPA nối Fimgur Social Protocol: identity vault/recovery/device keys, avatar/banner, upload → post, feed/trending/top/following/search/tag/profile, comments/votes, collections/bookmarks, notifications, forward-secret private messages, moderation, release registry, website container build. Parent owns workspace layout.
-- `apps/cli/AGENTS.md` — CLI upload/download, social flow đầy đủ ngang web (identity/vault/profile/devices, post/feed/journal/search, comment/vote/follow/handle/collection/bookmark, message/inbox/outbox, notify, moderation/local lists, release registry) và FreeMedia Keeper. Parent owns workspace layout.
-- `apps/indexer/AGENTS.md` — daemon discovery indexer đọc nguồn, verify post, tính score và publish index latest/trending/top/tag/search bằng publisher key. Parent owns workspace layout.
+- `apps/cli/AGENTS.md` — CLI upload/download, social flow đầy đủ ngang web (identity/vault/profile/devices, post/feed/journal/search, comment/vote/view/follow/handle/collection/bookmark, message/inbox/outbox, notify, moderation/local lists, release registry) và FreeMedia Keeper. Parent owns workspace layout.
+- `apps/indexer/AGENTS.md` — daemon discovery indexer đọc nguồn, verify post, tính score + view count và publish index latest/trending/top/tag/search + bucket `top/popular` bằng publisher key. Parent owns workspace layout.
 
 The parent owns the root workspace config (`Cargo.toml`, `package.json`, `pnpm-workspace.yaml`, `.gitignore`), `packages/contract-artifacts/` và `tests/` root tests (`tests/share.test.ts`, `tests/server.test.ts`, `tests/vault.test.ts`).
 
@@ -163,8 +164,8 @@ The parent owns the root workspace config (`Cargo.toml`, `package.json`, `pnpm-w
 - `pnpm run build:tokens` / `pnpm run test:tokens` (`@fimgur/design-tokens` DTCG build & check)
 - `pnpm --filter @fimgur/ui typecheck` · `pnpm --filter @fimgur/ui test`
 - `pnpm run build:web` · `pnpm run build:website` · `pnpm --filter @fimgur/web typecheck`
-- `bash tools/scripts/contract.sh` (build media-object, social-object và user-vault delegate; Rust/cargo chạy qua pueue group `rust`).
-- Artifact hash phải khớp `WASM_CODE_HASH_HEX` trong `packages/media/src/protocol.ts` / `SOCIAL_WASM_CODE_HASH_HEX` trong `packages/protocol/src/params.ts` / `userVault.blake3` trong `packages/contract-artifacts/artifacts.json`.
+- `bash tools/scripts/contract.sh` (build media-object, social-object, view-object và user-vault delegate; Rust/cargo chạy qua pueue group `rust`).
+- Artifact hash phải khớp `WASM_CODE_HASH_HEX` trong `packages/media/src/protocol.ts` / `SOCIAL_WASM_CODE_HASH_HEX` và `VIEW_WASM_CODE_HASH_HEX` trong `packages/protocol/src/params.ts` / `artifacts.json`.
 
 ### Auto deploy frontend
 
