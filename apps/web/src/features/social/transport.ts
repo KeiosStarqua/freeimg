@@ -138,6 +138,41 @@ export async function mapFeedReads<T, R>(
   return results
 }
 
+// One-off reads that must not sit behind missing-contract lookups on the
+// shared social socket. Transport timeout bounds the request; closing the
+// socket cancels anything still pending.
+export async function withFreshSocial<T>(
+  fn: (social: FreeimgSocial) => Promise<T>,
+  timeoutMs = 1800,
+): Promise<T> {
+  const transport = createSocialTransport(timeoutMs) as SocialTransport & { reset?: () => void }
+  try {
+    return await fn(new FreeimgSocial(transport))
+  } finally {
+    transport.reset?.()
+  }
+}
+
+// Identity reads get their own socket and one short retry: a node that has not
+// propagated the contract yet answers NOT_FOUND quickly, and a transient node
+// failure must not be cached as "identity not found".
+export async function readIdentityFresh(id: string): Promise<Record<string, unknown> | null> {
+  let lastError: unknown = null
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const state = await withFreshSocial((social) => social.readIdentity(id), 10_000)
+      if (state) return state
+      lastError = null
+    } catch (e) {
+      if (!(e instanceof ProtocolError) || !['TIMEOUT', 'OFFLINE'].includes(e.code)) throw e
+      lastError = e
+    }
+    if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+  if (lastError) throw lastError
+  return null
+}
+
 // Best-effort journal/notification writes get their own connection so slow
 // background contracts never block interactive reads or comment writes.
 let backgroundClient: FreeimgSocial | null = null

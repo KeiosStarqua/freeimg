@@ -61,7 +61,7 @@ import {
   voteTargetForComment,
   voteTargetForPost,
 } from './store.ts'
-import { friendlySocialError, mapFeedReads, socialClient } from './transport.ts'
+import { friendlySocialError, mapFeedReads, withFreshSocial } from './transport.ts'
 import {
   fetchViewCount,
   flushPendingViews,
@@ -246,9 +246,11 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     setPendingIds([])
     ;(async () => {
       try {
-        const social = socialClient()
         const pendingPromise = loadPendingComments().catch(() => [])
-        const state = (await social.readPost(authorId, postId)) as unknown as PostState | null
+        const state = (await withFreshSocial(
+          (social) => social.readPost(authorId, postId),
+          12_000,
+        )) as unknown as PostState | null
         if (!alive) return
         setPost(state)
         setLoading(false)
@@ -339,7 +341,6 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
   useEffect(() => {
     let alive = true
     ;(async () => {
-      const social = socialClient()
       const readerKey = session.key
       if (readerKey) {
         const [bucket] = await mapFeedReads<string, VoteRecord[]>(
@@ -361,9 +362,10 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
               marks?.entries.some((e: any) => e?.postId === postId && e?.authorId === authorId),
             ),
           )
-        const edges = await social
-          .readSocialEdges(readerKey.publicKeyHex, 'user', authorId, 'mute')
-          .catch(() => [])
+        const edges = await withFreshSocial(
+          (social) => social.readSocialEdges(readerKey.publicKeyHex, 'user', authorId, 'mute'),
+          1500,
+        ).catch(() => [])
         if (alive) {
           const mine = (edges as any[]).filter((r) => r.targetId === authorId)
           mine.sort((a, b) => b.revision - a.revision)

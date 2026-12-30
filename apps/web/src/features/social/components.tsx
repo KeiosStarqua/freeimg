@@ -4,12 +4,14 @@ import { imageId, postRef } from '@freeimg/core'
 import { mediaClient } from '../media/client.ts'
 import { statusFromError, type NetworkEvidence } from '../network/status.ts'
 import type { IdentityState, PostState } from './types.ts'
-import { socialClient } from './transport.ts'
+import { readIdentityFresh } from './transport.ts'
 import { shortTime } from './store.ts'
 import { identityInitials } from './avatar.ts'
 import { formatViewCount } from './views.ts'
 
-const identityCache = new Map<string, IdentityState | null>()
+const identityCache = new Map<string, IdentityState>()
+const identityMissingUntil = new Map<string, number>()
+const IDENTITY_MISSING_TTL_MS = 15_000
 const identityInflight = new Map<string, Promise<IdentityState | null>>()
 const identityListeners = new Set<() => void>()
 
@@ -21,26 +23,42 @@ export function clearIdentityCache(id?: string, next?: IdentityState | null) {
   if (id) {
     identityCache.delete(id)
     identityInflight.delete(id)
-    if (next !== undefined) identityCache.set(id, next)
+    if (next === undefined) {
+      identityMissingUntil.delete(id)
+    } else if (next === null) {
+      identityMissingUntil.set(id, Date.now() + IDENTITY_MISSING_TTL_MS)
+    } else {
+      identityCache.set(id, next)
+      identityMissingUntil.delete(id)
+    }
   } else {
     identityCache.clear()
+    identityMissingUntil.clear()
     identityInflight.clear()
   }
   notifyIdentityCache()
 }
 
 export async function loadIdentityState(id: string): Promise<IdentityState | null> {
-  if (identityCache.has(id)) return identityCache.get(id) ?? null
+  const cached = identityCache.get(id)
+  if (cached) return cached
+  const missingUntil = identityMissingUntil.get(id)
+  if (missingUntil && missingUntil > Date.now()) return null
   let task = identityInflight.get(id)
   if (!task) {
-    task = socialClient()
-      .readIdentity(id)
-      .then((state) => (state ? (state as unknown as IdentityState) : null))
-      .catch(() => null)
+    task = readIdentityFresh(id)
       .then((state) => {
-        identityCache.set(id, state)
+        if (!state) {
+          identityMissingUntil.set(id, Date.now() + IDENTITY_MISSING_TTL_MS)
+          return null
+        }
+        const identity = state as unknown as IdentityState
+        identityCache.set(id, identity)
+        identityMissingUntil.delete(id)
+        return identity
+      })
+      .finally(() => {
         identityInflight.delete(id)
-        return state
       })
     identityInflight.set(id, task)
   }
@@ -59,10 +77,14 @@ export function useIdentityState(id: string): IdentityState | null {
   }, [])
   useEffect(() => {
     let alive = true
-    setState(identityCache.has(id) ? (identityCache.get(id) ?? null) : null)
-    loadIdentityState(id).then((next) => {
-      if (alive) setState(next)
-    })
+    setState(identityCache.get(id) ?? null)
+    loadIdentityState(id)
+      .then((next) => {
+        if (alive) setState(next)
+      })
+      .catch(() => {
+        if (alive) setState(identityCache.get(id) ?? null)
+      })
     return () => {
       alive = false
     }
@@ -89,23 +111,31 @@ export function useMediaAsset(
     setAsset({ url: null, status: 'loading' })
     const context = { conversationId: 'fimgur', authorId: ownerId, epoch: 0 }
     const load = async () => {
-      try {
-        const fm = mediaClient()
-        if (prefer === 'thumbnail') {
-          const thumb = await fm.thumbnail(reference as any, context as any, undefined)
-          if (!alive) return
-          if (thumb) {
-            objectUrl = URL.createObjectURL(new Blob([thumb.bytes], { type: thumb.mime }))
-            setAsset({ url: objectUrl, status: 'ready' })
-            return
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const fm = mediaClient()
+          if (prefer === 'thumbnail') {
+            const thumb = await fm.thumbnail(reference as any, context as any, undefined)
+            if (!alive) return
+            if (thumb) {
+              objectUrl = URL.createObjectURL(new Blob([thumb.bytes], { type: thumb.mime }))
+              setAsset({ url: objectUrl, status: 'ready' })
+              return
+            }
           }
+          const out = await fm.download(reference as any, context as any, undefined)
+          if (!alive) return
+          objectUrl = URL.createObjectURL(new Blob([out.bytes], { type: out.manifest.mime }))
+          setAsset({ url: objectUrl, status: 'ready' })
+          return
+        } catch {
+          if (!alive) return
+          if (attempt === 0) {
+            await new Promise((resolve) => setTimeout(resolve, 1000))
+            continue
+          }
+          if (alive) setAsset({ url: null, status: 'error' })
         }
-        const out = await fm.download(reference as any, context as any, undefined)
-        if (!alive) return
-        objectUrl = URL.createObjectURL(new Blob([out.bytes], { type: out.manifest.mime }))
-        setAsset({ url: objectUrl, status: 'ready' })
-      } catch {
-        if (alive) setAsset({ url: null, status: 'error' })
       }
     }
     void load()

@@ -35,6 +35,7 @@ import {
   knownPublishers,
   loadBlocked,
   loadFeed,
+  loadGlobalAuthorFeed,
   loadGlobalFeed,
   loadFollowing,
   loadFollowingFromNetwork,
@@ -56,7 +57,7 @@ import {
   voteTargetForPost,
   type FeedItem,
 } from './store.ts'
-import { friendlySocialError, socialClient } from './transport.ts'
+import { friendlySocialError, mapFeedReads, socialClient, withFreshSocial } from './transport.ts'
 import type { IdentityState, JournalEntry, PostState } from './types.ts'
 
 // Ephemeral guest keys change on every reload. Querying their discovery
@@ -502,8 +503,10 @@ export function TagPanel({ tag }: { tag: string }) {
       return
     }
     let alive = true
-    socialClient()
-      .readSocialEdges(session.key.publicKeyHex, 'tag', tag, 'follow')
+    withFreshSocial(
+      (social) => social.readSocialEdges(session.key!.publicKeyHex, 'tag', tag, 'follow'),
+      1500,
+    )
       .then((records) => {
         if (!alive) return
         const mine = (records as any[]).filter((r) => r.targetId === tag)
@@ -699,23 +702,13 @@ export function LibraryPanel({
       if (!ownId) return { posts: [] as PostState[] }
       const [ownIndex, global, journal] = await Promise.all([
         session.ephemeral ? Promise.resolve<FeedItem[]>([]) : loadFeed([ownId], 'latest', 'all', 96),
-        loadGlobalFeed(96),
+        loadGlobalAuthorFeed(ownId, 96),
         readRecentJournal(ownId, 3).catch(() => [] as JournalEntry[]),
       ])
-      const items = await moderateFeed(
-        mergeFeedItems(ownIndex, global.filter((item) => item.post.authorId === ownId)),
-      )
+      const items = await moderateFeed(mergeFeedItems(ownIndex, global))
       const posts = new Map<string, PostState>()
       for (const item of items) posts.set(item.post.postId, item.post)
-      for (const entry of journal) {
-        if (entry.type !== 'post.created' && entry.type !== 'post.updated') continue
-        const postId = parseJournalPostId(entry, ownId)
-        if (!postId || posts.has(postId)) continue
-        try {
-          const state = (await socialClient().readPost(ownId, postId)) as unknown as PostState | null
-          if (state && state.status === 'active' && state.visibility === 'public') posts.set(postId, state)
-        } catch {}
-      }
+      await loadJournalPosts(ownId, journal, posts)
       return { posts: [...posts.values()].sort((a, b) => b.createdAt - a.createdAt) }
     },
     [ownId, session.status, version],
@@ -752,39 +745,49 @@ export function LibraryPanel({
   )
 }
 
+async function loadJournalPosts(authorId: string, journal: JournalEntry[], posts: Map<string, PostState>) {
+  const missing = [
+    ...new Set(
+      journal
+        .filter((entry) => entry.type === 'post.created' || entry.type === 'post.updated')
+        .map((entry) => parseJournalPostId(entry, authorId))
+        .filter((postId): postId is string => postId !== null && !posts.has(postId)),
+    ),
+  ]
+  const states = await mapFeedReads(
+    missing,
+    async (social, postId) => (await social.readPost(authorId, postId)) as unknown as PostState | null,
+    () => null,
+    { timeoutMs: 1200, budgetMs: 1500 },
+  )
+  for (const state of states) {
+    if (state && state.status === 'active' && state.visibility === 'public') posts.set(state.postId, state)
+  }
+}
+
 export function ProfilePanel({ identityId }: { identityId: string }) {
   const session = useSession()
   const isSelf = session.key?.publicKeyHex === identityId
   const ownKeyPub = session.key?.publicKeyHex
   const profile = useLoad(
     async () => {
-      const identity = await loadIdentityState(identityId)
-      const journal = await readRecentJournal(identityId, 4)
-      const [ownIndex, global] = await Promise.all([
+      const [identity, journal, ownIndex, global] = await Promise.all([
+        loadIdentityState(identityId),
+        readRecentJournal(identityId, 4),
         loadFeed([identityId], 'latest', 'all', 48),
-        loadGlobalFeed(96),
+        loadGlobalAuthorFeed(identityId, 96),
       ])
-      const feedItems = await moderateFeed(
-        mergeFeedItems(ownIndex, global.filter((item) => item.post.authorId === identityId)),
-      )
+      const feedItems = await moderateFeed(mergeFeedItems(ownIndex, global))
       const posts = new Map<string, PostState>()
       for (const item of feedItems) posts.set(item.post.postId, item.post)
-      for (const entry of journal) {
-        if (entry.type !== 'post.created' && entry.type !== 'post.updated') continue
-        const postId = parseJournalPostId(entry, identityId)
-        if (!postId || posts.has(postId)) continue
-        try {
-          const state = (await socialClient().readPost(identityId, postId)) as unknown as PostState | null
-          if (state && state.status === 'active' && state.visibility === 'public') posts.set(postId, state)
-        } catch {}
-      }
+      await loadJournalPosts(identityId, journal, posts)
       return {
         identity,
         journal,
         posts: [...posts.values()].sort((a, b) => b.createdAt - a.createdAt),
       }
     },
-    [identityId, session.status],
+    [identityId],
     { identity: null as IdentityState | null, journal: [] as JournalEntry[], posts: [] as PostState[] },
   )
   const [following, setFollowing] = useState(false)
@@ -804,8 +807,10 @@ export function ProfilePanel({ identityId }: { identityId: string }) {
     }
     void readFollowState(session.key, identityId).then(setFollowing)
     setBlocked(loadBlocked().includes(identityId))
-    void socialClient()
-      .readSocialEdges(ownKeyPub, 'user', identityId, 'mute')
+    void withFreshSocial(
+      (social) => social.readSocialEdges(ownKeyPub, 'user', identityId, 'mute'),
+      1500,
+    )
       .then((records) => {
         const mine = (records as any[]).filter((r) => r.targetId === identityId)
         mine.sort((a, b) => b.revision - a.revision)
@@ -1012,7 +1017,7 @@ export function ProfilePanel({ identityId }: { identityId: string }) {
             </details>
           )}
         </>
-      ) : (
+      ) : profile.error ? null : (
         <EmptyState
           icon={<UserCircle size={28} aria-hidden="true" />}
           title="Identity not found"

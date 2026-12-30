@@ -34,6 +34,7 @@ import {
   isTooLarge,
   mapFeedReads,
   socialClient,
+  withFreshSocial,
   type FeedReadOptions,
   writeSocialClient,
 } from './transport.ts'
@@ -370,6 +371,12 @@ export async function loadGlobalFeed(
 ): Promise<FeedItem[]> {
   const entries = (await collectPublicFeed(days, now, readOptions)).sort((a, b) => b.createdAt - a.createdAt)
   return verifyEntries(entries, limit, readOptions)
+}
+
+/** Global-feed posts for one author; verifies only that author's entries. */
+export async function loadGlobalAuthorFeed(authorId: string, limit = 48): Promise<FeedItem[]> {
+  const entries = (await collectPublicFeed()).filter((entry) => entry.authorId === authorId)
+  return verifyEntries(entries, limit)
 }
 
 export function mergeFeedItems(...lists: FeedItem[][]): FeedItem[] {
@@ -812,7 +819,10 @@ export async function setFollow(key: KeyPair, targetId: string, active: boolean)
 export async function readFollowState(key: KeyPair | null, targetId: string): Promise<boolean> {
   if (!key) return loadFollowing().includes(targetId)
   try {
-    const records = (await socialClient().readSocialEdges(key.publicKeyHex, 'user', targetId, 'follow')) as unknown as SocialEdgeRecord[]
+    const records = (await withFreshSocial(
+      (social) => social.readSocialEdges(key.publicKeyHex, 'user', targetId, 'follow'),
+      1500,
+    )) as unknown as SocialEdgeRecord[]
     const mine = records.filter((r) => r.targetId === targetId)
     mine.sort((a, b) => b.revision - a.revision)
     const record = mine[0]
