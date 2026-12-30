@@ -283,9 +283,10 @@ function FreeimgShell() {
         return (
           <div className="f-page f-page--upload">
             <div className="f-page-head">
-              <h1 className="f-page-title">Share an image</h1>
+              <h1 className="f-page-title">Upload images</h1>
               <p className="f-page-sub">
-                Pick an image and it publishes as a signed post on Freenet. No setup needed.
+                Drop, paste, or choose images. Each one publishes as a signed post on Freenet — no
+                setup needed.
               </p>
             </div>
             {session.status === 'locked' && (

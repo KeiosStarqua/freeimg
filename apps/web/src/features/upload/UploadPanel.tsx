@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowSquareOut,
   ArrowsClockwise,
-  ImageSquare,
+  LinkSimple,
   UploadSimple,
   X,
 } from '@phosphor-icons/react'
@@ -17,6 +17,56 @@ import {
 } from '../ui/components.tsx'
 import { ACCEPT, SUPPORTED, useUpload } from './upload-manager.tsx'
 import { fetchImgurImage, parseImgurImageUrl } from './imgur.ts'
+
+function UploadArt() {
+  return (
+    <svg
+      className="f-dropzone-art"
+      viewBox="0 0 128 96"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect
+        x="36"
+        y="12"
+        width="64"
+        height="48"
+        rx="7"
+        transform="rotate(9 68 36)"
+        fill="var(--f-bg-elevated)"
+        stroke="var(--f-border)"
+        strokeWidth="2"
+      />
+      <rect
+        x="22"
+        y="24"
+        width="66"
+        height="50"
+        rx="7"
+        transform="rotate(-6 55 49)"
+        fill="var(--f-bg-surface)"
+        stroke="var(--f-brand)"
+        strokeWidth="2"
+      />
+      <circle cx="40" cy="40" r="5.5" fill="var(--f-brand)" />
+      <path
+        d="M31 62 L47 46 L58 57 L67 49 L80 61"
+        fill="none"
+        stroke="var(--f-brand)"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="99" cy="70" r="15" fill="var(--f-bg-surface)" stroke="var(--f-brand)" strokeWidth="2" />
+      <path
+        d="M99 63 v14 M92 70 h14"
+        stroke="var(--f-brand)"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
 
 export function UploadPanel() {
   const {
@@ -38,6 +88,8 @@ export function UploadPanel() {
   const [visibility, setVisibility] = useState<'public' | 'unlisted'>('public')
   const [contentWarning, setContentWarning] = useState('')
   const [dragging, setDragging] = useState(false)
+  const [imgurUrl, setImgurUrl] = useState('')
+  const [imgurError, setImgurError] = useState('')
 
   const addFiles = useCallback(
     (files: File[]) => {
@@ -62,6 +114,18 @@ export function UploadPanel() {
     },
     [addFiles, setNotice],
   )
+
+  function submitImgurUrl(e: FormEvent) {
+    e.preventDefault()
+    const url = parseImgurImageUrl(imgurUrl)
+    if (!url) {
+      setImgurError('Enter a direct Imgur image link, like https://i.imgur.com/7MU7N0W.jpeg')
+      return
+    }
+    setImgurError('')
+    setImgurUrl('')
+    void addImgurUrl(url)
+  }
 
   useEffect(() => {
     function onPaste(e: ClipboardEvent) {
@@ -92,67 +156,198 @@ export function UploadPanel() {
   return (
     <>
       <div className="f-upload-layout">
-        <section className="f-card f-upload-main" aria-label="Upload images">
-          <div
-            className={'f-dropzone' + (dragging ? ' f-dropzone--active' : '')}
-            onDragOver={(e) => {
-              e.preventDefault()
-              setDragging(true)
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
-            }}
-            onDrop={(e) => {
-              e.preventDefault()
-              setDragging(false)
-              const files = Array.from(e.dataTransfer.files || [])
-              if (files.length) addFiles(files)
-            }}
-          >
-            <span className="f-dropzone-icon" aria-hidden="true">
-              <ImageSquare size={26} />
-            </span>
-            <p className="f-dropzone-title">Drop images here, paste files or an Imgur URL, or choose files</p>
-            <p className="f-dropzone-sub">
-              PNG, JPEG, WebP or GIF · up to 20 MiB each · re-encoded to WebP or JPEG with EXIF/GPS removed.
-              Paste a direct Imgur image URL like https://i.imgur.com/7MU7N0W.jpeg to upload from Imgur.
-              Images are public and immutable once published.
-            </p>
-            <input
-              ref={inputRef}
-              type="file"
-              accept={ACCEPT}
-              multiple
-              hidden
-              aria-label="Choose images to upload"
-              onChange={(e) => {
-                const files = Array.from(e.target.files || [])
-                e.target.value = ''
+        <section className="f-card f-uploader" aria-label="Upload images">
+          <div className="f-uploader-add">
+            <div
+              className={'f-dropzone' + (dragging ? ' f-dropzone--active' : '')}
+              onDragOver={(e) => {
+                e.preventDefault()
+                setDragging(true)
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+              }}
+              onDrop={(e) => {
+                e.preventDefault()
+                setDragging(false)
+                const files = Array.from(e.dataTransfer.files || [])
                 if (files.length) addFiles(files)
               }}
-            />
-            <div className="f-actions">
+            >
+              <UploadArt />
+              <div className="f-dropzone-copy">
+                <h2 className="f-dropzone-title">
+                  {dragging ? 'Drop to add images' : 'Drop images here'}
+                </h2>
+                <p className="f-dropzone-sub">
+                  {dragging ? 'Release to add them to the queue' : 'or paste an image from your clipboard'}
+                </p>
+              </div>
+              <input
+                ref={inputRef}
+                type="file"
+                accept={ACCEPT}
+                multiple
+                hidden
+                aria-label="Choose images to upload"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files || [])
+                  e.target.value = ''
+                  if (files.length) addFiles(files)
+                }}
+              />
               <button
                 type="button"
-                className="f-btn f-btn--primary"
+                className="f-btn f-btn--primary f-dropzone-cta"
                 disabled={busy}
                 onClick={() => inputRef.current?.click()}
               >
                 <UploadSimple size={20} aria-hidden="true" />
                 Choose images
               </button>
+              <p className="f-dropzone-meta">
+                PNG, JPEG, WebP or GIF · up to 20 MiB each
+              </p>
             </div>
+
+            <form className="f-imgur-form" onSubmit={submitImgurUrl} noValidate>
+              <label className="f-label f-imgur-label" htmlFor="upload-imgur-url">
+                <LinkSimple size={16} aria-hidden="true" />
+                Or add from an Imgur link
+              </label>
+              <div className="f-imgur-row">
+                <input
+                  id="upload-imgur-url"
+                  className="f-input"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  placeholder="https://i.imgur.com/…"
+                  value={imgurUrl}
+                  aria-invalid={imgurError ? 'true' : undefined}
+                  aria-describedby={imgurError ? 'upload-imgur-error' : undefined}
+                  onChange={(e) => {
+                    setImgurUrl(e.target.value)
+                    if (imgurError) setImgurError('')
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="f-btn f-btn--secondary"
+                  disabled={busy || !imgurUrl.trim()}
+                >
+                  Add link
+                </button>
+              </div>
+              {imgurError && (
+                <p className="f-field-error" id="upload-imgur-error" role="alert">
+                  {imgurError}
+                </p>
+              )}
+            </form>
           </div>
 
-          {items.length > 0 && (
-            <div className="f-queue" aria-label="Upload queue">
-              <div className="f-queue-bar">
-                <h2 className="f-section-title f-section-title--sm">
-                  {busy
-                    ? 'Publishing…'
-                    : `${items.length} image${items.length > 1 ? 's' : ''}`}
-                </h2>
-              </div>
+          <div className="f-uploader-details">
+            <div className="f-card-head">
+              <h2 className="f-section-title">Post details</h2>
+              <p className="f-hint">Optional — applied to images you add after setting them.</p>
+            </div>
+            <form className="f-upload-form" aria-label="Post details" onSubmit={(e) => e.preventDefault()}>
+              <label className="f-field">
+                <span className="f-label">Title</span>
+                <input
+                  className="f-input"
+                  type="text"
+                  placeholder="Defaults to a generated ID"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </label>
+              <label className="f-field">
+                <span className="f-label">Tags</span>
+                <input
+                  className="f-input"
+                  type="text"
+                  placeholder="nature, travel"
+                  value={tagsText}
+                  onChange={(e) => setTagsText(e.target.value)}
+                />
+              </label>
+              <fieldset className="f-field f-fieldset">
+                <legend className="f-label">Visibility</legend>
+                <div className="f-choice-grid">
+                  <label className={'f-choice' + (visibility === 'public' ? ' f-choice--selected' : '')}>
+                    <input
+                      type="radio"
+                      name="post-visibility"
+                      checked={visibility === 'public'}
+                      onChange={() => setVisibility('public')}
+                    />
+                    <span>
+                      <strong>Public</strong>
+                      <span className="f-choice-desc">Listed in discovery indexes</span>
+                    </span>
+                  </label>
+                  <label className={'f-choice' + (visibility === 'unlisted' ? ' f-choice--selected' : '')}>
+                    <input
+                      type="radio"
+                      name="post-visibility"
+                      checked={visibility === 'unlisted'}
+                      onChange={() => setVisibility('unlisted')}
+                    />
+                    <span>
+                      <strong>Unlisted</strong>
+                      <span className="f-choice-desc">Link only · not in discovery</span>
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+              <details className="f-more f-upload-more">
+                <summary>Description and content warning</summary>
+                <div className="f-col">
+                  <label className="f-field">
+                    <span className="f-label">Description</span>
+                    <textarea
+                      className="f-textarea f-textarea--short"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                    />
+                  </label>
+                  <label className="f-field">
+                    <span className="f-label">Content warning</span>
+                    <input
+                      className="f-input"
+                      type="text"
+                      placeholder="e.g. flashing lights"
+                      value={contentWarning}
+                      onChange={(e) => setContentWarning(e.target.value)}
+                    />
+                  </label>
+                </div>
+              </details>
+            </form>
+            <ul className="f-upload-facts">
+              <li>Re-encoded without EXIF/GPS metadata.</li>
+              <li>Public and immutable once published.</li>
+            </ul>
+          </div>
+        </section>
+
+        <p className="f-hint f-upload-status" role="status" aria-live="polite">
+          {status}
+        </p>
+
+        {items.length > 0 && (
+          <section className="f-card f-queue-card" aria-label="Upload queue">
+            <div className="f-queue-bar">
+              <h2 className="f-section-title f-section-title--sm">
+                {busy
+                  ? 'Publishing…'
+                  : `${items.length} image${items.length > 1 ? 's' : ''}`}
+              </h2>
+              {busy && <span className="f-meta">Keeps running while you browse</span>}
+            </div>
+            <div className="f-queue">
               {items.map((item) => {
                 const measured = item.progress
                 const pct = measured
@@ -162,7 +357,7 @@ export function UploadPanel() {
                   item.runState === 'running' &&
                   (item.evidence.phase === 'publishing' || item.evidence.phase === 'acknowledged')
                 return (
-                  <div key={item.id} className="f-queue-item">
+                  <div key={item.id} className="f-queue-item" data-state={item.runState}>
                     <img className="f-queue-thumb" src={item.thumbUrl} alt="" />
                     <div className="f-queue-info">
                       <div className="f-queue-head">
@@ -240,144 +435,75 @@ export function UploadPanel() {
                 )
               })}
             </div>
-          )}
+          </section>
+        )}
 
-          <p className="f-hint" role="status" aria-live="polite">
-            {status}
-          </p>
-          <p className="f-hint">
-            Uploads keep running while you browse other pages. Retry resumes the same upload where
-            the node acknowledged it. Removing an item only clears it from this queue — published
-            images cannot be deleted from Freenet, and publication does not guarantee permanent
-            retention.
-          </p>
-        </section>
-
-        <details className="f-card f-upload-options">
-          <summary className="f-upload-options-summary">Post options (optional)</summary>
-          <form className="f-col" aria-label="Post details" onSubmit={(e) => e.preventDefault()}>
-            <label className="f-field">
-              <span className="f-label">Title</span>
-              <input
-                className="f-input"
-                type="text"
-                placeholder="Defaults to a generated Imgur-style ID"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-            </label>
-            <label className="f-field">
-              <span className="f-label">Description (optional)</span>
-              <textarea
-                className="f-textarea"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </label>
-            <label className="f-field">
-              <span className="f-label">Tags (comma separated, optional)</span>
-              <input
-                className="f-input"
-                type="text"
-                placeholder="nature, travel"
-                value={tagsText}
-                onChange={(e) => setTagsText(e.target.value)}
-              />
-            </label>
-            <fieldset className="f-field f-fieldset">
-              <legend className="f-label">Visibility</legend>
-              <div className="f-choice-grid">
-                <label className={'f-choice' + (visibility === 'public' ? ' f-choice--selected' : '')}>
-                  <input
-                    type="radio"
-                    name="post-visibility"
-                    checked={visibility === 'public'}
-                    onChange={() => setVisibility('public')}
-                  />
-                  <span>
-                    <strong>Public</strong>
-                    <span className="f-choice-desc">Listed in discovery indexes</span>
-                  </span>
-                </label>
-                <label className={'f-choice' + (visibility === 'unlisted' ? ' f-choice--selected' : '')}>
-                  <input
-                    type="radio"
-                    name="post-visibility"
-                    checked={visibility === 'unlisted'}
-                    onChange={() => setVisibility('unlisted')}
-                  />
-                  <span>
-                    <strong>Unlisted</strong>
-                    <span className="f-choice-desc">Link only · not in discovery</span>
-                  </span>
-                </label>
+        {share && (
+          <section className="f-card f-share-card" aria-labelledby="share-title">
+            <div className="f-share-head">
+              <div className="f-card-head">
+                <h2 id="share-title" className="f-section-title">Share post</h2>
+                <p className="f-hint">
+                  Signed post on Freenet · the image lives in immutable FreeMedia objects bound to
+                  your identity. Published after the node acknowledges the writes.
+                </p>
               </div>
-            </fieldset>
-            <label className="f-field">
-              <span className="f-label">Content warning (optional)</span>
-              <input
-                className="f-input"
-                type="text"
-                value={contentWarning}
-                onChange={(e) => setContentWarning(e.target.value)}
-              />
-            </label>
-          </form>
+              <StatusBadge evidence={share.evidence} />
+            </div>
+            <div className="f-share">
+              <img className="f-share-preview" src={share.result.previewUrl} alt={share.result.name} />
+              <div className="f-col">
+                <label className="f-field">
+                  <span className="f-label">Post link</span>
+                  <input
+                    className="f-input f-share-url"
+                    type="text"
+                    readOnly
+                    value={share.result.link}
+                    aria-label="Canonical post link"
+                    onFocus={(e) => e.target.select()}
+                  />
+                </label>
+                <div className="f-share-actions">
+                  <CopyButton
+                    variant="primary"
+                    value={share.result.link}
+                    label="Copy post link"
+                    copiedLabel="Copied link"
+                    onCopied={confirmCopy}
+                  />
+                  <a
+                    className="f-btn f-btn--secondary"
+                    href={
+                      '#/p/' + (share.result.authorId ?? '') + ':' + (share.result.postId ?? '')
+                    }
+                  >
+                    <ArrowSquareOut size={18} aria-hidden="true" />
+                    Open post
+                  </a>
+                </div>
+                <p className="f-meta">
+                  {share.result.width}×{share.result.height} · uploaded in{' '}
+                  {formatDuration(share.result.elapsedMs)}
+                </p>
+                <ContractDetails evidence={share.evidence} />
+              </div>
+            </div>
+          </section>
+        )}
+
+        <details className="f-upload-help">
+          <summary>How uploads work</summary>
+          <ul className="f-upload-help-list">
+            <li>Uploads keep running while you browse, with progress in the header.</li>
+            <li>Retry resumes the same upload from where the node last acknowledged it.</li>
+            <li>
+              Removing an item only clears it from this queue. Published images cannot be deleted
+              from Freenet, and publication does not guarantee permanent retention.
+            </li>
+          </ul>
         </details>
       </div>
-
-      {share && (
-        <section className="f-card f-share-card" aria-labelledby="share-title">
-          <div className="f-card-head">
-            <h2 id="share-title" className="f-section-title">Share post</h2>
-            <p className="f-hint">
-              Signed post on Freenet · the image lives in immutable FreeMedia objects bound to your
-              identity. Published after the node acknowledges the writes.
-            </p>
-          </div>
-          <div className="f-share">
-            <img className="f-share-preview" src={share.result.previewUrl} alt={share.result.name} />
-            <div className="f-col">
-              <div className="f-row">
-                <StatusBadge evidence={share.evidence} />
-                <span className="f-meta">
-                  {share.result.width}×{share.result.height} ·{' '}
-                  {formatDuration(share.result.elapsedMs)}
-                </span>
-              </div>
-              <label className="f-field">
-                <span className="f-label">Post link</span>
-                <input
-                  className="f-input f-share-url"
-                  type="text"
-                  readOnly
-                  value={share.result.link}
-                  aria-label="Canonical post link"
-                  onFocus={(e) => e.target.select()}
-                />
-              </label>
-              <div className="f-share-actions">
-                <CopyButton
-                  value={share.result.link}
-                  label="Copy post link"
-                  copiedLabel="Copied link"
-                  onCopied={confirmCopy}
-                />
-                <a
-                  className="f-btn f-btn--secondary"
-                  href={
-                    '#/p/' + (share.result.authorId ?? '') + ':' + (share.result.postId ?? '')
-                  }
-                >
-                  <ArrowSquareOut size={18} aria-hidden="true" />
-                  Open post
-                </a>
-              </div>
-              <ContractDetails evidence={share.evidence} />
-            </div>
-          </div>
-        </section>
-      )}
 
       {notice && <Toast message={notice.message} tone={notice.tone} onDismiss={() => setNotice(null)} />}
     </>

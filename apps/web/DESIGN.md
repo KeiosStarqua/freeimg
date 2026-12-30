@@ -21,7 +21,7 @@ Pinned world: `Freeimg-Design-System-v1.md` (v1.0) with canonical DTCG tokens in
 - Profile: banner cover (140–220px) + avatar (96px) + identity text/actions; posts grid with verified count; activity log in disclosure.
 - Messages: two-pane inbox (conversation list 240–300px + thread) with left/right bubbles, encrypted outbox sent copies, composer with hint; mobile stacks.
 - Auth/onboarding: centered max 640–720px card with icon tile, one-click create, recovery-key save card, import tab, minimal fields; profile editing and vault/device details are disclosures.
-- Upload: single-column max 760px card with dropzone, in-memory queue shared across routes, background upload chip in header, optional post options in a disclosure, share card with status + copy link + network details.
+- Upload: max 960px two-pane uploader card — left iris-tinted drop surface (authored photo-stack mark, Choose images, paste hint, Imgur link field with inline validation) and right Post details form (Title, Tags, Public/Unlisted choice cards, Description and content warning in a disclosure, metadata facts); optional status line, queue card, share card (status, preview, Copy link primary, network details) and a How uploads work disclosure below. Queue lives in memory across routes; uploads show progress in the header chip.
 - Forms: visible label above 44px control, helper hint, segmented controls and choice cards for visibility, destructive confirms via Dialog, Toast fixed bottom-right (mobile above nav).
 - Motion: 120–240ms ease-out state transitions only; reduced motion disables animations; hover/press feedback on controls; no orchestrated page load.
 

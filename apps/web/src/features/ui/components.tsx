@@ -189,12 +189,14 @@ export function CopyButton({
   copiedLabel = 'Copied',
   onCopied,
   className,
+  variant = 'secondary',
 }: {
   value: string
   label?: string
   copiedLabel?: string
   onCopied?: () => void
   className?: string
+  variant?: 'primary' | 'secondary'
 }) {
   const [state, setState] = useState<'idle' | 'copied' | 'error'>('idle')
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -219,7 +221,7 @@ export function CopyButton({
   const text = state === 'copied' ? copiedLabel : state === 'error' ? 'Copy failed' : label
 
   return (
-    <Button variant="secondary" size="sm" className={className} onClick={onCopy}>
+    <Button variant={variant} size="sm" className={className} onClick={onCopy}>
       <Icon size={16} aria-hidden="true" />
       <span aria-live={state === 'error' ? 'assertive' : 'polite'}>{text}</span>
     </Button>
