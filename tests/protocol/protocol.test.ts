@@ -234,8 +234,8 @@ test('new post publish goes straight to transport put without a pre-read', async
       calls.push('get')
       return base.get(params)
     },
-    put: (params: Uint8Array, state: Uint8Array) => {
-      calls.push('put')
+    put: (params: Uint8Array, state: Uint8Array, options?: { create?: boolean }) => {
+      calls.push(options?.create ? 'put:create' : 'put')
       return base.put(params, state)
     },
     update: (params: Uint8Array, state: Uint8Array) => {
@@ -249,6 +249,35 @@ test('new post publish goes straight to transport put without a pre-read', async
     title: 'Fast',
     items: [{ reference: { kind: 'media', v: 1, binding: 'a', descriptor: 'AA' }, width: 10, height: 10 }],
   })
+  assert.deepEqual(calls, ['put:create'])
+})
+
+test('Freenet social create put skips the existence GET', async () => {
+  const calls: string[] = []
+  const client = {
+    ws: { readyState: 1, close() {} },
+    get: async () => {
+      calls.push('get')
+      throw new Error('missing')
+    },
+    put: async () => {
+      calls.push('put')
+      return {}
+    },
+    update: async () => {
+      calls.push('update')
+      return {}
+    },
+  }
+  const transport = new FreenetSocialTransport({ wasm: new Uint8Array([1]), client: client as any })
+  const alice = keys('create-fast-transport')
+  const params = paramsFor.post(alice.publicKeyHex, 'post-create')
+  const state = buildPostState(
+    params,
+    { title: 'Fast', items: [{ reference: { kind: 'media', v: 1, binding: 'a', descriptor: 'AA' }, width: 10, height: 10 }] },
+    alice,
+  )
+  await transport.put(params, new TextEncoder().encode(canonicalJson(state)), { create: true })
   assert.deepEqual(calls, ['put'])
 })
 

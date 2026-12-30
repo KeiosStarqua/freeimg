@@ -134,14 +134,14 @@ export class FimgurSocial {
   }
 
   /** Validate and write a signed-document state (or merged document). */
-  async putDocument(params: Uint8Array, state: Obj): Promise<PublishResult> {
+  async putDocument(params: Uint8Array, state: Obj, options?: { create?: boolean }): Promise<PublishResult> {
     const p = parseParams(params)
     const bytes = canonicalBytes(state)
     parseAndValidateState(p, bytes)
     // The transport's put already checks whether the contract exists and
     // chooses PUT or UPDATE, so a pre-read here is a wasted roundtrip.
     try {
-      await this.transport.put(params, bytes)
+      await this.transport.put(params, bytes, options)
     } catch (e) {
       // A concurrent writer may have created the contract first.
       const current = await this.transport.get(params).catch(() => null)
@@ -297,7 +297,8 @@ export class FimgurSocial {
   ): Promise<PublishResult & { postId: string }> {
     const p = params ?? paramsFor.post(key.publicKeyHex, postId)
     const state = buildPostState(p, input, key)
-    const result = await this.putDocument(p, state)
+    // New random post ids are fresh contracts; avoid the expensive missing GET.
+    const result = await this.putDocument(p, state, params ? undefined : { create: true })
     return { ...result, postId }
   }
 

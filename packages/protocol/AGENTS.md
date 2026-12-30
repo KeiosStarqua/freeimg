@@ -40,14 +40,16 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
 - `src/transport.ts`: `SocialTransport`, `MemorySocialTransport`,
   `FreenetSocialTransport` (PUT/UPDATE/GET trên Freenet websocket, serialize
   queue như media transport, retry một lần trên connection mới khi websocket
-  đóng giữa request; `put` tự chọn PUT/UPDATE theo contract đã tồn tại),
+  đóng giữa request; `put` tự chọn PUT/UPDATE theo contract đã tồn tại, hoặc
+  `put(..., { create: true })` để bỏ qua existence GET cho contract mới),
   `openFreenetWs` (onNotify/onDelegateResponse).
 - `src/vault.ts`: `UserVaultDelegate` + `connectUserVaultDelegate` client cho
   Freenet delegate `fimgur-user-vault` (register + application messages
   `get`/`set`/`clear`; ciphertext blob ≤ 12000 base64url chars).
 - `src/social.ts`: `FimgurSocial` client cho toàn bộ flow (`putDocument`/`putRecord`
   gọi thẳng `transport.put` để transport tự chọn PUT/UPDATE, không pre-read
-  thêm lần nữa; fallback `get`+`update` khi put thua concurrent writer)
+  thêm lần nữa; `publishPost` với random postId dùng `{ create: true }` để bỏ
+  qua existence GET; fallback `get`+`update` khi put thua concurrent writer)
   (publish/update
   post, journal, comment, vote + `readAllVotes`/`readVoteTally`, collection,
   social edge follow/block/mute, discovery, notification, private message

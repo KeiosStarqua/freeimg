@@ -382,7 +382,10 @@ export class FreeMedia {
           continue
         }
         await this._retry(
-          () => this.transport.putImmutable(o.ref, params, state, signal),
+          (attempt) =>
+            this.transport.putImmutable(o.ref, params, state, signal, {
+              checkExisting: attempt > 0,
+            }),
           { signal },
         )
         job.receipts[key] = { put: true, at: this.now() }

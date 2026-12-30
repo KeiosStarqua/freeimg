@@ -14,8 +14,13 @@ import {
 } from './params.ts'
 import { mergeStates, parseAndValidateState } from './schema.ts'
 
+export interface PutOptions {
+  /** Contract is known to be fresh (new random id); skip the existence GET. */
+  create?: boolean
+}
+
 export interface SocialTransport {
-  put(params: Uint8Array, state: Uint8Array): Promise<{ key: string; idempotent?: boolean }>
+  put(params: Uint8Array, state: Uint8Array, options?: PutOptions): Promise<{ key: string; idempotent?: boolean }>
   update(params: Uint8Array, state: Uint8Array): Promise<{ key: string }>
   get(params: Uint8Array): Promise<Uint8Array | null>
 }
@@ -292,11 +297,12 @@ export class FreenetSocialTransport implements SocialTransport {
     return { key: bytesToHex(keyBytes) }
   }
 
-  async put(params: Uint8Array, state: Uint8Array, signal?: AbortSignal) {
+  async put(params: Uint8Array, state: Uint8Array, options?: PutOptions) {
     const p = parseParams(params)
     parseAndValidateState(p, state)
     const keyBytes = this.contractKey(params)
     return this.serialize(async (client) => {
+      if (options?.create) return this.putRaw(client, params, state)
       // If the contract already exists, PUT must merge through update_state.
       try {
         const F: any = await import('@freenetorg/freenet-stdlib')
@@ -313,7 +319,7 @@ export class FreenetSocialTransport implements SocialTransport {
         }
       }
       return this.putRaw(client, params, state)
-    }, signal)
+    })
   }
 
   private async updateRaw(client: FreenetWsClient, params: Uint8Array, state: Uint8Array) {

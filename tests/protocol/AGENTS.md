@@ -9,9 +9,10 @@ Test cho Fimgur Social Protocol: unit test node:test cho SDK/contract mirror
 ## Ownership
 
 - `protocol.test.ts`: canonical JSON/params/hash artifact, identity + device
-  grant, post + media references + tamper rejection, comment CRDT (merge,
-  reply, tombstone, scope mismatch, cap 512 KiB không drop), vote shard/LWW/
-  tally, journal/handle/social graph, collection public/private encryption,
+  grant, post + media references + tamper rejection, post PUT fast path
+  không pre-read/existence GET, comment CRDT (merge, reply, tombstone, scope
+  mismatch, cap 512 KiB không drop), vote shard/LWW/tally,
+  journal/handle/social graph, collection public/private encryption,
   notification/private inbox/moderation/release, discovery + trending,
   global public feed (multi-writer, day/shard scope, LWW tombstone, merge),
   commutative merge.
