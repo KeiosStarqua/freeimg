@@ -13,8 +13,8 @@ import {
   Trash,
   Flag,
 } from '@phosphor-icons/react'
-import { imageId, postRef, socialMediaContext, uploadPublicImage } from '@fimgur/core'
-import { ProtocolError, extractMentions, randomId } from '@fimgur/protocol'
+import { imageId, postRef, socialMediaContext, uploadPublicImage } from '@freeimg/core'
+import { ProtocolError, extractMentions, randomId } from '@freeimg/protocol'
 import { mediaClient } from '../media/client.ts'
 import { prepareBrowserImage } from '../media/image.ts'
 import { ViewerPanel } from '../viewer/ViewerPanel.tsx'
@@ -69,7 +69,7 @@ import {
   recordPostView,
 } from './views.ts'
 import { loadPendingComments, removePendingComment, savePendingComment } from './vault.ts'
-import type { ModerationSummary } from '@fimgur/protocol'
+import type { ModerationSummary } from '@freeimg/protocol'
 import type {
   CollectionSummary,
   CommentRecord,

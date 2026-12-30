@@ -2,10 +2,10 @@
 
 ## Purpose
 
-SDK TypeScript `@fimgur/protocol` cho Fimgur Social Protocol: keypair/ký
+SDK TypeScript `@freeimg/protocol` cho Freeimg Social Protocol: keypair/ký
 Ed25519, canonical JSON, params + contract key, validate/merge state phản
 chiếu Rust contract, builder cho mọi loại state/record, transport bộ nhớ và
-Freenet websocket, client `FimgurSocial`, projection (vote tally, trending,
+Freenet websocket, client `FreeimgSocial`, projection (vote tally, trending,
 handle, discovery, moderation) và mã hoá nội dung riêng tư.
 
 ## Ownership
@@ -55,7 +55,7 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
 - `src/vault.ts`: `UserVaultDelegate` + `connectUserVaultDelegate` client cho
   Freenet delegate `fimgur-user-vault` (register + application messages
   `get`/`set`/`clear`; ciphertext blob ≤ 12000 base64url chars).
-- `src/social.ts`: `FimgurSocial` client cho toàn bộ flow (`putDocument`/`putRecord`
+- `src/social.ts`: `FreeimgSocial` client cho toàn bộ flow (`putDocument`/`putRecord`
   gọi thẳng `transport.put`, không pre-read/GET; fallback `transport.update`
   không GET khi PUT lỗi do concurrent writer; `publishPost` random postId dùng
   `{ create: true }` PUT thẳng; update/record cùng đi qua update-first của

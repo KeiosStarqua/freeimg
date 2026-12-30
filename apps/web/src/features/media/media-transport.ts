@@ -5,8 +5,8 @@ import {
   MediaError,
   b64uDecode,
   b64uEncode,
-} from '@fimgur/media'
-import wasm from '@fimgur/contract-artifacts/fimgur-media-object.wasm'
+} from '@freeimg/media'
+import wasm from '@freeimg/contract-artifacts/freeimg-media-object.wasm'
 
 const wireRef = (ref: any) => ({
   code: b64uEncode(ref.code),
@@ -17,7 +17,7 @@ const wireRef = (ref: any) => ({
 })
 
 function token(): string {
-  return document.querySelector<HTMLMetaElement>('meta[name="fimgur-token"]')?.content || ''
+  return document.querySelector<HTMLMetaElement>('meta[name="freeimg-token"]')?.content || ''
 }
 
 /** Loopback HTTP bridge for local development; only same-origin with token. */
@@ -28,7 +28,7 @@ class LoopbackTransport {
   async post(path: string, body: any) {
     const res = await fetch(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-fimgur': token() },
+      headers: { 'Content-Type': 'application/json', 'x-freeimg': token() },
       body: JSON.stringify(body),
     })
     let out: any = null
@@ -91,7 +91,7 @@ class PooledMediaTransport {
 
 export function createMediaTransport({ connections = 1 }: { connections?: number } = {}) {
   const count = Math.max(1, Math.floor(connections))
-  if (__FIMGUR_WEBSITE__) {
+  if (__FREEIMG_WEBSITE__) {
     const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/v1/contract/command'
     const transports = Array.from({ length: count }, () => new FreenetMediaTransport({
       client: null,

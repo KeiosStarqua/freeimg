@@ -1,4 +1,4 @@
-//! Fimgur view object contract: sharded view receipts for `fimgur.view.v1`.
+//! Freeimg view object contract: sharded view receipts for `fimgur.view.v1`.
 //!
 //! Params: `["fimgur.view.v1", postId, epoch, shard, segment]`.
 //! State: a sorted record log `{version:1, kind:"view", records:[...]}` where

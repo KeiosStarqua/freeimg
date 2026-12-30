@@ -11,7 +11,7 @@ import {
   shortTime,
 } from './store.ts'
 import { friendlySocialError, socialClient } from './transport.ts'
-import type { ModerationSummary } from '@fimgur/protocol'
+import type { ModerationSummary } from '@freeimg/protocol'
 import type { ModerationRecord } from './types.ts'
 
 function targetLink(target: string): string | null {

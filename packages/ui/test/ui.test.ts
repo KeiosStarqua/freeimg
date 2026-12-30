@@ -39,10 +39,10 @@ test('exports point to existing files', () => {
     patterns.map((n) => `${n}.tsx`).sort(),
   )
   assert.ok(pkg.exports['./theme.css'] && pkg.exports['./globals.css'] && pkg.exports['./lib/utils'])
-  assert.ok(pkg.dependencies['@fimgur/design-tokens'], 'design-tokens dependency missing')
+  assert.ok(pkg.dependencies['@freeimg/design-tokens'], 'design-tokens dependency missing')
 })
 
-test('theme bridges shadcn and component tokens to @fimgur/design-tokens', () => {
+test('theme bridges shadcn and component tokens to @freeimg/design-tokens', () => {
   const theme = readFileSync(join(root, 'src/styles/theme.css'), 'utf8')
   const globals = readFileSync(join(root, 'src/styles/globals.css'), 'utf8')
   for (const mapping of [
@@ -58,7 +58,7 @@ test('theme bridges shadcn and component tokens to @fimgur/design-tokens', () =>
     assert.ok(theme.includes(mapping), `missing mapping ${mapping}`)
   }
   assert.doesNotMatch(theme, /#[0-9a-fA-F]{3,8}\b/, 'theme.css must not hardcode colors')
-  assert.ok(globals.includes('@import "@fimgur/design-tokens/css"'))
+  assert.ok(globals.includes('@import "@freeimg/design-tokens/css"'))
   assert.ok(globals.includes('@import "./theme.css"'))
   assert.ok(theme.includes('.fui-button') && theme.includes('.fui-dropzone') && theme.includes('.fui-network-status'))
 })
@@ -104,8 +104,8 @@ test('components.json stays on the Radix style with Phosphor icons', () => {
   const config = JSON.parse(readFileSync(join(root, 'components.json'), 'utf8'))
   assert.equal(config.style, 'radix-nova')
   assert.equal(config.iconLibrary, 'phosphor')
-  assert.equal(config.aliases.components, '@fimgur/ui/components')
-  assert.equal(config.aliases.patterns, '@fimgur/ui/patterns')
+  assert.equal(config.aliases.components, '@freeimg/ui/components')
+  assert.equal(config.aliases.patterns, '@freeimg/ui/patterns')
 })
 
 test('cn joins truthy class names', () => {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ImageBroken } from '@phosphor-icons/react'
-import { imageId, postRef } from '@fimgur/core'
+import { imageId, postRef } from '@freeimg/core'
 import { mediaClient } from '../media/client.ts'
 import { statusFromError, type NetworkEvidence } from '../network/status.ts'
 import type { IdentityState, PostState } from './types.ts'

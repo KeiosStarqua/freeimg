@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Delegate Freenet (`fimgur-user-vault`) giữ **encrypted identity-vault blob** (base64url ciphertext của browser) trong secret store của node, để website Fimgur (iframe sandbox không có Web Storage) tự mở lại identity mà không cần lưu vault trong URL. Build ra `packages/contract-artifacts/dist/fimgur-user-vault.wasm`.
+Delegate Freenet (`fimgur-user-vault`) giữ **encrypted identity-vault blob** (base64url ciphertext của browser) trong secret store của node, để website Freeimg (iframe sandbox không có Web Storage) tự mở lại identity mà không cần lưu vault trong URL. Build ra `packages/contract-artifacts/dist/freeimg-user-vault.wasm`.
 
 ## Ownership
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fimgur discovery indexer: verifies public posts from source latest indexes
+// Freeimg discovery indexer: verifies public posts from source latest indexes
 // and publishes signed ranked discovery states under its own publisher key.
 import { realpathSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -7,7 +7,7 @@ import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   FreenetSocialTransport,
-  FimgurSocial,
+  FreeimgSocial,
   bytesToHex,
   canonicalJson,
   discoveryEntryFromPost,
@@ -23,13 +23,13 @@ import {
   publicFeedDay,
   publicFeedShards,
   trendingScoreMilli,
-} from '@fimgur/protocol'
-import type { KeyPair } from '@fimgur/protocol'
+} from '@freeimg/protocol'
+import type { KeyPair } from '@freeimg/protocol'
 
 type Obj = Record<string, unknown>
 
 export interface IndexerOptions {
-  social: FimgurSocial
+  social: FreeimgSocial
   publisherKey: KeyPair
   sources?: string[]
   feedDays?: number
@@ -65,7 +65,7 @@ export interface IndexerSummary {
 }
 
 export interface IndexerClient {
-  social: FimgurSocial
+  social: FreeimgSocial
   transport: FreenetSocialTransport
   close: () => void
 }
@@ -170,12 +170,12 @@ export async function indexerClient({
   const path =
     wasmPath ??
     fileURLToPath(
-      new URL('../../../packages/contract-artifacts/dist/fimgur-social-object.wasm', import.meta.url),
+      new URL('../../../packages/contract-artifacts/dist/freeimg-social-object.wasm', import.meta.url),
     )
   const viewPath =
     viewWasmPath ??
     fileURLToPath(
-      new URL('../../../packages/contract-artifacts/dist/fimgur-view-object.wasm', import.meta.url),
+      new URL('../../../packages/contract-artifacts/dist/freeimg-view-object.wasm', import.meta.url),
     )
   const wasm = new Uint8Array(await readFile(path))
   const viewWasm = new Uint8Array(await readFile(viewPath))
@@ -186,7 +186,7 @@ export async function indexerClient({
     connect: () => openFreenetWs(`ws://127.0.0.1:${port}/v1/contract/command`, { timeoutMs: 9000 }),
     timeoutMs: 30_000,
   })
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   return {
     social,
     transport,
@@ -204,7 +204,7 @@ async function publishBucket({
   scoreOf,
   maxEntries,
 }: {
-  social: FimgurSocial
+  social: FreeimgSocial
   publisherKey: KeyPair
   errors: IndexerError[]
   index: string
@@ -528,7 +528,7 @@ interface LoadedConfig {
 }
 
 function usage(): string {
-  return `Fimgur discovery indexer (@fimgur/indexer)
+  return `Freeimg discovery indexer (@freeimg/indexer)
   node apps/indexer/src/index.ts --key-file <path> [--source <pubkey>] [options]
 
 Options:
@@ -765,7 +765,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
       : (cfg.maxPosts ?? DEFAULT_MAX_ENTRIES)
     computeTallies = args.noTallies ? false : (cfg.computeTallies ?? true)
   } catch (e) {
-    console.error(`fimgur-indexer: ${errorMessage(e)}`)
+    console.error(`freeimg-indexer: ${errorMessage(e)}`)
     return 1
   }
 
@@ -777,7 +777,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
       console.error(`Generated publisher key ${publisherKey.publicKeyHex} (${loaded.generatedPath})`)
     }
   } catch (e) {
-    console.error(`fimgur-indexer: ${errorMessage(e)}`)
+    console.error(`freeimg-indexer: ${errorMessage(e)}`)
     return 1
   }
 
@@ -785,7 +785,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   try {
     client = await indexerClient({ peerPort })
   } catch (e) {
-    console.error(`fimgur-indexer: ${errorMessage(e)}`)
+    console.error(`freeimg-indexer: ${errorMessage(e)}`)
     return 1
   }
 
@@ -826,7 +826,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     } while (!stopping)
     return 0
   } catch (e) {
-    console.error(`fimgur-indexer: ${errorMessage(e)}`)
+    console.error(`freeimg-indexer: ${errorMessage(e)}`)
     return 1
   } finally {
     process.off('SIGTERM', onSignal)
@@ -850,7 +850,7 @@ if (isMainModule()) {
       if (code) process.exitCode = code
     })
     .catch((e) => {
-      console.error(`fimgur-indexer: ${errorMessage(e)}`)
+      console.error(`freeimg-indexer: ${errorMessage(e)}`)
       process.exitCode = 1
     })
 }

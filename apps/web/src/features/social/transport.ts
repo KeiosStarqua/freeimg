@@ -1,7 +1,7 @@
 // Browser social transport: direct websocket in the Freenet website container,
 // loopback HTTP bridge while developing on 127.0.0.1.
 import {
-  FimgurSocial,
+  FreeimgSocial,
   FreenetSocialTransport,
   ProtocolError,
   SOCIAL_WASM_CODE_HASH,
@@ -9,19 +9,19 @@ import {
   b64uEncode,
   openFreenetWs,
   type SocialTransport,
-} from '@fimgur/protocol'
-import wasm from '@fimgur/contract-artifacts/fimgur-social-object.wasm'
-import wasmView from '@fimgur/contract-artifacts/fimgur-view-object.wasm'
+} from '@freeimg/protocol'
+import wasm from '@freeimg/contract-artifacts/freeimg-social-object.wasm'
+import wasmView from '@freeimg/contract-artifacts/freeimg-view-object.wasm'
 
 function token(): string {
-  return document.querySelector<HTMLMetaElement>('meta[name="fimgur-token"]')?.content || ''
+  return document.querySelector<HTMLMetaElement>('meta[name="freeimg-token"]')?.content || ''
 }
 
 export class LoopbackSocialTransport implements SocialTransport {
   async post(path: string, body: unknown) {
     const res = await fetch(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-fimgur': token() },
+      headers: { 'Content-Type': 'application/json', 'x-freeimg': token() },
       body: JSON.stringify(body),
     })
     let out: any = null
@@ -47,7 +47,7 @@ export class LoopbackSocialTransport implements SocialTransport {
 }
 
 export function createSocialTransport(timeoutMs = 90_000): SocialTransport {
-  if (__FIMGUR_WEBSITE__) {
+  if (__FREEIMG_WEBSITE__) {
     const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/v1/contract/command'
     return new FreenetSocialTransport({
       wasm,
@@ -60,19 +60,19 @@ export function createSocialTransport(timeoutMs = 90_000): SocialTransport {
   return new LoopbackSocialTransport()
 }
 
-let client: FimgurSocial | null = null
+let client: FreeimgSocial | null = null
 
-export function socialClient(): FimgurSocial {
-  if (!client) client = new FimgurSocial(createSocialTransport())
+export function socialClient(): FreeimgSocial {
+  if (!client) client = new FreeimgSocial(createSocialTransport())
   return client
 }
 
 // Interactive writes get their own connection so slow feed/post reads queued on
 // the read socket never delay a send.
-let writeClient: FimgurSocial | null = null
+let writeClient: FreeimgSocial | null = null
 
-export function writeSocialClient(): FimgurSocial {
-  if (!writeClient) writeClient = new FimgurSocial(createSocialTransport())
+export function writeSocialClient(): FreeimgSocial {
+  if (!writeClient) writeClient = new FreeimgSocial(createSocialTransport())
   return writeClient
 }
 
@@ -92,7 +92,7 @@ export type FeedReadOptions = {
 // has cached instead of waiting on empty shards.
 export async function mapFeedReads<T, R>(
   items: T[],
-  fn: (social: FimgurSocial, item: T) => Promise<R>,
+  fn: (social: FreeimgSocial, item: T) => Promise<R>,
   fallback: (item: T) => R,
   options: FeedReadOptions = {},
 ): Promise<R[]> {
@@ -109,7 +109,7 @@ export async function mapFeedReads<T, R>(
         reset?: () => void
         timeoutMs?: number
       }
-      const social = new FimgurSocial(transport)
+      const social = new FreeimgSocial(transport)
       try {
         for (;;) {
           const index = next++
@@ -137,10 +137,10 @@ export async function mapFeedReads<T, R>(
 
 // Best-effort journal/notification writes get their own connection so slow
 // background contracts never block interactive reads or comment writes.
-let backgroundClient: FimgurSocial | null = null
+let backgroundClient: FreeimgSocial | null = null
 
-export function backgroundSocialClient(): FimgurSocial {
-  if (!backgroundClient) backgroundClient = new FimgurSocial(createSocialTransport())
+export function backgroundSocialClient(): FreeimgSocial {
+  if (!backgroundClient) backgroundClient = new FreeimgSocial(createSocialTransport())
   return backgroundClient
 }
 

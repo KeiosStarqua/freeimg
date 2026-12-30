@@ -1,7 +1,7 @@
 // Local identity vault crypto, compatible with the web vault envelope:
 // PBKDF2-SHA256 (310k) + AES-256-GCM, base64url encoded JSON envelope.
 import { createCipheriv, createDecipheriv, pbkdf2Sync, randomBytes as nodeRandomBytes } from 'node:crypto'
-import { b64uDecode, b64uEncode } from '@fimgur/protocol'
+import { b64uDecode, b64uEncode } from '@freeimg/protocol'
 
 export interface VaultDeviceKey {
   seed: string

@@ -1,5 +1,5 @@
 {
-  "name": "@fimgur/dev-server",
+  "name": "@freeimg/dev-server",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,8 +7,8 @@
     "start": "node server.ts"
   },
   "dependencies": {
-    "@fimgur/contract-artifacts": "workspace:*",
-    "@fimgur/media": "workspace:*",
-    "@fimgur/protocol": "workspace:*"
+    "@freeimg/contract-artifacts": "workspace:*",
+    "@freeimg/media": "workspace:*",
+    "@freeimg/protocol": "workspace:*"
   }
 }

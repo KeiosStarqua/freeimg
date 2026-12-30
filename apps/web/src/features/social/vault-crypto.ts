@@ -7,7 +7,7 @@ import {
   hexToBytes,
   bytesToHex,
   randomBytes,
-} from '@fimgur/protocol'
+} from '@freeimg/protocol'
 
 export interface VaultDeviceKey {
   seed: string

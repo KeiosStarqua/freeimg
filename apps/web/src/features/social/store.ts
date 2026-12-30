@@ -1,7 +1,7 @@
 // Protocol-facing helpers for the web UI: discovery publishing/reading,
 // posts, comments, votes, collections, social graph, notifications, private
-// inbox, moderation and journals. Every write validates through FimgurSocial.
-import { postRef } from '@fimgur/core'
+// inbox, moderation and journals. Every write validates through FreeimgSocial.
+import { postRef } from '@freeimg/core'
 import {
   buildCollectionState,
   buildCommentRecord,
@@ -26,8 +26,8 @@ import {
   voteShards,
   type KeyPair,
   type ModerationSummary,
-} from '@fimgur/protocol'
-import { FimgurSocial } from '@fimgur/protocol'
+} from '@freeimg/protocol'
+import { FreeimgSocial } from '@freeimg/protocol'
 import {
   backgroundSocialClient,
   createSocialTransport,
@@ -59,13 +59,13 @@ import type {
 
 const textEnc = new TextEncoder()
 
-const FOLLOWING_KEY = 'fimgur.following.v1'
-const FOLLOWING_TAGS_KEY = 'fimgur.following.tags.v1'
-const PUBLISHERS_KEY = 'fimgur.publishers.v1'
-const MODERATORS_KEY = 'fimgur.moderators.v1'
-const COLLECTIONS_KEY = 'fimgur.collections.v1'
-const BLOCKED_KEY = 'fimgur.blocked.v1'
-const MUTED_KEY = 'fimgur.muted.v1'
+const FOLLOWING_KEY = 'freeimg.following.v1'
+const FOLLOWING_TAGS_KEY = 'freeimg.following.tags.v1'
+const PUBLISHERS_KEY = 'freeimg.publishers.v1'
+const MODERATORS_KEY = 'freeimg.moderators.v1'
+const COLLECTIONS_KEY = 'freeimg.collections.v1'
+const BLOCKED_KEY = 'freeimg.blocked.v1'
+const MUTED_KEY = 'freeimg.muted.v1'
 
 function loadList(key: string): string[] {
   try {
@@ -259,7 +259,7 @@ export async function publishDiscoveryForPost(
   key: KeyPair,
   post: PostState,
   remove = false,
-  social: FimgurSocial = socialClient(),
+  social: FreeimgSocial = socialClient(),
 ) {
   const specs: { index: 'latest' | 'tag'; bucket: string }[] = [{ index: 'latest', bucket: 'all' }]
   for (const tag of post.tags) specs.push({ index: 'tag', bucket: tag })
@@ -360,7 +360,7 @@ export async function publishPublicFeedForPost(
   key: KeyPair,
   post: PostState,
   remove = false,
-  social: FimgurSocial = socialClient(),
+  social: FreeimgSocial = socialClient(),
 ) {
   const params = paramsFor.publicFeed(publicFeedDay(post.createdAt), publicFeedShard(post.authorId))
   const state = await social.read(params)
@@ -451,7 +451,7 @@ async function indexPost(
 
 export async function publishSocialPost(
   key: KeyPair,
-  input: Parameters<FimgurSocial['publishPost']>[1],
+  input: Parameters<FreeimgSocial['publishPost']>[1],
   postId?: string,
 ): Promise<{ postId: string; state: PostState }> {
   const social = writeSocialClient()
@@ -468,7 +468,7 @@ export async function publishSocialPost(
 export async function updateSocialPost(
   key: KeyPair,
   post: PostState,
-  changes: Parameters<FimgurSocial['updatePost']>[2],
+  changes: Parameters<FreeimgSocial['updatePost']>[2],
 ): Promise<PostState> {
   const social = writeSocialClient()
   const result = await social.updatePost(key, post.postId, changes)
@@ -555,7 +555,7 @@ export async function readAllComments(
   // Own connection: comment reads must not queue behind unrelated post-page
   // lookups (missing contracts can stall a shared socket for 10s+).
   const transport = createSocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const merged = new Map<string, CommentRecord>()
   const emit = () => onUpdate?.([...merged.values()])
   try {

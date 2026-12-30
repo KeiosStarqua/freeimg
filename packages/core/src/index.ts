@@ -1,11 +1,11 @@
-// Shared Fimgur flow: public FreeMedia uploads and shareable reference links.
+// Shared Freeimg flow: public FreeMedia uploads and shareable reference links.
 import {
   encodeReference,
   decodeReference,
   b64uEncode,
   b64uDecode,
   MediaError,
-} from '@fimgur/media'
+} from '@freeimg/media'
 
 export interface MediaContext {
   conversationId: string
@@ -13,7 +13,7 @@ export interface MediaContext {
   epoch: number
 }
 
-export const FIMGUR_CONTEXT: Readonly<MediaContext> = Object.freeze({
+export const FREEIMG_CONTEXT: Readonly<MediaContext> = Object.freeze({
   conversationId: 'fimgur',
   authorId: 'fimgur',
   epoch: 0,
@@ -21,7 +21,7 @@ export const FIMGUR_CONTEXT: Readonly<MediaContext> = Object.freeze({
 
 export const DEFAULT_BASE_URL = 'http://127.0.0.1:8789'
 
-/** Media context bound to a social identity while legacy uploads keep FIMGUR_CONTEXT. */
+/** Media context bound to a social identity while legacy uploads keep FREEIMG_CONTEXT. */
 export function socialMediaContext(authorId: string, conversationId = 'fimgur', epoch = 0): MediaContext {
   return { conversationId, authorId, epoch }
 }
@@ -45,7 +45,7 @@ function splitComposite(ref: string): [string, string] {
   return [authorId, localId]
 }
 
-export type FimgurRoute =
+export type FreeimgRoute =
   | { name: 'media'; token: string }
   | { name: 'post'; authorId: string; postId: string }
   | { name: 'identity'; identityId: string }
@@ -67,7 +67,7 @@ export const collectionRef = (owner: string, collectionId: string) => {
   return `${owner}:${collectionId}`
 }
 
-function routeFragment(route: FimgurRoute): string {
+function routeFragment(route: FreeimgRoute): string {
   switch (route.name) {
     case 'media':
       return '#/i/' + encodeURIComponent(route.token)
@@ -90,13 +90,13 @@ function routeFragment(route: FimgurRoute): string {
   }
 }
 
-/** Build a stable Fimgur URL for a social route. */
-export function stableUrl(route: FimgurRoute, base = DEFAULT_BASE_URL): string {
+/** Build a stable Freeimg URL for a social route. */
+export function stableUrl(route: FreeimgRoute, base = DEFAULT_BASE_URL): string {
   return base.replace(/\/+$/, '') + '/' + routeFragment(route)
 }
 
 /** Parse a stable social route or legacy `#i=<token>` share link. */
-export function parseFimgurRoute(input: string): FimgurRoute | null {
+export function parseFreeimgRoute(input: string): FreeimgRoute | null {
   const text = String(input || '').trim()
   const hashAt = text.indexOf('#')
   let hash = hashAt >= 0 ? text.slice(hashAt + 1) : text
@@ -179,7 +179,7 @@ export function randomImageId(): string {
 /** Encode a public FreeMedia reference record into a URL-fragment-safe token. */
 export function encodeShareToken(reference: Record<string, unknown>): string {
   const desc = decodeReference(reference)
-  if (desc.mode !== 'public') throw new MediaError('INVALID', 'Fimgur only shares public images')
+  if (desc.mode !== 'public') throw new MediaError('INVALID', 'Freeimg only shares public images')
   return b64uEncode(textEnc.encode(JSON.stringify(reference)))
 }
 
@@ -189,12 +189,12 @@ export function decodeShareToken(token: string): Record<string, unknown> {
   try {
     parsed = JSON.parse(textDec.decode(b64uDecode(token)))
   } catch {
-    throw new MediaError('INVALID', 'Invalid Fimgur share token')
+    throw new MediaError('INVALID', 'Invalid Freeimg share token')
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-    throw new MediaError('INVALID', 'Invalid Fimgur share token')
+    throw new MediaError('INVALID', 'Invalid Freeimg share token')
   const desc = decodeReference(parsed)
-  if (desc.mode !== 'public') throw new MediaError('INVALID', 'Fimgur only shares public images')
+  if (desc.mode !== 'public') throw new MediaError('INVALID', 'Freeimg only shares public images')
   return parsed as Record<string, unknown>
 }
 
@@ -232,11 +232,11 @@ export async function uploadPublicImage(
   {
     onProgress,
     signal,
-    context = FIMGUR_CONTEXT,
+    context = FREEIMG_CONTEXT,
   }: { onProgress?: (event: any) => void; signal?: AbortSignal; context?: MediaContext } = {},
 ) {
   const job = await fm.prepare(image, { mode: 'public', ...context })
-  // Fimgur upload waits only for node PUT acks, matching River: contracts
+  // Freeimg upload waits only for node PUT acks, matching River: contracts
   // propagate on PUT and readers fetch them on demand; no readback GET here.
   const reference = await fm.upload(job.jobId, { onProgress, signal })
   return {

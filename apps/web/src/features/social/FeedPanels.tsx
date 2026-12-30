@@ -10,7 +10,7 @@ import {
   Users,
   WarningCircle,
 } from '@phosphor-icons/react'
-import { parseFimgurRoute, postRef } from '@fimgur/core'
+import { parseFreeimgRoute, postRef } from '@freeimg/core'
 import { EmptyState, CopyButton } from '../ui/components.tsx'
 import { HistoryPanel } from '../history/HistoryPanel.tsx'
 import {
@@ -523,7 +523,7 @@ export function SearchPanel({ query }: { query: string }) {
       ) : (
         <EmptyState
           icon={<MagnifyingGlass size={28} aria-hidden="true" />}
-          title={query.trim() ? 'No matching posts' : 'Search Fimgur'}
+          title={query.trim() ? 'No matching posts' : 'Search Freeimg'}
           description="Search covers discovery indexes from publishers you follow plus your own identity. Try a title, a tag, or an @handle."
           action={
             !query.trim() ? (
@@ -957,7 +957,7 @@ export function CollectionPanel({ owner, collectionId }: { owner: string; collec
           <p className="f-page-sub">
             {result.data
               ? `${result.data.visibility} collection by `
-              : 'A Fimgur social collection contract'}
+              : 'A Freeimg social collection contract'}
             {result.data && <IdentityName id={owner} />}
           </p>
         </div>
@@ -1030,6 +1030,6 @@ export function BookmarksPanel() {
 }
 
 export function routeTitle(hash: string) {
-  const route = parseFimgurRoute(hash)
-  return route?.name ?? 'fimgur'
+  const route = parseFreeimgRoute(hash)
+  return route?.name ?? 'freeimg'
 }

@@ -35,16 +35,16 @@ test('dev server enforces origin, token and forwards media requests', async () =
     assert.match(csp, /script-src 'self'/)
     assert.match(csp, /connect-src 'self' https:\/\/i\.imgur\.com/)
     const html = await page.text()
-    const token = html.match(/<meta name="fimgur-token" content="([0-9a-f]{64})">/)?.[1]
+    const token = html.match(/<meta name="freeimg-token" content="([0-9a-f]{64})">/)?.[1]
     assert.ok(token, 'shell carries a session token')
     assert.match(html, /<script[^>]+src="\/assets\/[A-Za-z0-9_.-]+\.js"/, 'shell loads the local bundle')
 
     const body = JSON.stringify({ ref: { kind: 1 }, params: 'cA', state: 'cw' })
-    const headers = { 'Content-Type': 'application/json', 'x-fimgur': token }
+    const headers = { 'Content-Type': 'application/json', 'x-freeimg': token }
 
     const badToken = await fetch(base + '/media/put', {
       method: 'POST',
-      headers: { ...headers, 'x-fimgur': '0'.repeat(64) },
+      headers: { ...headers, 'x-freeimg': '0'.repeat(64) },
       body,
     })
     assert.equal(badToken.status, 403)
@@ -84,7 +84,7 @@ test('dev server enforces origin, token and forwards media requests', async () =
     assert.deepEqual(await socialGet.json(), { state: null })
     const socialBadToken = await fetch(base + '/social/get', {
       method: 'POST',
-      headers: { ...headers, 'x-fimgur': '0'.repeat(64) },
+      headers: { ...headers, 'x-freeimg': '0'.repeat(64) },
       body: socialBody,
     })
     assert.equal(socialBadToken.status, 403)

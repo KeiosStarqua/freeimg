@@ -2,14 +2,14 @@
 // without reliable Web Storage, so the encrypted envelope lives in the
 // node-side user-vault delegate (scoped per web app). Dev loopback mode falls
 // back to localStorage with the same ciphertext format.
-import { UserVaultDelegate, connectUserVaultDelegate, b64uDecode, b64uEncode } from '@fimgur/protocol'
-import delegateWasm from '@fimgur/contract-artifacts/fimgur-user-vault.wasm'
+import { UserVaultDelegate, connectUserVaultDelegate, b64uDecode, b64uEncode } from '@freeimg/protocol'
+import delegateWasm from '@freeimg/contract-artifacts/freeimg-user-vault.wasm'
 
 export type VaultBackend = 'delegate' | 'local'
 export type PendingRecord = Record<string, unknown>
 
-const LOCAL_KEY = 'fimgur.vault.v1'
-const LOCAL_PENDING_KEY = 'fimgur.pending.comments.v1'
+const LOCAL_KEY = 'freeimg.vault.v1'
+const LOCAL_PENDING_KEY = 'freeimg.pending.comments.v1'
 const DELEGATE_SLOT_MAX = 12_000
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -113,7 +113,7 @@ function localGet(): string | null {
 }
 
 export async function loadVault(): Promise<{ blob: string | null; backend: VaultBackend }> {
-  if (__FIMGUR_WEBSITE__) {
+  if (__FREEIMG_WEBSITE__) {
     try {
       const state = await serial(async () => decodeState(await withDelegate((delegate) => delegate.get())))
       return { blob: state.vault, backend: 'delegate' }
@@ -128,7 +128,7 @@ export async function loadVault(): Promise<{ blob: string | null; backend: Vault
 
 export async function saveVault(blob: string, preferred: VaultBackend): Promise<VaultBackend> {
   let delegateError: unknown = null
-  if (preferred === 'delegate' || __FIMGUR_WEBSITE__) {
+  if (preferred === 'delegate' || __FREEIMG_WEBSITE__) {
     try {
       await serial(async () => {
         const state = decodeState(await withDelegate((delegate) => delegate.get()))
@@ -140,7 +140,7 @@ export async function saveVault(blob: string, preferred: VaultBackend): Promise<
       return 'delegate'
     } catch (e) {
       delegateError = e
-      if (preferred === 'delegate' && !__FIMGUR_WEBSITE__) throw e
+      if (preferred === 'delegate' && !__FREEIMG_WEBSITE__) throw e
       // fall through to local storage in a browser that permits it
     }
   }
@@ -154,11 +154,11 @@ export async function saveVault(blob: string, preferred: VaultBackend): Promise<
 }
 
 export async function clearVault(backend: VaultBackend): Promise<void> {
-  if (backend === 'delegate' || __FIMGUR_WEBSITE__) {
+  if (backend === 'delegate' || __FREEIMG_WEBSITE__) {
     try {
       await serial(() => withDelegate((delegate) => delegate.clear()))
     } catch (e) {
-      if (backend === 'delegate' && !__FIMGUR_WEBSITE__) throw e
+      if (backend === 'delegate' && !__FREEIMG_WEBSITE__) throw e
     }
   }
   memoryPending = []
@@ -173,7 +173,7 @@ function sameRecord(a: PendingRecord, authorId: string, commentId: string) {
 }
 
 export async function loadPendingComments(): Promise<PendingRecord[]> {
-  if (__FIMGUR_WEBSITE__) {
+  if (__FREEIMG_WEBSITE__) {
     try {
       return await serial(async () => decodeState(await withDelegate((delegate) => delegate.get())).pending)
     } catch {
@@ -190,7 +190,7 @@ export async function savePendingComment(record: PendingRecord): Promise<boolean
     ...list.filter((r) => !sameRecord(r, authorId, commentId)),
     record,
   ]
-  if (__FIMGUR_WEBSITE__) {
+  if (__FREEIMG_WEBSITE__) {
     try {
       return await serial(async () => {
         const state = decodeState(await withDelegate((delegate) => delegate.get()))
@@ -209,7 +209,7 @@ export async function savePendingComment(record: PendingRecord): Promise<boolean
 
 export async function removePendingComment(authorId: string, commentId: string): Promise<void> {
   memoryPending = memoryPending.filter((r) => !sameRecord(r, authorId, commentId))
-  if (__FIMGUR_WEBSITE__) {
+  if (__FREEIMG_WEBSITE__) {
     try {
       await serial(async () => {
         const state = decodeState(await withDelegate((delegate) => delegate.get()))

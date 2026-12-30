@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { postRef, randomImageId, socialMediaContext, uploadPublicImage } from '@fimgur/core'
+import { postRef, randomImageId, socialMediaContext, uploadPublicImage } from '@freeimg/core'
 import { uploadClient } from '../media/client.ts'
 import { prepareBrowserImage } from '../media/image.ts'
 import { useSession } from '../social/session.tsx'

@@ -8,7 +8,7 @@ Freenet immutable object contract cho FreeMedia v1 (Rust/WASM). Mỗi instance �
 
 - `Cargo.toml`: crate `fimgur-media-object`, lib `fimgur_media_object`, `freenet-stdlib 0.8`, `sha2 0.10`.
 - `src/lib.rs`: parse params, validate_state, update_state (State/Delta/StateAndDelta), summarize_state, get_state_delta, unit test caps/immutability/SHA-256 vector.
-- Artifact build bởi `bash tools/scripts/contract.sh` (qua pueue group `rust`), ghi ra `packages/contract-artifacts/dist/fimgur-media-object.wasm`.
+- Artifact build bởi `bash tools/scripts/contract.sh` (qua pueue group `rust`), ghi ra `packages/contract-artifacts/dist/freeimg-media-object.wasm`.
 
 ## Local Contracts
 

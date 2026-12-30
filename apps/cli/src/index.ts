@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// Fimgur CLI: FreeMedia upload/download, social protocol commands and FreeMedia Keeper.
+// Freeimg CLI: FreeMedia upload/download, social protocol commands and FreeMedia Keeper.
 import { access, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import {
   DEFAULT_BASE_URL,
-  FIMGUR_CONTEXT,
+  FREEIMG_CONTEXT,
   shareUrl,
   socialMediaContext,
   stableUrl,
   uploadPublicImage,
-} from '@fimgur/core'
-import { b64uEncode, keyPairFromSeed, randomBytes } from '@fimgur/protocol'
+} from '@freeimg/core'
+import { b64uEncode, keyPairFromSeed, randomBytes } from '@freeimg/protocol'
 import { parseArgs, listArg, stringArg } from './args.ts'
 import {
   knownPublishers,
@@ -100,7 +100,7 @@ function imageMime(path: string): string {
 function vaultPassphrase(args: any): string | undefined {
   const value = stringArg(args, 'passphrase')
   if (typeof value === 'string' && value) return value
-  return process.env.FIMGUR_VAULT_PASSPHRASE || process.env.FIMGUR_PASSPHRASE || undefined
+  return process.env.FREEIMG_VAULT_PASSPHRASE || process.env.FREEIMG_PASSPHRASE || undefined
 }
 
 async function uploadIdentityImage(
@@ -138,60 +138,60 @@ function printFeed(items: any[], asJson: boolean) {
 }
 
 function usage() {
-  console.log(`Fimgur CLI
-  fimgur upload <image> [--peer-port 7509] [--base ${DEFAULT_BASE_URL}] [--name name]
-  fimgur download <share-url|token|reference.json> [--out file] [--peer-port 7509]
-  fimgur identity new [--username u] [--passphrase p] [--key-file path]
-  fimgur identity show [--key-file path] [--passphrase p]
-  fimgur identity import <seed> [--username u] [--passphrase p] [--key-file path]
-  fimgur identity update [--username u] [--display-name d] [--bio b] [--links a,b] [--link url] [--avatar path|none] [--banner path|none]
-  fimgur identity export-recovery [--passphrase p]
-  fimgur identity devices list | add | revoke <devicePubKey>
-  fimgur identity reset --yes
-  fimgur post <image> [--title t] [--description d] [--tags a,b] [--visibility public|unlisted] [--content-warning w] [--key-file path]
-  fimgur post show <postRef|authorId postId>
-  fimgur post edit <postRef> [--title t] [--description d] [--tags a,b] [--visibility public|unlisted] [--content-warning w]
-  fimgur post delete <postRef>
-  fimgur feed latest|trending|top [--source publisher]... [--limit n] [--json]
-  fimgur feed tag <tag> [--source publisher]... [--limit n] [--json]
-  fimgur feed global [--days n] [--limit n] [--json]
-  fimgur feed following [--limit n] [--json]
-  fimgur feed profile <pubkey|@handle> [--limit n] [--json]
-  fimgur feed library [--limit n] [--json]
-  fimgur journal [--user pubkey] [--months n] [--json]
-  fimgur comments <postRef> [--order new|old|top|best]
-  fimgur comment <postRef> <text> [--parent authorId:commentId] [--image path]
-  fimgur comment edit <postRef> <authorId:commentId> <text>
-  fimgur comment delete <postRef> <authorId:commentId>
-  fimgur vote <postRef> up|down|clear [--comment authorId:commentId]
-  fimgur tally <postRef> [--comment authorId:commentId]
-  fimgur view record <postRef> [--time <ms>]
-  fimgur view show <postRef>
-  fimgur follow <pubkey|@handle> | unfollow <pubkey|@handle> | mute <pubkey|@handle> | unmute <pubkey|@handle> | block <pubkey|@handle> | unblock <pubkey|@handle>
-  fimgur following | blocked | muted [--json]
-  fimgur tags follow <tag> | tags unfollow <tag> | tags list
-  fimgur handle claim <handle> | handle resolve <handle[~suffix]>
-  fimgur collection create <name> [--visibility public|unlisted|private] [--id id] [--description d]
-  fimgur collection list [--ids a,b] [--json]
-  fimgur collection add <id> <postRef> | collection remove <id> <postRef>
-  fimgur collection edit <id> [--name n] [--description d] [--visibility public|unlisted|private]
-  fimgur bookmark <postRef>
-  fimgur message send <recipient pubkey|@handle> <text>
-  fimgur inbox [--json]
-  fimgur notify send <recipient pubkey|@handle> <type> <target> | notifications
-  fimgur moderation report <providerId> <targetId> <reason> [--label l]
-  fimgur moderation label <providerId> <targetId> <label>
-  fimgur moderation filter <providerId> <targetId> hide|warn|blur [--label l] [--reason r]
-  fimgur moderation show <providerId>
-  fimgur moderators add|remove <pubkey> | moderators list
-  fimgur publishers add|remove <pubkey> | publishers list
-  fimgur release show <protocol> [--authority pubkey] [--from version] [--json]
-  fimgur release publish <protocol> --current-version n --wasm-hash hex [--migrations json|@file]
-  fimgur search <query> [--source publisherPubKey]... [--limit n] [--json]
-  fimgur keeper <track|list|check|repair|backup|daemon> ... (see "fimgur keeper --help")
+  console.log(`Freeimg CLI
+  freeimg upload <image> [--peer-port 7509] [--base ${DEFAULT_BASE_URL}] [--name name]
+  freeimg download <share-url|token|reference.json> [--out file] [--peer-port 7509]
+  freeimg identity new [--username u] [--passphrase p] [--key-file path]
+  freeimg identity show [--key-file path] [--passphrase p]
+  freeimg identity import <seed> [--username u] [--passphrase p] [--key-file path]
+  freeimg identity update [--username u] [--display-name d] [--bio b] [--links a,b] [--link url] [--avatar path|none] [--banner path|none]
+  freeimg identity export-recovery [--passphrase p]
+  freeimg identity devices list | add | revoke <devicePubKey>
+  freeimg identity reset --yes
+  freeimg post <image> [--title t] [--description d] [--tags a,b] [--visibility public|unlisted] [--content-warning w] [--key-file path]
+  freeimg post show <postRef|authorId postId>
+  freeimg post edit <postRef> [--title t] [--description d] [--tags a,b] [--visibility public|unlisted] [--content-warning w]
+  freeimg post delete <postRef>
+  freeimg feed latest|trending|top [--source publisher]... [--limit n] [--json]
+  freeimg feed tag <tag> [--source publisher]... [--limit n] [--json]
+  freeimg feed global [--days n] [--limit n] [--json]
+  freeimg feed following [--limit n] [--json]
+  freeimg feed profile <pubkey|@handle> [--limit n] [--json]
+  freeimg feed library [--limit n] [--json]
+  freeimg journal [--user pubkey] [--months n] [--json]
+  freeimg comments <postRef> [--order new|old|top|best]
+  freeimg comment <postRef> <text> [--parent authorId:commentId] [--image path]
+  freeimg comment edit <postRef> <authorId:commentId> <text>
+  freeimg comment delete <postRef> <authorId:commentId>
+  freeimg vote <postRef> up|down|clear [--comment authorId:commentId]
+  freeimg tally <postRef> [--comment authorId:commentId]
+  freeimg view record <postRef> [--time <ms>]
+  freeimg view show <postRef>
+  freeimg follow <pubkey|@handle> | unfollow <pubkey|@handle> | mute <pubkey|@handle> | unmute <pubkey|@handle> | block <pubkey|@handle> | unblock <pubkey|@handle>
+  freeimg following | blocked | muted [--json]
+  freeimg tags follow <tag> | tags unfollow <tag> | tags list
+  freeimg handle claim <handle> | handle resolve <handle[~suffix]>
+  freeimg collection create <name> [--visibility public|unlisted|private] [--id id] [--description d]
+  freeimg collection list [--ids a,b] [--json]
+  freeimg collection add <id> <postRef> | collection remove <id> <postRef>
+  freeimg collection edit <id> [--name n] [--description d] [--visibility public|unlisted|private]
+  freeimg bookmark <postRef>
+  freeimg message send <recipient pubkey|@handle> <text>
+  freeimg inbox [--json]
+  freeimg notify send <recipient pubkey|@handle> <type> <target> | notifications
+  freeimg moderation report <providerId> <targetId> <reason> [--label l]
+  freeimg moderation label <providerId> <targetId> <label>
+  freeimg moderation filter <providerId> <targetId> hide|warn|blur [--label l] [--reason r]
+  freeimg moderation show <providerId>
+  freeimg moderators add|remove <pubkey> | moderators list
+  freeimg publishers add|remove <pubkey> | publishers list
+  freeimg release show <protocol> [--authority pubkey] [--from version] [--json]
+  freeimg release publish <protocol> --current-version n --wasm-hash hex [--migrations json|@file]
+  freeimg search <query> [--source publisherPubKey]... [--limit n] [--json]
+  freeimg keeper <track|list|check|repair|backup|daemon> ... (see "freeimg keeper --help")
 
-Common options: --peer-port (default FREENET_PORT/7509), --key-file (default FIMGUR_KEY_FILE or ~/.config/fimgur/identity.json)
-Vault passphrase: --passphrase or FIMGUR_VAULT_PASSPHRASE`)
+Common options: --peer-port (default FREENET_PORT/7509), --key-file (default FREEIMG_KEY_FILE or ~/.config/freeimg/identity.json)
+Vault passphrase: --passphrase or FREEIMG_VAULT_PASSPHRASE`)
 }
 
 
@@ -258,7 +258,7 @@ async function run() {
     if (!input) throw new Error('Missing share link, token or reference')
     const reference = await loadReferenceInput(input)
     await withMedia(async (fm) => {
-      const out = await fm.download(reference, FIMGUR_CONTEXT)
+      const out = await fm.download(reference, FREEIMG_CONTEXT)
       const target = resolve(stringArg(args, 'out') || basename(out.manifest.name || 'image'))
       await writeFile(target, out.bytes, { mode: 0o600 })
       console.log(`Saved ${out.bytes.length} bytes to ${target}`)

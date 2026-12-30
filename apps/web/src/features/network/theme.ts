@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 export type ThemeChoice = 'system' | 'dark' | 'light'
 
-const STORAGE_KEY = 'fimgur.theme.v1'
+const STORAGE_KEY = 'freeimg.theme.v1'
 
 function isThemeChoice(value: unknown): value is ThemeChoice {
   return value === 'system' || value === 'dark' || value === 'light'

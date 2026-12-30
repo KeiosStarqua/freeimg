@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Freenet WASM contract riêng cho view receipt của Fimgur (`fimgur.view.v1`):
+Freenet WASM contract riêng cho view receipt của Freeimg (`fimgur.view.v1`):
 sharded counter lượt xem post, ghi ẩn danh nhiều người đồng thời, merge idempotent
 theo `viewId`. Tách khỏi `social-object` để giữ nguyên hash social (post/vote/
 comment cũ vẫn đọc được).
@@ -21,7 +21,7 @@ comment cũ vẫn đọc được).
   512 KiB; quá cap trả lỗi, không drop record.
 - `src/lib.rs`: `ContractInterface` impl + unit test (schema, shard/sig sai,
   scope replay, merge idempotent/union).
-- Artifact: `packages/contract-artifacts/dist/fimgur-view-object.wasm`, hash
+- Artifact: `packages/contract-artifacts/dist/freeimg-view-object.wasm`, hash
   `f70091f7236a7e092eec73f983a2da4df5eac8c9d97b91c40f33c3872473c5ff`, khớp
   `VIEW_WASM_CODE_HASH_HEX` trong `packages/protocol/src/params.ts` và
   `packages/contract-artifacts/artifacts.json`.
@@ -34,7 +34,7 @@ comment cũ vẫn đọc được).
   chống bot tuyệt đối, chỉ chống trùng theo `viewId` và scope.
 - Không sửa artifact tay; build qua `bash tools/scripts/contract.sh` (pueue
   group `rust`). Đổi source phải build lại + cập nhật hash ở SDK,
-  `artifacts.json`, `docs/fimgur-protocol/`.
+  `artifacts.json`, `docs/freeimg-protocol/`.
 
 ## Work Guidance
 

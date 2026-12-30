@@ -1,4 +1,4 @@
-import { MediaError } from '@fimgur/media'
+import { MediaError } from '@freeimg/media'
 import { friendlyError } from '../media/client.ts'
 
 export type NetworkPhase = 'local' | 'publishing' | 'acknowledged' | 'verified' | 'partial' | 'unavailable' | 'unknown'

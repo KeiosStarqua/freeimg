@@ -1,13 +1,13 @@
 {
-  "name": "@fimgur/contract-artifacts",
+  "name": "@freeimg/contract-artifacts",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": {
-    "./fimgur-media-object.wasm": "./dist/fimgur-media-object.wasm",
-    "./fimgur-social-object.wasm": "./dist/fimgur-social-object.wasm",
-    "./fimgur-user-vault.wasm": "./dist/fimgur-user-vault.wasm",
+    "./freeimg-media-object.wasm": "./dist/freeimg-media-object.wasm",
+    "./freeimg-social-object.wasm": "./dist/freeimg-social-object.wasm",
+    "./freeimg-user-vault.wasm": "./dist/freeimg-user-vault.wasm",
     "./artifacts.json": "./artifacts.json",
-    "./fimgur-view-object.wasm": "./dist/fimgur-view-object.wasm"
+    "./freeimg-view-object.wasm": "./dist/freeimg-view-object.wasm"
   }
 }

@@ -273,7 +273,7 @@ test('upload runs object PUTs up to activeTransfers concurrency', async () => {
 test('upload classifies and retries websocket connect timeouts', async () => {
   const wasm = new Uint8Array(
     readFileSync(
-      fileURLToPath(new URL('../../packages/contract-artifacts/dist/fimgur-media-object.wasm', import.meta.url)),
+      fileURLToPath(new URL('../../packages/contract-artifacts/dist/freeimg-media-object.wasm', import.meta.url)),
     ),
   )
   let connects = 0
@@ -301,7 +301,7 @@ test('upload classifies and retries websocket connect timeouts', async () => {
 })
 
 test('T10: resume upload after object PUTs, commit unknown outcome and restart-safe journal', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'fimgur-media-job-'))
+  const dir = mkdtempSync(join(tmpdir(), 'freeimg-media-job-'))
   try {
     const vault = createVault(new Uint8Array(32).fill(5))
     const transport = new MemoryMediaTransport()
@@ -360,7 +360,7 @@ test('T14/T15/T17/T21/T24: manifest loss, custodian backup, pin/cache, export/im
   assert.equal(bundle.missing.length, 0)
   assert.equal(bundle.json.descriptor, undefined, 'private export must not include keys')
   // Custodian accepts signed offer with embedded states (no keys).
-  const custodianStore = new FileStore(mkdtempSync(join(tmpdir(), 'fimgur-custodian-')))
+  const custodianStore = new FileStore(mkdtempSync(join(tmpdir(), 'freeimg-custodian-')))
   try {
     const custodian = new Custodian({ store: custodianStore, transport: new MemoryMediaTransport(), seed: new Uint8Array(32).fill(8) })
     const senderSeed = new Uint8Array(32).fill(9)
@@ -438,7 +438,7 @@ test('T11/T12/T14/T17: custodian opaque catalog repair reconstructs missing shar
   // Lose two shard objects; custodian has only catalog + remaining shards and no DEK.
   t.lose(stripe.slots[0].ref)
   t.lose(stripe.slots[5].ref)
-  const cust = new Custodian({ store: new FileStore(mkdtempSync(join(tmpdir(), 'fimgur-catalog-'))), transport: t, seed: new Uint8Array(32).fill(1) })
+  const cust = new Custodian({ store: new FileStore(mkdtempSync(join(tmpdir(), 'freeimg-catalog-'))), transport: t, seed: new Uint8Array(32).fill(1) })
   try {
     assert.equal(JSON.stringify(catalog).includes(b64uEncode(job.descriptor.dek)), false)
     const rep = await cust.repairFromCatalog(catalog)
@@ -452,7 +452,7 @@ test('T11/T12/T14/T17: custodian opaque catalog repair reconstructs missing shar
 })
 
 test('T27: offer validation rejects forged, duplicate, expired and over-quota offers', async () => {
-  const store = new FileStore(mkdtempSync(join(tmpdir(), 'fimgur-quota-')))
+  const store = new FileStore(mkdtempSync(join(tmpdir(), 'freeimg-quota-')))
   try {
     const cust = new Custodian({ store, transport: new MemoryMediaTransport(), quotaBytes: 1000, seed: new Uint8Array(32).fill(2) })
     const payload = pattern(600, 77)
@@ -486,7 +486,7 @@ test('T27: offer validation rejects forged, duplicate, expired and over-quota of
     // Conflicting offer id rejected; forged object state rejected.
     const conflict = signOffer(new Uint8Array(32).fill(3), { ...smallBody, maxBytes: 999 })
     await assert.rejects(() => cust.acceptOffer(conflict), /Conflicting/i)
-    const dir2 = mkdtempSync(join(tmpdir(), 'fimgur-quota2-'))
+    const dir2 = mkdtempSync(join(tmpdir(), 'freeimg-quota2-'))
     try {
       const cust2 = new Custodian({ store: new FileStore(dir2), transport: new MemoryMediaTransport(), quotaBytes: 10000, seed: new Uint8Array(32).fill(2) })
       const forged = signOffer(new Uint8Array(32).fill(3), {

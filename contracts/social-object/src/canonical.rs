@@ -1,4 +1,4 @@
-//! Canonical JSON for Fimgur social contract states and signatures.
+//! Canonical JSON for Freeimg social contract states and signatures.
 //!
 //! The format is the strict subset the protocol uses: objects with text keys
 //! sorted by UTF-8 bytes, arrays, UTF-8 strings, booleans, null and safe

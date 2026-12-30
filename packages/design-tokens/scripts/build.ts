@@ -45,7 +45,7 @@ if (check) {
     }
   }
   if (stale) {
-    console.error('Run `pnpm --filter @fimgur/design-tokens build` and commit the result.');
+    console.error('Run `pnpm --filter @freeimg/design-tokens build` and commit the result.');
     process.exit(1);
   }
   console.log('design-tokens outputs are up to date');

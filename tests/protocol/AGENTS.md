@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Test cho Fimgur Social Protocol: unit test node:test cho SDK/contract mirror
+Test cho Freeimg Social Protocol: unit test node:test cho SDK/contract mirror
 (`protocol.test.ts`) và peer smoke test trên Freenet node cô lập
 (`peer-smoke.ts`).
 

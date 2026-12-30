@@ -6,22 +6,22 @@ import {
   MemoryStore,
   WASM_CODE_HASH,
   openFreenetWs as openMediaWs,
-} from '@fimgur/media'
+} from '@freeimg/media'
 import {
-  FimgurSocial,
+  FreeimgSocial,
   FreenetSocialTransport,
   SOCIAL_WASM_CODE_HASH,
   openFreenetWs as openSocialWs,
-} from '@fimgur/protocol'
+} from '@freeimg/protocol'
 
 const mediaWasmPath = fileURLToPath(
-  new URL('../../../packages/contract-artifacts/dist/fimgur-media-object.wasm', import.meta.url),
+  new URL('../../../packages/contract-artifacts/dist/freeimg-media-object.wasm', import.meta.url),
 )
 const socialWasmPath = fileURLToPath(
-  new URL('../../../packages/contract-artifacts/dist/fimgur-social-object.wasm', import.meta.url),
+  new URL('../../../packages/contract-artifacts/dist/freeimg-social-object.wasm', import.meta.url),
 )
 const viewWasmPath = fileURLToPath(
-  new URL('../../../packages/contract-artifacts/dist/fimgur-view-object.wasm', import.meta.url),
+  new URL('../../../packages/contract-artifacts/dist/freeimg-view-object.wasm', import.meta.url),
 )
 
 export async function makeMedia(peerPort: number, { store }: { store?: any } = {}) {
@@ -53,6 +53,6 @@ export async function makeSocial(peerPort: number) {
       openSocialWs('ws://127.0.0.1:' + peerPort + '/v1/contract/command', { timeoutMs: 9000 }),
     timeoutMs: 45_000,
   })
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   return { social, transport, close: () => transport.resetClient() }
 }

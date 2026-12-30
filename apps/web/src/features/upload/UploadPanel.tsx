@@ -6,7 +6,7 @@ import {
   UploadSimple,
   X,
 } from '@phosphor-icons/react'
-import { postRef } from '@fimgur/core'
+import { postRef } from '@freeimg/core'
 import { formatBytes, formatDuration } from '../network/status.ts'
 import {
   ContractDetails,

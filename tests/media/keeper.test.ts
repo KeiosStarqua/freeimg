@@ -118,8 +118,8 @@ test('keeper check isolates MANIFEST_UNAVAILABLE items without aborting the repo
 })
 
 test('keeper backup copies store safely and writes a checksummed manifest', async () => {
-  const stateDir = mkdtempSync(join(tmpdir(), 'fimgur-keeper-state-'))
-  const destDir = mkdtempSync(join(tmpdir(), 'fimgur-keeper-backup-'))
+  const stateDir = mkdtempSync(join(tmpdir(), 'freeimg-keeper-state-'))
+  const destDir = mkdtempSync(join(tmpdir(), 'freeimg-keeper-backup-'))
   try {
     const transport = new MemoryMediaTransport()
     const store = new FileStore(stateDir)

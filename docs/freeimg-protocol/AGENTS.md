@@ -1,14 +1,14 @@
-# docs/fimgur-protocol/
+# docs/freeimg-protocol/
 
 ## Purpose
 
-Đặc tả Fimgur Social Protocol v1 triển khai bởi `contracts/social-object` và
+Đặc tả Freeimg Social Protocol v1 triển khai bởi `contracts/social-object` và
 `packages/protocol`, cùng quy ước stable URL, phân trang/sharding, mã hoá
 riêng tư, discovery index, global public feed và các giới hạn.
 
 ## Ownership
 
-- `Fimgur-Protocol-v1.md`: nguồn sự thật về params, state schema, signature,
+- `Freeimg-Protocol-v1.md`: nguồn sự thật về params, state schema, signature,
   merge, caps, sharding, encryption (kể cả private message v2 prekey),
   URL routes, user-vault delegate, view-object (`fimgur.view.v1`, sharded view
   receipt ẩn danh, dedupe 30 phút, bucket `top/popular`) và trạng thái/giới hạn

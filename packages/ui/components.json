@@ -11,10 +11,10 @@
     "prefix": ""
   },
   "aliases": {
-    "components": "@fimgur/ui/components",
-    "patterns": "@fimgur/ui/patterns",
-    "utils": "@fimgur/ui/lib/utils",
-    "lib": "@fimgur/ui/lib"
+    "components": "@freeimg/ui/components",
+    "patterns": "@freeimg/ui/patterns",
+    "utils": "@freeimg/ui/lib/utils",
+    "lib": "@freeimg/ui/lib"
   },
   "iconLibrary": "phosphor"
 }

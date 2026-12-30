@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`@fimgur/design-tokens` giữ nguồn sự thật design system Fimgur dưới dạng JSON DTCG trong `tokens/` (theo mô hình `@freecord/design-tokens`), compile/validate rồi sinh `src/tokens.ts` và `tokens.css`. Nguồn màu/typography/geometry lấy từ `Fimgur-Design-System-v1.md` và `Fimgur-Design-Tokens.css` ở root.
+`@freeimg/design-tokens` giữ nguồn sự thật design system Freeimg dưới dạng JSON DTCG trong `tokens/` (theo mô hình `@freecord/design-tokens`), compile/validate rồi sinh `src/tokens.ts` và `tokens.css`. Nguồn màu/typography/geometry lấy từ `Freeimg-Design-System-v1.md` và `Freeimg-Design-Tokens.css` ở root.
 
 ## Ownership
 
@@ -18,7 +18,7 @@
 
 ## Local Contracts
 
-- Mọi thay đổi design system sửa JSON trong `tokens/` trước, rồi chạy `pnpm --filter @fimgur/design-tokens build` và commit cả `src/tokens.ts` + `tokens.css`.
+- Mọi thay đổi design system sửa JSON trong `tokens/` trước, rồi chạy `pnpm --filter @freeimg/design-tokens build` và commit cả `src/tokens.ts` + `tokens.css`.
 - Dùng `$type`/`$value` DTCG; type chuẩn: `color` (hex), `dimension`/`duration` (`{ value, unit }`), `fontFamily`, `fontWeight`, `number`; custom `css` cho biểu thức CSS (`overlay`, `shadow*`, `easing`).
 - Theme files chỉ chứa color token, cùng tập key theo cùng thứ tự; effects (overlay/shadow) nằm ở `tokens/effects.json` để giữ nguyên ràng buộc theme-shape của Freecord.
 - CSS theme mặc định là `dark`; `:root, [data-theme="dark"]` và `[data-theme="light"]` cho lựa chọn rõ ràng, `@media (prefers-color-scheme: light) :root:not([data-theme])` cho lượt truy cập đầu tiên.
@@ -32,9 +32,9 @@
 
 ## Verification
 
-- `pnpm --filter @fimgur/design-tokens build`
-- `pnpm --filter @fimgur/design-tokens build:check`
-- `pnpm --filter @fimgur/design-tokens test`
+- `pnpm --filter @freeimg/design-tokens build`
+- `pnpm --filter @freeimg/design-tokens build:check`
+- `pnpm --filter @freeimg/design-tokens test`
 
 ## Child DOX Index
 

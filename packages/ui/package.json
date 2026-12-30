@@ -1,5 +1,5 @@
 {
-  "name": "@fimgur/ui",
+  "name": "@freeimg/ui",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -21,7 +21,7 @@
     "react-dom": "^19.0.0"
   },
   "dependencies": {
-    "@fimgur/design-tokens": "workspace:*",
+    "@freeimg/design-tokens": "workspace:*",
     "@phosphor-icons/react": "2.1.10",
     "@radix-ui/react-dialog": "1.3.8",
     "@radix-ui/react-tooltip": "1.5.3"

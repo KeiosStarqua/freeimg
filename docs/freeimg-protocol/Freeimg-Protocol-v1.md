@@ -1,12 +1,12 @@
-# Fimgur Protocol v1
+# Freeimg Protocol v1
 
-Fimgur sử dụng ba protocol độc lập:
+Freeimg sử dụng ba protocol độc lập:
 
 | Protocol | Trách nhiệm | Nơi triển khai |
 | --- | --- | --- |
 | FreeMedia v1 | Lưu trữ/chia sẻ media bất biến | `contracts/media-object`, `packages/media` |
-| Fimgur Social Protocol v1 | Danh tính, bài đăng, bình luận, vote, collection, social graph, discovery, notification, private inbox, moderation, release registry | `contracts/social-object`, `packages/protocol` |
-| Fimgur View Protocol v1 | View receipt ẩn danh, sharded counter cho lượt xem post | `contracts/view-object`, `packages/protocol` |
+| Freeimg Social Protocol v1 | Danh tính, bài đăng, bình luận, vote, collection, social graph, discovery, notification, private inbox, moderation, release registry | `contracts/social-object`, `packages/protocol` |
+| Freeimg View Protocol v1 | View receipt ẩn danh, sharded counter cho lượt xem post | `contracts/view-object`, `packages/protocol` |
 | Freenet Network | Lưu trữ và đồng bộ contract phân tán | Freenet Core |
 
 FreeMedia v1 giữ nguyên (params `FMOB` 42 byte, shard/parity/manifest/thumbnail).
@@ -16,7 +16,7 @@ tới FreeMedia objects.
 ## 1. Contract chung
 
 Toàn bộ 14 loại social contract dùng chung một WASM binary
-`packages/contract-artifacts/dist/fimgur-social-object.wasm`:
+`packages/contract-artifacts/dist/freeimg-social-object.wasm`:
 
 - Crate: `fimgur-social-object`
 - `blake3(wasm)`: `b1877167b44e0854767e510937ca705269bb3d58ef843ed6873ed3c00daaec5f`
@@ -26,10 +26,10 @@ Toàn bộ 14 loại social contract dùng chung một WASM binary
 - Loại contract chọn bằng phần tử đầu của params; contract key là
   `blake3(wasm_hash || params)` (đúng cách Freenet tính instance id).
 - View contract (`fimgur.view.v1`) dùng WASM binary riêng
-  `packages/contract-artifacts/dist/fimgur-view-object.wasm` (crate
+  `packages/contract-artifacts/dist/freeimg-view-object.wasm` (crate
   `fimgur-view-object`, `blake3(wasm)` =
   `f70091f7236a7e092eec73f983a2da4df5eac8c9d97b91c40f33c3872473c5ff`, khớp
-  `VIEW_WASM_CODE_HASH_HEX`). Tách riêng để `fimgur-social-object.wasm` giữ
+  `VIEW_WASM_CODE_HASH_HEX`). Tách riêng để `freeimg-social-object.wasm` giữ
   nguyên hash, nên mọi post/vote/comment cũ vẫn đọc được.
 
 ### 1.1 Encoding
@@ -54,7 +54,7 @@ message = "fimgur.sig.v1\n" + domain + "\n" + canonical_json(payload)
 
 | Domain | Dùng cho |
 | --- | --- |
-| `fimgur.<kind>.v1` (tag contract) | `signature` của signed-doc state |
+| `freeimg.<kind>.v1` (tag contract) | `signature` của signed-doc state |
 | `fimgur.identity-device.v1` | device grant `{identity, device}` ký bởi root |
 | `fimgur.handle-claim.v1` | handle claim record |
 | `fimgur.journal-entry.v1` | journal entry |
@@ -257,7 +257,7 @@ lower bound 95% qua `bestCommentScore`), `extractMentions` parse
 `@handle`/`@handle~suffix`, `resolveReleaseTarget` đi migration chain,
 `mergePublicFeedRecords` gộp record public-feed LWW và bỏ tombstone.
 
-`FimgurSocial` có thêm `grantDevice`/`revokeDevice`, `readAllVotes` /
+`FreeimgSocial` có thêm `grantDevice`/`revokeDevice`, `readAllVotes` /
 `readVoteTally` (đọc đủ 256 shard) và `resolveHandle`.
 
 ### 2.10 notification-inbox
@@ -341,7 +341,7 @@ dùng logical ID + resolver thay vì hash rút gọn.
 
 ### 2.14 public-feed (global multi-writer feed)
 
-Contract chung cho toàn bộ Fimgur để khám phá bài public mà không cần biết
+Contract chung cho toàn bộ Freeimg để khám phá bài public mà không cần biết
 public key người đăng hay cấu hình publisher. Đây là record-log kind,
 multi-writer, phân mảnh theo ngày UTC và 4 shard tác giả:
 
@@ -370,7 +370,7 @@ multi-writer, phân mảnh theo ngày UTC và 4 shard tác giả:
 
 ### 2.15 view-object
 
-Contract riêng (`fimgur-view-object.wasm`), params canonical
+Contract riêng (`freeimg-view-object.wasm`), params canonical
 `["fimgur.view.v1", postId, epoch, shard, segment]`: `postId` là target post
 `authorId:postId` (1–160 B), `epoch` digits 1–12 (hiện `0`), `shard` 2 hex
 `00..0f`, `segment` 1–2 phần (mặc định `00001`, tăng khi `TOO_LARGE`).
@@ -422,7 +422,7 @@ Legacy `/#i=<token>` giữ nguyên cho FreeMedia share link. Bổ sung trong
 | `/#/trending` | Trending gallery |
 
 `socialMediaContext(authorId)` cung cấp context FreeMedia gắn identity cho
-upload social; `FIMGUR_CONTEXT` hiện tại vẫn được giữ cho upload/URL cũ.
+upload social; `FREEIMG_CONTEXT` hiện tại vẫn được giữ cho upload/URL cũ.
 
 ## 4. Luồng upload/publish
 
@@ -442,7 +442,7 @@ upload social; `FIMGUR_CONTEXT` hiện tại vẫn được giữ cho upload/URL
 
 Identity key được mã hoá trong browser rồi lưu trong Freenet delegate
 `fimgur-user-vault` (crate `delegates/user-vault`, artifact
-`packages/contract-artifacts/dist/fimgur-user-vault.wasm`, blake3
+`packages/contract-artifacts/dist/freeimg-user-vault.wasm`, blake3
 `2b4dd456ae0330f2740eaf628bc3faf7b657fa48921a2816775db95e0ebb1de4`).
 
 - Wire protocol (JSON UTF-8 ≤ 16 KiB, `deny_unknown_fields`):
@@ -480,7 +480,7 @@ Identity key được mã hoá trong browser rồi lưu trong Freenet delegate
   search` + bucket `top/popular` (rank theo view) index ký bằng publisher key
   riêng.
 - View contract + SDK: `contracts/view-object` (16 shard, receipt ẩn danh ký
-  Ed25519, merge theo `viewId`), `FimgurSocial.recordView/readAllViews/
+  Ed25519, merge theo `viewId`), `FreeimgSocial.recordView/readAllViews/
   readViewCount/summarizeViews`; web ghi view khi mở post (dedupe 30 phút,
   pending queue cục bộ) và hiển thị view count; CLI `view record|show`.
 - `apps/cli`: upload/download, social flow đầy đủ (identity, post, comment,

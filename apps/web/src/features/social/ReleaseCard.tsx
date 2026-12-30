@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SOCIAL_WASM_CODE_HASH_HEX, resolveReleaseTarget } from '@fimgur/protocol'
+import { SOCIAL_WASM_CODE_HASH_HEX, resolveReleaseTarget } from '@freeimg/protocol'
 import { Toast } from '../ui/components.tsx'
 import { useSession } from './session.tsx'
 import { friendlySocialError, socialClient } from './transport.ts'

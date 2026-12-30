@@ -80,10 +80,11 @@ When the user requests a durable behavior change, record it here or in the relev
 
 ### Project
 
-- fimgur is an image-hosting service, similar to Imgur, that runs on Freenet.
+- freeimg is an image-hosting service, similar to Imgur, that runs on Freenet.
 - The service stores images through the FreeMedia v1 protocol on Freenet contracts. It has no central server or cloud host.
-- Stack: pnpm workspace (Node >= 22.12) + Cargo workspace (Rust 1.101.0, wasm32 target). FreeMedia contract lives in `contracts/media-object` (client `packages/media`); Fimgur Social Protocol contract lives in `contracts/social-object` (SDK `packages/protocol`).
-- Sources of truth for the protocol: `docs/free-media/FreeMedia-Protocol-Spec-v1.md`, `docs/free-media/adr-0001.md` và `docs/fimgur-protocol/Fimgur-Protocol-v1.md`.
+- Stack: pnpm workspace (Node >= 22.12) + Cargo workspace (Rust 1.101.0, wasm32 target). FreeMedia contract lives in `contracts/media-object` (client `packages/media`); Freeimg Social Protocol contract lives in `contracts/social-object` (SDK `packages/protocol`).
+- Sources of truth for the protocol: `docs/free-media/FreeMedia-Protocol-Spec-v1.md`, `docs/free-media/adr-0001.md` và `docs/freeimg-protocol/Freeimg-Protocol-v1.md`.
+- Wire compatibility: chuỗi protocol/crypto (`fimgur.*`, `Fimgur/v*`), media context (`fimgur`), tên crate Rust (`fimgur-*`/`fimgur_*`), hash WASM và website key/contract live (`fimgur`, `CJ36vAjzmxZ4L1NhLQBaT81jaPmjG1bXuaZATQvnNRbU`) cố ý giữ định danh cũ để không phá dữ liệu đã publish; không đổi chúng khi rename branding. Artifact dist dùng `freeimg-*.wasm` (cùng byte/hash).
 - Keep the scope small. Build only what the user asks for.
 - Before adding a dependency, check if the project already uses it.
 - Upload/publish/ghi contract actions (web UI + CLI + indexer) wait only for Freenet node PUT/UPDATE ack, River-style: no existence GET before writing and no post-write readback/verification GET in any write flow (media, post, identity, comment, vote, follow, collection, discovery, journal, notification, private message, moderation, release, public feed). Media new contracts use direct PUT; social writes try UPDATE first and fall back to PUT on NOT_FOUND (or direct PUT for known-fresh ids). Contracts propagate on write and are fetched on demand when a reader opens the link. GET-based verification/probe stays only in explicit read paths (viewer/history/download/thumbnails/probe/keeper), never in send/upload/write actions. Upload UI evidence uses `acknowledged` ("Published"), not `verified`.
@@ -132,25 +133,25 @@ Use [Phosphor Icons](https://github.com/phosphor-icons/homepage#phosphor-icons) 
 
 #### Design tokens
 
-Apply `@fimgur/design-tokens` (`--f-*` variables) to every component in `packages/ui` (both `src/components/` and `src/patterns/`) and to all styles in `apps/web`. Never hardcode hex/rgb colors or introduce a parallel token set; `apps/web` loads `@fimgur/ui/theme.css` (the bridge to `--f-*`) after `@fimgur/design-tokens/tokens.css`.
+Apply `@freeimg/design-tokens` (`--f-*` variables) to every component in `packages/ui` (both `src/components/` and `src/patterns/`) and to all styles in `apps/web`. Never hardcode hex/rgb colors or introduce a parallel token set; `apps/web` loads `@freeimg/ui/theme.css` (the bridge to `--f-*`) after `@freeimg/design-tokens/tokens.css`.
 
 ## Child DOX Index
 
 - `contracts/media-object/AGENTS.md` — `contracts/`: Freenet immutable object contract (Rust/WASM) and its build and hash rules. Parent owns the repo-wide layout.
-- `contracts/social-object/AGENTS.md` — `contracts/`: Fimgur Social Protocol WASM contract (14 kinds dispatch theo params, canonical JSON + Ed25519 + CRDT/LWW merge, global public-feed). Parent owns repo-wide layout.
-- `contracts/view-object/AGENTS.md` — `contracts/`: Fimgur View WASM contract riêng (`fimgur.view.v1`, sharded view receipt ẩn danh, merge theo `viewId`). Parent owns repo-wide layout.
+- `contracts/social-object/AGENTS.md` — `contracts/`: Freeimg Social Protocol WASM contract (14 kinds dispatch theo params, canonical JSON + Ed25519 + CRDT/LWW merge, global public-feed). Parent owns repo-wide layout.
+- `contracts/view-object/AGENTS.md` — `contracts/`: Freeimg View WASM contract riêng (`fimgur.view.v1`, sharded view receipt ẩn danh, merge theo `viewId`). Parent owns repo-wide layout.
 - `delegates/user-vault/AGENTS.md` — `delegates/`: Freenet user-vault delegate WASM giữ encrypted identity-vault blob trong secret store theo từng website app. Parent owns repo-wide layout.
 - `packages/media/AGENTS.md` — `packages/`: FreeMedia v1 client library (protocol, crypto, RS, manifest, transport, store, custodian, Keeper). Parent owns workspace layout.
-- `packages/protocol/AGENTS.md` — `@fimgur/protocol`: Fimgur Social Protocol SDK (canonical JSON, crypto, params/schema/merge, builders, transports, client, projections, forward-secret private encryption/prekeys, user-vault delegate client). Parent owns workspace layout.
+- `packages/protocol/AGENTS.md` — `@freeimg/protocol`: Freeimg Social Protocol SDK (canonical JSON, crypto, params/schema/merge, builders, transports, client, projections, forward-secret private encryption/prekeys, user-vault delegate client). Parent owns workspace layout.
 - `docs/free-media/AGENTS.md` — `docs/`: FreeMedia v1 spec, ADR, and threat model. Parent owns project scope.
-- `docs/fimgur-protocol/AGENTS.md` — `docs/`: Fimgur Social Protocol v1 spec (params, schema, merge, caps, sharding, URL, encryption). Parent owns project scope.
+- `docs/freeimg-protocol/AGENTS.md` — `docs/`: Freeimg Social Protocol v1 spec (params, schema, merge, caps, sharding, URL, encryption). Parent owns project scope.
 - `tests/media/AGENTS.md` — `tests/`: FreeMedia node:test unit tests and the local peer smoke test. Parent owns repo-wide layout.
-- `tests/protocol/AGENTS.md` — `tests/`: Fimgur Social Protocol unit tests and peer smoke test. Parent owns repo-wide layout.
+- `tests/protocol/AGENTS.md` — `tests/`: Freeimg Social Protocol unit tests and peer smoke test. Parent owns repo-wide layout.
 - `tools/AGENTS.md` — `tools/`: build scripts, local peer lab, dev server. Parent owns repo-wide layout.
-- `packages/core/AGENTS.md` — `@fimgur/core`: Fimgur upload flow, legacy share token + stable social route URLs. Parent owns workspace layout.
-- `packages/design-tokens/AGENTS.md` — `@fimgur/design-tokens`: DTCG JSON source, compiler và generated CSS/TS. Parent owns workspace layout và 2 draft design docs ở root.
-- `packages/ui/AGENTS.md` — `@fimgur/ui`: React primitive/pattern dùng lại, theme bridge sang `--f-*`, đã nối vào `apps/web`. Parent owns workspace layout.
-- `apps/web/AGENTS.md` — TanStack Start SPA nối Fimgur Social Protocol: identity vault/recovery/device keys, avatar/banner, upload → post, feed/trending/top/following/search/tag/profile, comments/votes, collections/bookmarks, notifications, forward-secret private messages, moderation, release registry, website container build. Parent owns workspace layout.
+- `packages/core/AGENTS.md` — `@freeimg/core`: Freeimg upload flow, legacy share token + stable social route URLs. Parent owns workspace layout.
+- `packages/design-tokens/AGENTS.md` — `@freeimg/design-tokens`: DTCG JSON source, compiler và generated CSS/TS. Parent owns workspace layout và 2 draft design docs ở root.
+- `packages/ui/AGENTS.md` — `@freeimg/ui`: React primitive/pattern dùng lại, theme bridge sang `--f-*`, đã nối vào `apps/web`. Parent owns workspace layout.
+- `apps/web/AGENTS.md` — TanStack Start SPA nối Freeimg Social Protocol: identity vault/recovery/device keys, avatar/banner, upload → post, feed/trending/top/following/search/tag/profile, comments/votes, collections/bookmarks, notifications, forward-secret private messages, moderation, release registry, website container build. Parent owns workspace layout.
 - `apps/cli/AGENTS.md` — CLI upload/download, social flow đầy đủ ngang web (identity/vault/profile/devices, post/feed/journal/search, comment/vote/view/follow/handle/collection/bookmark, message/inbox/outbox, notify, moderation/local lists, release registry) và FreeMedia Keeper. Parent owns workspace layout.
 - `apps/indexer/AGENTS.md` — daemon discovery indexer đọc nguồn, verify post, tính score + view count và publish index latest/trending/top/tag/search + bucket `top/popular` bằng publisher key. Parent owns workspace layout.
 
@@ -161,9 +162,9 @@ The parent owns the root workspace config (`Cargo.toml`, `package.json`, `pnpm-w
 - `pnpm install` · `pnpm start` (dev server 127.0.0.1:8789) · `pnpm test` · `pnpm run test:cli` · `pnpm run test:indexer` · `pnpm run test:stress` · `node tests/media/peer-smoke.ts` · `node tests/protocol/peer-smoke.ts`
 - `pnpm cli <command>` (CLI social + Keeper) · `pnpm indexer --help` (discovery indexer daemon)
 - `pnpm run test:protocol` · `pnpm run test:protocol:peer`
-- `pnpm run build:tokens` / `pnpm run test:tokens` (`@fimgur/design-tokens` DTCG build & check)
-- `pnpm --filter @fimgur/ui typecheck` · `pnpm --filter @fimgur/ui test`
-- `pnpm run build:web` · `pnpm run build:website` · `pnpm --filter @fimgur/web typecheck`
+- `pnpm run build:tokens` / `pnpm run test:tokens` (`@freeimg/design-tokens` DTCG build & check)
+- `pnpm --filter @freeimg/ui typecheck` · `pnpm --filter @freeimg/ui test`
+- `pnpm run build:web` · `pnpm run build:website` · `pnpm --filter @freeimg/web typecheck`
 - `bash tools/scripts/contract.sh` (build media-object, social-object, view-object và user-vault delegate; Rust/cargo chạy qua pueue group `rust`).
 - Artifact hash phải khớp `WASM_CODE_HASH_HEX` trong `packages/media/src/protocol.ts` / `SOCIAL_WASM_CODE_HASH_HEX` và `VIEW_WASM_CODE_HASH_HEX` trong `packages/protocol/src/params.ts` / `artifacts.json`.
 

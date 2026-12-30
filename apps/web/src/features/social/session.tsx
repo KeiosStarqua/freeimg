@@ -6,7 +6,7 @@ import {
   keyPairFromSeed,
   randomBytes,
   type KeyPair,
-} from '@fimgur/protocol'
+} from '@freeimg/protocol'
 import type { IdentityState, Obj } from './types.ts'
 import { socialClient, friendlySocialError } from './transport.ts'
 import { clearIdentityCache } from './components.tsx'
@@ -15,7 +15,7 @@ import { validateReferenceBudget } from './avatar.ts'
 import { decryptVault, encryptVault, parseSeedInput, type VaultDeviceKey, type VaultPayload } from './vault-crypto.ts'
 import { clearVault, loadVault, saveVault, type VaultBackend } from './vault.ts'
 
-const HANDLE_KEY = 'fimgur.handles.v1'
+const HANDLE_KEY = 'freeimg.handles.v1'
 
 function loadHandles(): Record<string, string> {
   try {
@@ -228,7 +228,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       createdAt: Date.now(),
     }
     const blob = await encryptVault(payload, recovery)
-    const savedBackend = await saveVault(blob, __FIMGUR_WEBSITE__ ? 'delegate' : 'local')
+    const savedBackend = await saveVault(blob, __FREEIMG_WEBSITE__ ? 'delegate' : 'local')
     blobRef.current = blob
     payloadRef.current = payload
     setBackend(savedBackend)
@@ -273,7 +273,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         createdAt: Date.now(),
       }
       const blob = await encryptVault(payload, pass)
-      const savedBackend = await saveVault(blob, __FIMGUR_WEBSITE__ ? 'delegate' : 'local')
+      const savedBackend = await saveVault(blob, __FREEIMG_WEBSITE__ ? 'delegate' : 'local')
       blobRef.current = blob
       setBackend(savedBackend)
       await finishUnlock(payload, nextKey)

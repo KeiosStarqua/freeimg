@@ -22,15 +22,15 @@ import {
   sortComments,
   summarizeModeration,
   tallyVotes,
-  type FimgurSocial,
+  type FreeimgSocial,
   type KeyPair,
-} from '@fimgur/protocol'
+} from '@freeimg/protocol'
 import {
-  parseFimgurRoute,
+  parseFreeimgRoute,
   postRef,
   socialMediaContext,
   uploadPublicImage,
-} from '@fimgur/core'
+} from '@freeimg/core'
 import { imageDimensions } from './image.ts'
 
 const AUTHOR_RE = /^[0-9a-f]{64}$/
@@ -72,7 +72,7 @@ export function parsePostRef(input: string, postIdArg?: string): { authorId: str
     const text = String(input || '').trim()
     let route = null
     try {
-      route = parseFimgurRoute(text)
+      route = parseFreeimgRoute(text)
     } catch {}
     if (route?.name === 'post') {
       authorId = route.authorId
@@ -102,7 +102,7 @@ export function parseCommentRef(input: string): { authorId: string; commentId: s
 
 // ---- identity ----
 
-export async function publishIdentityWithUsername(social: FimgurSocial, key: KeyPair, username: string) {
+export async function publishIdentityWithUsername(social: FreeimgSocial, key: KeyPair, username: string) {
   if (!USERNAME_RE.test(username)) throw new Error('Invalid username (use [a-z0-9_.-]{1,32})')
   return social.publishIdentity(key, { username })
 }
@@ -127,7 +127,7 @@ export interface ProfileUpdateInput {
 }
 
 export async function publishProfileUpdate(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   input: ProfileUpdateInput,
 ) {
@@ -197,7 +197,7 @@ export function discoveryParams(index: 'latest' | 'trending' | 'top' | 'tag' | '
 }
 
 export async function publishDiscoveryForPost(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   post: any,
   remove = false,
@@ -233,7 +233,7 @@ export async function publishDiscoveryForPost(
 }
 
 export async function publishPublicFeedForPost(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   post: any,
   remove = false,
@@ -255,7 +255,7 @@ export async function publishPublicFeedForPost(
   })
 }
 
-export async function appendJournalSafe(social: FimgurSocial, key: KeyPair, type: string, target: string) {
+export async function appendJournalSafe(social: FreeimgSocial, key: KeyPair, type: string, target: string) {
   for (const page of [1, 2]) {
     try {
       await social.appendJournal(key, monthSegment(0, page), { type: type as any, target })
@@ -268,7 +268,7 @@ export async function appendJournalSafe(social: FimgurSocial, key: KeyPair, type
 }
 
 export async function createPost(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   input: {
     title?: string
@@ -299,7 +299,7 @@ export async function createPost(
 }
 
 export async function createImagePost(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   fm: any,
   input: {
@@ -332,13 +332,13 @@ export async function createImagePost(
   })
 }
 
-export async function getPost(social: FimgurSocial, ref: string, postId?: string) {
+export async function getPost(social: FreeimgSocial, ref: string, postId?: string) {
   const parsed = parsePostRef(ref, postId)
   return social.readPost(parsed.authorId, parsed.postId)
 }
 
 export async function editPost(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   ref: string,
   changes: Record<string, any>,
@@ -367,7 +367,7 @@ export async function editPost(
   return state
 }
 
-export async function deletePost(social: FimgurSocial, key: KeyPair, ref: string) {
+export async function deletePost(social: FreeimgSocial, key: KeyPair, ref: string) {
   const { authorId, postId } = parsePostRef(ref)
   if (authorId !== key.publicKeyHex) throw new Error('Cannot delete a post owned by another identity')
   const result = await social.deletePost(key, postId)
@@ -384,7 +384,7 @@ export function commentSlot(n: number) {
   return { epoch: 0, shard: '00', segment: String(n).padStart(5, '0') }
 }
 
-export async function readAllComments(social: FimgurSocial, postId: string, pages = 5) {
+export async function readAllComments(social: FreeimgSocial, postId: string, pages = 5) {
   const merged = new Map<string, any>()
   for (let page = 1; page <= pages; page++) {
     let records: any[] = []
@@ -403,13 +403,13 @@ export async function readAllComments(social: FimgurSocial, postId: string, page
   return [...merged.values()]
 }
 
-export async function listComments(social: FimgurSocial, postId: string, order: 'new' | 'old' | 'top' | 'best' = 'old') {
+export async function listComments(social: FreeimgSocial, postId: string, order: 'new' | 'old' | 'top' | 'best' = 'old') {
   const records = await readAllComments(social, postId)
   return sortComments(records, order) as any[]
 }
 
 export async function addCommentAuto(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   postId: string,
   input: { content: string; parentId?: string; attachment?: Record<string, unknown> },
@@ -429,7 +429,7 @@ export async function addCommentAuto(
 }
 
 export async function notifyCommentBestEffort(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   postAuthorId: string,
   postId: string,
@@ -457,7 +457,7 @@ export async function notifyCommentBestEffort(
 }
 
 export async function editCommentAuto(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   postId: string,
   comment: { authorId: string; commentId: string },
@@ -478,7 +478,7 @@ export async function editCommentAuto(
 }
 
 export async function editCommentByRef(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   postRefInput: string,
   commentRef: string,
@@ -504,7 +504,7 @@ export function voteTargetForComment(
 }
 
 export async function castVoteValue(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   postRefInput: string,
   value: -1 | 0 | 1,
@@ -518,7 +518,7 @@ export async function castVoteValue(
 }
 
 export async function readTallyForPost(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   postRefInput: string,
   opts: { commentRef?: string } = {},
 ) {
@@ -529,7 +529,7 @@ export async function readTallyForPost(
   return social.readVoteTally(target)
 }
 
-export async function readOwnVote(social: FimgurSocial, key: KeyPair, targetId: string) {
+export async function readOwnVote(social: FreeimgSocial, key: KeyPair, targetId: string) {
   const records = (await social.readVoteBucket(targetId, key.publicKeyHex)) as any[]
   const mine = records.filter((r) => r.voterId === key.publicKeyHex)
   mine.sort((a, b) => (b.revision ?? 0) - (a.revision ?? 0))
@@ -539,7 +539,7 @@ export async function readOwnVote(social: FimgurSocial, key: KeyPair, targetId: 
 // ---- views ----
 
 export async function recordPostView(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   postRefInput: string,
   opts: { viewedAt?: number; viewId?: string } = {},
 ) {
@@ -549,7 +549,7 @@ export async function recordPostView(
   return social.recordView(viewer, target, { viewedAt: opts.viewedAt, viewId: opts.viewId })
 }
 
-export async function readPostViews(social: FimgurSocial, postRefInput: string) {
+export async function readPostViews(social: FreeimgSocial, postRefInput: string) {
   const { authorId, postId } = parsePostRef(postRefInput)
   return social.readViewCount(voteTargetForPost(authorId, postId))
 }
@@ -557,7 +557,7 @@ export async function readPostViews(social: FimgurSocial, postRefInput: string) 
 // ---- social graph ----
 
 export async function setEdge(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   relation: 'follow' | 'mute' | 'block',
   targetType: 'user' | 'tag',
@@ -577,7 +577,7 @@ export async function setEdge(
 }
 
 export async function readEdgeActive(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   userId: string,
   relation: 'follow' | 'mute' | 'block',
   targetType: 'user' | 'tag',
@@ -591,13 +591,13 @@ export async function readEdgeActive(
 
 // ---- handles ----
 
-export async function claimHandleOp(social: FimgurSocial, key: KeyPair, handle: string) {
+export async function claimHandleOp(social: FreeimgSocial, key: KeyPair, handle: string) {
   if (!HANDLE_RE.test(handle)) throw new Error('Invalid handle (use [a-z0-9_]{3,32})')
   const result = await social.claimHandle(handle, key)
   return result.record as any
 }
 
-export async function resolveHandleQuery(social: FimgurSocial, query: string) {
+export async function resolveHandleQuery(social: FreeimgSocial, query: string) {
   const clean = String(query || '').trim().replace(/^@/, '')
   if (!/^[a-z0-9_]{3,32}(?:~[0-9a-f]{4})?$/.test(clean)) throw new Error('Invalid handle query')
   const name = clean.includes('~') ? clean.slice(0, clean.indexOf('~')) : clean
@@ -613,7 +613,7 @@ export async function resolveHandleQuery(social: FimgurSocial, query: string) {
   }
 }
 
-export async function resolveRecipient(social: FimgurSocial, input: string): Promise<string> {
+export async function resolveRecipient(social: FreeimgSocial, input: string): Promise<string> {
   const ref = String(input || '').trim()
   if (AUTHOR_RE.test(ref)) return ref
   const cleaned = ref.replace(/^@/, '')
@@ -627,7 +627,7 @@ export async function resolveRecipient(social: FimgurSocial, input: string): Pro
 // ---- collections ----
 
 export async function readCollectionPlain(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   owner: string,
   collectionId: string,
@@ -655,7 +655,7 @@ export async function readCollectionPlain(
 }
 
 export async function saveCollectionPlain(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   collectionId: string,
   input: { name: string; description?: string; visibility: 'public' | 'unlisted' | 'private'; entries: any[] },
@@ -683,7 +683,7 @@ export async function saveCollectionPlain(
 }
 
 export async function createCollection(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   input: { name: string; visibility?: 'public' | 'unlisted' | 'private'; id?: string; description?: string },
 ) {
@@ -708,7 +708,7 @@ export async function createCollection(
   return { id, ref: postRef(key.publicKeyHex, id), state }
 }
 
-export async function listCollections(social: FimgurSocial, key: KeyPair, ids: string[]) {
+export async function listCollections(social: FreeimgSocial, key: KeyPair, ids: string[]) {
   const out: any[] = []
   for (const id of [...new Set(ids)]) {
     try {
@@ -729,7 +729,7 @@ export async function listCollections(social: FimgurSocial, key: KeyPair, ids: s
 }
 
 export async function addToCollection(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   collectionId: string,
   postRefInput: string,
@@ -770,7 +770,7 @@ export async function addToCollection(
 }
 
 export async function editCollection(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   collectionId: string,
   changes: { name?: string; description?: string; visibility?: 'public' | 'unlisted' | 'private' },
@@ -802,7 +802,7 @@ export async function editCollection(
 }
 
 export async function toggleBookmark(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   authorId: string,
   postId: string,
@@ -827,7 +827,7 @@ export async function toggleBookmark(
 // ---- notifications ----
 
 export async function sendNotificationBestEffort(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   recipientId: string,
   type: 'comment' | 'reply' | 'mention' | 'follow' | 'message',
@@ -847,7 +847,7 @@ export async function sendNotificationBestEffort(
   return false
 }
 
-export async function readOwnNotifications(social: FimgurSocial, userId: string, months = 6) {
+export async function readOwnNotifications(social: FreeimgSocial, userId: string, months = 6) {
   const seen = new Map<string, any>()
   for (const segment of recentSegments(months)) {
     try {
@@ -861,7 +861,7 @@ export async function readOwnNotifications(social: FimgurSocial, userId: string,
 // ---- private messages ----
 
 export async function sendPrivateMessageBestEffort(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   recipientId: string,
   plaintext: string,
@@ -894,7 +894,7 @@ export async function sendPrivateMessageBestEffort(
 }
 
 export async function readOwnMessages(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   userId: string,
   months = 6,
@@ -932,7 +932,7 @@ export async function readOwnMessages(
 // ---- moderation ----
 
 export async function reportTarget(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   providerId: string,
   targetId: string,
@@ -949,7 +949,7 @@ export async function reportTarget(
 }
 
 export async function labelTarget(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   providerId: string,
   targetId: string,
@@ -961,7 +961,7 @@ export async function labelTarget(
 }
 
 export async function filterTarget(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   providerId: string,
   targetId: string,
@@ -980,7 +980,7 @@ export async function filterTarget(
   })
 }
 
-export async function readModerationSummary(social: FimgurSocial, providerId: string) {
+export async function readModerationSummary(social: FreeimgSocial, providerId: string) {
   if (!AUTHOR_RE.test(providerId)) throw new Error('Invalid provider id')
   const records = (await social.readModeration(providerId)) as any[]
   return { summary: summarizeModeration(records), records }
@@ -989,7 +989,7 @@ export async function readModerationSummary(social: FimgurSocial, providerId: st
 // ---- discovery/search ----
 
 export async function collectDiscovery(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   publishers: string[],
   index: 'latest' | 'trending' | 'top' | 'tag' | 'search' = 'latest',
   bucket = 'all',
@@ -1007,7 +1007,7 @@ export async function collectDiscovery(
 }
 
 export async function searchDiscovery(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   query: string,
   sources: string[],
 ) {
@@ -1040,7 +1040,7 @@ function discoveryEntryFromFeed(record: any) {
 }
 
 export async function collectPublicFeed(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   days = 2,
   now = Date.now(),
 ) {
@@ -1070,7 +1070,7 @@ export interface FeedItem {
 }
 
 export async function verifyEntries(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   entries: any[],
   limit = 36,
   opts: { blocked?: string[]; muted?: string[] } = {},
@@ -1091,7 +1091,7 @@ export async function verifyEntries(
 }
 
 export async function loadFeed(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   publishers: string[],
   index: 'latest' | 'trending' | 'top' | 'tag' | 'search' = 'latest',
   bucket = 'all',
@@ -1103,7 +1103,7 @@ export async function loadFeed(
 }
 
 export async function loadGlobalFeed(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   limit = 36,
   days = 2,
   opts: { blocked?: string[]; muted?: string[] } = {},
@@ -1113,7 +1113,7 @@ export async function loadGlobalFeed(
 }
 
 export async function searchIndexFeed(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   publishers: string[],
   query: string,
   limit = 36,
@@ -1157,7 +1157,7 @@ export async function searchIndexFeed(
 }
 
 export async function searchFeed(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   publishers: string[],
   query: string,
   limit = 36,
@@ -1192,7 +1192,7 @@ export function mergeFeedItems(...lists: FeedItem[][]): FeedItem[] {
   return [...merged.values()]
 }
 
-export function readRecentJournal(social: FimgurSocial, userId: string, months = 3) {
+export function readRecentJournal(social: FreeimgSocial, userId: string, months = 3) {
   const seen = new Map<string, any>()
   const segments = recentSegments(months)
   return (async () => {
@@ -1207,7 +1207,7 @@ export function readRecentJournal(social: FimgurSocial, userId: string, months =
 }
 
 export async function loadAuthorFeed(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   authorId: string,
   limit = 48,
   opts: { blocked?: string[]; muted?: string[] } = {},
@@ -1246,7 +1246,7 @@ export async function loadAuthorFeed(
 }
 
 export async function loadFollowingFeed(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   input: { following: string[]; tags: string[]; publishers: string[]; limit?: number },
   opts: { blocked?: string[]; muted?: string[] } = {},
 ): Promise<FeedItem[]> {
@@ -1262,7 +1262,7 @@ export async function loadFollowingFeed(
 }
 
 export async function moderateFeed(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   items: FeedItem[],
   providers: string[],
 ): Promise<FeedItem[]> {
@@ -1280,12 +1280,12 @@ export async function moderateFeed(
 
 // ---- release registry ----
 
-export async function readReleaseRecord(social: FimgurSocial, protocol: string, authority: string) {
+export async function readReleaseRecord(social: FreeimgSocial, protocol: string, authority: string) {
   return (await social.readRelease(protocol, authority)) as any
 }
 
 export async function publishReleaseRecord(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   key: KeyPair,
   protocol: string,
   input: {

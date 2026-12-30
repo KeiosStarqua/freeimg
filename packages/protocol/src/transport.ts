@@ -1,4 +1,4 @@
-// Contract transports for Fimgur social contracts: in-memory for tests/dev,
+// Contract transports for Freeimg social contracts: in-memory for tests/dev,
 // and the Freenet websocket API for real nodes.
 import { canonicalBytes } from './canonical.ts'
 import {

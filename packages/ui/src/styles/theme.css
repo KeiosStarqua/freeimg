@@ -1,5 +1,5 @@
-/* Fimgur UI theme bridge and component styles.
-   Load after `@fimgur/design-tokens/css` (or use `globals.css`). Self-contained so
+/* Freeimg UI theme bridge and component styles.
+   Load after `@freeimg/design-tokens/css` (or use `globals.css`). Self-contained so
    apps/web can inline it with `?raw` in the Freenet website container.
    All colors resolve through --f-* tokens; never hardcode a palette here. */
 

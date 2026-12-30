@@ -1,17 +1,17 @@
-# FreeMedia v1 — mô hình mối đe dọa và phạm vi bảo vệ (Fimgur)
+# FreeMedia v1 — mô hình mối đe dọa và phạm vi bảo vệ (Freeimg)
 
 ## Người tấn công và điểm tin cậy
 
 - Đọc/ghi/lưu/thay đổi contract state công khai, chạy peer độc hại, replay sự kiện, cắt/gửi object giả, evict dữ liệu, gửi media dị dạng.
 - **Không nằm trong phạm vi bảo mật:** thiết bị/trình duyệt/node Freenet cục bộ, extension độc hại, người nhận cố ý sao chép plaintext sau khi xem ảnh public.
-- Ảnh Fimgur là **public**: ai có reference (`#i=<token>`) đều tải và xem được; reference không phải access control.
+- Ảnh Freeimg là **public**: ai có reference (`#i=<token>`) đều tải và xem được; reference không phải access control.
 
 ## Bảo vệ đạt được
 
 | Mối đe dọa | Cơ chế |
 | --- | --- |
 | Sửa object trên mạng | `ObjectRef` cam kết `code` (blake3 WASM), `params` (42 B: kind/len/SHA-256), `key = blake3(codeHash ‖ params)`. Client xác minh lại key/params/hash/len mỗi lần GET/cache/repair (`verifyObjectState`). |
-| Tráo object giữa các ảnh | Descriptor (v1) chứa `mediaId`, `bindingId`, `conversationId`, `authorId`, `epoch`, `manifest ref`; Fimgur kiểm context cố định `fimgur`/`fimgur`/`epoch 0` và chữ ký binding trong reference. |
+| Tráo object giữa các ảnh | Descriptor (v1) chứa `mediaId`, `bindingId`, `conversationId`, `authorId`, `epoch`, `manifest ref`; Freeimg kiểm context cố định `fimgur`/`fimgur`/`epoch 0` và chữ ký binding trong reference. |
 | Reference private lọt vào link | `encodeShareToken`/`decodeShareToken` từ chối descriptor `mode:'private'`; UI không upload private. |
 | Mất shard/corrupt | Reed-Solomon 8+2 (hoặc tối đa min(2,k)); client chỉ coi shard hợp lệ khi verify ref+salt, dựng lại shard thiếu, verify lại exact state trước khi dùng. Ba mất trên 8+2 báo `INSUFFICIENT_SHARDS`. |
 | Manifest mất | Báo `MANIFEST_UNAVAILABLE`; chỉ khôi phục khi còn bản exact (cache local/custodian/backup). Không bịa metadata. |

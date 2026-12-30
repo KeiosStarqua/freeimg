@@ -6,7 +6,7 @@ import { blake3 } from '@noble/hashes/blake3.js'
 import {
   bytesToHex,
   CAPS,
-  FimgurSocial,
+  FreeimgSocial,
   FreenetSocialTransport,
   MemorySocialTransport,
   ProtocolError,
@@ -72,12 +72,12 @@ test('canonical JSON, params and contracts hash vectors match expectations', () 
   assert.throws(() => canonicalJson({ a: Number.MAX_SAFE_INTEGER + 1 }), ProtocolError)
   assert.equal(SOCIAL_WASM_CODE_HASH_HEX.length, 64)
   const wasm = readFileSync(
-    fileURLToPath(new URL('../../packages/contract-artifacts/dist/fimgur-social-object.wasm', import.meta.url)),
+    fileURLToPath(new URL('../../packages/contract-artifacts/dist/freeimg-social-object.wasm', import.meta.url)),
   )
   assert.equal(bytesToHex(blake3(wasm)), SOCIAL_WASM_CODE_HASH_HEX)
   assert.ok(wasm.length > 0)
   const viewWasm = readFileSync(
-    fileURLToPath(new URL('../../packages/contract-artifacts/dist/fimgur-view-object.wasm', import.meta.url)),
+    fileURLToPath(new URL('../../packages/contract-artifacts/dist/freeimg-view-object.wasm', import.meta.url)),
   )
   assert.equal(bytesToHex(blake3(viewWasm)), VIEW_WASM_CODE_HASH_HEX)
   assert.ok(viewWasm.length > 0)
@@ -96,7 +96,7 @@ test('canonical JSON, params and contracts hash vectors match expectations', () 
 
 test('identity contract handles device grants and revision merges', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const root = keys('identity-root')
   const device = keys('identity-device')
   const grant = makeDeviceGrant(root.secretKey, root.publicKeyHex, device.publicKeyHex)
@@ -194,7 +194,7 @@ test('identity contract handles device grants and revision merges', async () => 
 
 test('post contract stores ordered media references and rejects tampering', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const alice = keys('post-alice')
   const ref = (binding: string) => ({ kind: 'media', v: 1, binding, descriptor: 'AA' })
   const published = await social.publishPost(alice, {
@@ -252,7 +252,7 @@ test('new post publish goes straight to transport put without a pre-read', async
       return base.update(params, state)
     },
   }
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const alice = keys('fast-post')
   await social.publishPost(alice, {
     title: 'Fast',
@@ -364,7 +364,7 @@ test('social writes do not read contracts just to write them', async () => {
       return base.update(params, state)
     },
   }
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const alice = keys('write-no-get')
   await social.publishIdentity(alice, { username: 'alice' })
   await social.addComment(alice, 'post-a', { commentId: 'c1', content: 'hi' })
@@ -382,7 +382,7 @@ test('social writes do not read contracts just to write them', async () => {
 
 test('comments use CRDT record logs, replies and tombstones', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const alice = keys('comment-alice')
   const bob = keys('comment-bob')
   const slot = { epoch: 0, shard: '00', segment: '2026-12/00001' }
@@ -420,7 +420,7 @@ async function buildCommentRecordForTest(_social: any, _params: Uint8Array, _key
 
 test('comment pages enforce the 512 KiB cap without dropping records', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const alice = keys('cap-alice')
   const slot = { epoch: 0, shard: '00', segment: '2026-12/00001' }
   const attachment = {
@@ -449,7 +449,7 @@ test('comment pages enforce the 512 KiB cap without dropping records', async () 
 
 test('votes are signed per voter, sharded and LWW by revision', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const voters = Array.from({ length: 6 }, (_, i) => keys('voter-' + i))
   const results = []
   for (const voter of voters) {
@@ -498,7 +498,7 @@ test('votes are signed per voter, sharded and LWW by revision', async () => {
 
 test('views are anonymous signed receipts, sharded and deduped by viewId', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const author = keys('view-author')
   const postId = `${author.publicKeyHex}:7AbC9dE`
   const viewerA = generateKeyPair()
@@ -544,7 +544,7 @@ test('views are anonymous signed receipts, sharded and deduped by viewId', async
 
 test('journal, handle registry and social graph records', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const alice = keys('journal-alice')
   const bob = keys('journal-bob')
   const seg = '2026-12/00001'
@@ -611,7 +611,7 @@ test('journal, handle registry and social graph records', async () => {
 
 test('collections support public entries and encrypted private payloads', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const alice = keys('collection-alice')
   await social.publishCollection(alice, 'faves', {
     name: 'Favorites',
@@ -676,7 +676,7 @@ test('collections support public entries and encrypted private payloads', async 
 
 test('notifications, encrypted private inbox, moderation and release registry', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const alice = keys('inbox-alice')
   const bob = keys('inbox-bob')
   const mod = keys('moderator')
@@ -788,7 +788,7 @@ test('notifications, encrypted private inbox, moderation and release registry', 
 
 test('discovery index and trend score helper', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const alice = keys('discovery-alice')
   const indexer = keys('discovery-indexer')
   const bucket = '2026-12-30'
@@ -833,7 +833,7 @@ test('discovery index and trend score helper', async () => {
 
 test('global public feed is multi-writer, day/shard scoped and LWW with tombstones', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const alice = keys('feed-alice')
   const shard = publicFeedShard(alice.publicKeyHex)
   assert.ok(publicFeedShards().includes(shard))

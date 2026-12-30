@@ -1,4 +1,4 @@
-// Contract parameters, limits and ID helpers for the Fimgur social protocol.
+// Contract parameters, limits and ID helpers for the Freeimg social protocol.
 import { canonicalBytes, parseCanonicalJson } from './canonical.ts'
 import { PREKEY_BUNDLE_SIG_DOMAIN, b64uEncode, randomBytes, shardFor } from './crypto.ts'
 import { ProtocolError } from './errors.ts'
@@ -152,7 +152,7 @@ export function parseParams(raw: Uint8Array): DecodedParams {
   })
   const tag = parts[0]
   const kind = TAG_TO_KIND[tag]
-  if (!kind) throw new ProtocolError('UNSUPPORTED', 'Unknown Fimgur contract kind')
+  if (!kind) throw new ProtocolError('UNSUPPORTED', 'Unknown Freeimg contract kind')
   const args = parts.slice(1)
   if (!checkArgs(kind, args)) throw new ProtocolError('INVALID', 'Malformed contract parameters')
   return { kind, tag, args, raw }

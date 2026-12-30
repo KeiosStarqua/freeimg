@@ -1,9 +1,9 @@
 // Local-only encrypted record of messages sent from this browser. Only the
 // identity key can open it; nothing is published beyond the normal inbox record.
-import { openPrivateCollection, sealPrivateCollection, type KeyPair } from '@fimgur/protocol'
+import { openPrivateCollection, sealPrivateCollection, type KeyPair } from '@freeimg/protocol'
 import type { PrivateMessageRecord } from './types.ts'
 
-const KEY_PREFIX = 'fimgur.outbox.v1:'
+const KEY_PREFIX = 'freeimg.outbox.v1:'
 const MAX_ENTRIES = 200
 
 export interface SentMessage {

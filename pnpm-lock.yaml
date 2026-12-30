@@ -200,40 +200,40 @@ importers:
 
   apps/cli:
     dependencies:
-      '@fimgur/core':
+      '@freeimg/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@fimgur/media':
+      '@freeimg/media':
         specifier: workspace:*
         version: link:../../packages/media
-      '@fimgur/protocol':
+      '@freeimg/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
 
   apps/indexer:
     dependencies:
-      '@fimgur/protocol':
+      '@freeimg/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
 
   apps/web:
     dependencies:
-      '@fimgur/contract-artifacts':
+      '@freeimg/contract-artifacts':
         specifier: workspace:*
         version: link:../../packages/contract-artifacts
-      '@fimgur/core':
+      '@freeimg/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@fimgur/design-tokens':
+      '@freeimg/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens
-      '@fimgur/media':
+      '@freeimg/media':
         specifier: workspace:*
         version: link:../../packages/media
-      '@fimgur/protocol':
+      '@freeimg/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      '@fimgur/ui':
+      '@freeimg/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       '@phosphor-icons/react':
@@ -275,7 +275,7 @@ importers:
 
   packages/core:
     dependencies:
-      '@fimgur/media':
+      '@freeimg/media':
         specifier: workspace:*
         version: link:../media
 
@@ -313,7 +313,7 @@ importers:
 
   packages/ui:
     dependencies:
-      '@fimgur/design-tokens':
+      '@freeimg/design-tokens':
         specifier: workspace:*
         version: link:../design-tokens
       '@phosphor-icons/react':
@@ -347,13 +347,13 @@ importers:
 
   tools/dev-server:
     dependencies:
-      '@fimgur/contract-artifacts':
+      '@freeimg/contract-artifacts':
         specifier: workspace:*
         version: link:../../packages/contract-artifacts
-      '@fimgur/media':
+      '@freeimg/media':
         specifier: workspace:*
         version: link:../../packages/media
-      '@fimgur/protocol':
+      '@freeimg/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
 

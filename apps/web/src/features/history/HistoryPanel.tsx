@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FIMGUR_CONTEXT, decodeShareToken, imageId, postRef, socialMediaContext } from '@fimgur/core'
+import { FREEIMG_CONTEXT, decodeShareToken, imageId, postRef, socialMediaContext } from '@freeimg/core'
 import { ArrowsClockwise, ImageBroken, Images } from '@phosphor-icons/react'
 import { mediaClient } from '../media/client.ts'
 import { statusFromError, type NetworkEvidence } from '../network/status.ts'
 import { CopyButton, EmptyState, StatusBadge } from '../ui/components.tsx'
 
-const HISTORY_KEY = 'fimgur.history.v1'
+const HISTORY_KEY = 'freeimg.history.v1'
 const MAX_CONCURRENT = 3
 
 export type HistoryItem = {
@@ -86,7 +86,7 @@ export function HistoryPanel({
         try {
           const reference = decodeShareToken(token)
           const item = loadHistory().find((x) => x.token === token)
-          const context = item?.authorId ? socialMediaContext(item.authorId) : FIMGUR_CONTEXT
+          const context = item?.authorId ? socialMediaContext(item.authorId) : FREEIMG_CONTEXT
           const thumb = await mediaClient().thumbnail(reference, context, undefined)
           if (!alive.current) return
           if (thumb) {

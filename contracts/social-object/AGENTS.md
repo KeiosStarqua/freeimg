@@ -2,11 +2,11 @@
 
 ## Purpose
 
-Một Freenet WASM contract dùng chung cho toàn bộ Fimgur social protocol
+Một Freenet WASM contract dùng chung cho toàn bộ Freeimg social protocol
 (identity, handle, post, journal, comment, vote, collection, social graph,
 discovery, notification, private inbox, moderation, release registry). Loại
 contract được chọn bằng phần tử đầu của params canonical JSON
-(`"fimgur.<kind>.v1"`).
+(`"freeimg.<kind>.v1"`).
 
 ## Ownership
 
@@ -40,7 +40,7 @@ contract được chọn bằng phần tử đầu của params canonical JSON
   test Rust (canonical, signed post, vote, comments, identity/device grant,
   private collection shape).
 - Artifact build bởi `bash tools/scripts/contract.sh` (pueue group `rust`),
-  ghi ra `packages/contract-artifacts/dist/fimgur-social-object.wasm`.
+  ghi ra `packages/contract-artifacts/dist/freeimg-social-object.wasm`.
 
 ## Local Contracts
 
@@ -58,7 +58,7 @@ contract được chọn bằng phần tử đầu của params canonical JSON
 - Artifact hash hiện tại: `b1877167b44e0854767e510937ca705269bb3d58ef843ed6873ed3c00daaec5f`,
   khớp `SOCIAL_WASM_CODE_HASH_HEX` trong `packages/protocol/src/params.ts` và
   `packages/contract-artifacts/artifacts.json`. Đổi source release phải build
-  lại, cập nhật hash ở cả hai nơi và `docs/fimgur-protocol/`.
+  lại, cập nhật hash ở cả hai nơi và `docs/freeimg-protocol/`.
 - Không sửa tay artifact.
 - View receipt (`fimgur.view.v1`) nằm ở contract riêng `contracts/view-object` (WASM hash riêng) để giữ nguyên hash social; không thêm kind `view` vào WASM này.
 

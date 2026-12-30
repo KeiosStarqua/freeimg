@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  FimgurSocial,
+  FreeimgSocial,
   MemorySocialTransport,
   bytesToHex,
   keyPairFromSeed,
@@ -75,7 +75,7 @@ function pngBytes(width: number, height: number) {
 
 function setup() {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const fm = new FreeMedia({
     transport: new MemoryMediaTransport(),
     retryAttempts: 1,
@@ -292,7 +292,7 @@ test('release registry publishes, reads and resolves migration chains', async ()
 })
 
 test('vault encryption matches web envelope and key file v2 round-trips devices', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'fimgur-cli-vault-'))
+  const dir = mkdtempSync(join(tmpdir(), 'freeimg-cli-vault-'))
   try {
     const k = key('vault-key')
     const payload: VaultPayload = {
@@ -336,7 +336,7 @@ test('vault encryption matches web envelope and key file v2 round-trips devices'
 })
 
 test('local outbox stores sent messages encrypted and readable with the owner key', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'fimgur-cli-outbox-'))
+  const dir = mkdtempSync(join(tmpdir(), 'freeimg-cli-outbox-'))
   try {
     const owner = key('outbox-owner')
     const file = join(dir, 'identity.json')
@@ -356,12 +356,12 @@ test('local outbox stores sent messages encrypted and readable with the owner ke
 })
 
 test('local CLI state stores following/publishers/moderators lists and known publishers', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'fimgur-cli-state-'))
-  const oldConfig = process.env.FIMGUR_CONFIG_DIR
-  const oldState = process.env.FIMGUR_STATE_FILE
+  const dir = mkdtempSync(join(tmpdir(), 'freeimg-cli-state-'))
+  const oldConfig = process.env.FREEIMG_CONFIG_DIR
+  const oldState = process.env.FREEIMG_STATE_FILE
   try {
-    process.env.FIMGUR_CONFIG_DIR = dir
-    delete process.env.FIMGUR_STATE_FILE
+    process.env.FREEIMG_CONFIG_DIR = dir
+    delete process.env.FREEIMG_STATE_FILE
     const alice = 'a'.repeat(64)
     const bob = 'b'.repeat(64)
     const own = 'c'.repeat(64)
@@ -375,10 +375,10 @@ test('local CLI state stores following/publishers/moderators lists and known pub
     await setLocalListItem('blocked', alice, false)
     assert.deepEqual(await loadLocalList('blocked'), [])
   } finally {
-    if (oldConfig === undefined) delete process.env.FIMGUR_CONFIG_DIR
-    else process.env.FIMGUR_CONFIG_DIR = oldConfig
-    if (oldState === undefined) delete process.env.FIMGUR_STATE_FILE
-    else process.env.FIMGUR_STATE_FILE = oldState
+    if (oldConfig === undefined) delete process.env.FREEIMG_CONFIG_DIR
+    else process.env.FREEIMG_CONFIG_DIR = oldConfig
+    if (oldState === undefined) delete process.env.FREEIMG_STATE_FILE
+    else process.env.FREEIMG_STATE_FILE = oldState
     rmSync(dir, { recursive: true, force: true })
   }
 })

@@ -8,11 +8,11 @@ web
 
 ## Users
 
-People who want to share and view images on Freenet without a central host or CDN. They run a local Freenet node (loopback dev server) or open the Fimgur website container published on Freenet.
+People who want to share and view images on Freenet without a central host or CDN. They run a local Freenet node (loopback dev server) or open the Freeimg website container published on Freenet.
 
 ## Product Purpose
 
-Upload, verify, view, download, and share public images stored as immutable FreeMedia v1 objects on Freenet, and publish/search/interact with them through Fimgur Social Protocol v1 contracts: signed identities, posts, comments, votes, collections/bookmarks, follows, notifications, private messages, moderation and release registry. Success means a share link resolves to a verified post/image and truthful availability, and every social action is a signed contract record the user can inspect.
+Upload, verify, view, download, and share public images stored as immutable FreeMedia v1 objects on Freenet, and publish/search/interact with them through Freeimg Social Protocol v1 contracts: signed identities, posts, comments, votes, collections/bookmarks, follows, notifications, private messages, moderation and release registry. Success means a share link resolves to a verified post/image and truthful availability, and every social action is a signed contract record the user can inspect.
 
 ## Positioning
 
@@ -39,9 +39,9 @@ Two confirmed run modes: `http://127.0.0.1:8789` loopback bridge to a local node
 
 ## Evidence on Hand
 
-- `Fimgur-Design-System-v1.md` and `Fimgur-Design-Tokens.css` at repo root.
+- `Freeimg-Design-System-v1.md` and `Freeimg-Design-Tokens.css` at repo root.
 - `packages/design-tokens/` DTCG token source and generated `tokens.css` / `src/tokens.ts`.
-- `README.md`, `AGENTS.md`, `apps/web/AGENTS.md`, `packages/core/src/index.ts`, `packages/protocol/`, `docs/fimgur-protocol/Fimgur-Protocol-v1.md`.
+- `README.md`, `AGENTS.md`, `apps/web/AGENTS.md`, `packages/core/src/index.ts`, `packages/protocol/`, `docs/freeimg-protocol/Freeimg-Protocol-v1.md`.
 
 ## Product Principles
 

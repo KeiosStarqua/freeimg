@@ -114,7 +114,7 @@ test('T01/T02: object params, derived key and verification', () => {
 })
 
 test('T24: committed media wasm artifact hash matches allowlist', () => {
-  const wasm = readFileSync(fileURLToPath(new URL('../../packages/contract-artifacts/dist/fimgur-media-object.wasm', import.meta.url)))
+  const wasm = readFileSync(fileURLToPath(new URL('../../packages/contract-artifacts/dist/freeimg-media-object.wasm', import.meta.url)))
   assert.equal(bytesToHex(blake3(wasm)), WASM_CODE_HASH_HEX)
   assert.equal(bytesToHex(WASM_CODE_HASH), WASM_CODE_HASH_HEX)
   assert.ok(wasm.length > 0)

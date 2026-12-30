@@ -1,5 +1,5 @@
 {
-  "name": "@fimgur/web",
+  "name": "@freeimg/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,12 +10,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fimgur/contract-artifacts": "workspace:*",
-    "@fimgur/core": "workspace:*",
-    "@fimgur/design-tokens": "workspace:*",
-    "@fimgur/media": "workspace:*",
-    "@fimgur/protocol": "workspace:*",
-    "@fimgur/ui": "workspace:*",
+    "@freeimg/contract-artifacts": "workspace:*",
+    "@freeimg/core": "workspace:*",
+    "@freeimg/design-tokens": "workspace:*",
+    "@freeimg/media": "workspace:*",
+    "@freeimg/protocol": "workspace:*",
+    "@freeimg/ui": "workspace:*",
     "@phosphor-icons/react": "2.1.10",
     "@tanstack/react-router": "1.172.1",
     "@tanstack/react-start": "1.170.3",

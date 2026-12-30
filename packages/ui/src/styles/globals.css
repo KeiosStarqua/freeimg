@@ -1,3 +1,3 @@
-/* Standalone entry for @fimgur/ui: tokens + component styles. */
-@import "@fimgur/design-tokens/css";
+/* Standalone entry for @freeimg/ui: tokens + component styles. */
+@import "@freeimg/design-tokens/css";
 @import "./theme.css";

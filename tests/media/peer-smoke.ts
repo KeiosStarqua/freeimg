@@ -20,8 +20,8 @@ import {
 } from '../../packages/media/src/index.ts'
 
 const port = Number(process.env.TEST_MEDIA_PEER_PORT || 18990)
-const dir = mkdtempSync(join(tmpdir(), 'fimgur-media-peer-'))
-const wasm = new Uint8Array(readFileSync(fileURLToPath(new URL('../../packages/contract-artifacts/dist/fimgur-media-object.wasm', import.meta.url))))
+const dir = mkdtempSync(join(tmpdir(), 'freeimg-media-peer-'))
+const wasm = new Uint8Array(readFileSync(fileURLToPath(new URL('../../packages/contract-artifacts/dist/freeimg-media-object.wasm', import.meta.url))))
 let node
 try {
   node = await peer(dir, port)
@@ -99,7 +99,7 @@ try {
     if (!(e instanceof MediaError)) throw e
   }
   console.log('✓ context binding enforced')
-  // Fimgur public image flow over the same peer.
+  // Freeimg public image flow over the same peer.
   const fctx = { mode: 'public', conversationId: 'fimgur', authorId: 'fimgur', epoch: 0 }
   const img = new Uint8Array(100_000)
   for (let i = 0; i < img.length; i++) img[i] = (i * 17 + 3) & 0xff
@@ -120,7 +120,7 @@ try {
   if (bytesToHex(out2.bytes) !== bytesToHex(img)) throw Error('public image roundtrip mismatch')
   const thumb2 = await fmC.thumbnail(ref2, fctx)
   if (thumb2.bytes.length !== 500) throw Error('public thumbnail mismatch')
-  console.log('✓ Fimgur public image roundtrip verified over real peer', job2.objectCount, 'objects')
+  console.log('✓ Freeimg public image roundtrip verified over real peer', job2.objectCount, 'objects')
 } finally {
   node?.kill()
   rmSync(dir, { recursive: true, force: true })

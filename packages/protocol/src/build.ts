@@ -1,4 +1,4 @@
-// Signed state and record builders for every Fimgur social contract kind.
+// Signed state and record builders for every Freeimg social contract kind.
 import { canonicalBytes, hasOwn } from './canonical.ts'
 import {
   PREKEY_BUNDLE_MESSAGE_ID,

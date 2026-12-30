@@ -1,4 +1,4 @@
-//! Fimgur user-vault delegate. The website runs in an opaque iframe with no
+//! Freeimg user-vault delegate. The website runs in an opaque iframe with no
 //! Web Storage, so the encrypted identity-vault blob is kept in the node's
 //! secret store instead, one slot per calling web app contract
 //! (`MessageOrigin::WebApp`). All input is untrusted.

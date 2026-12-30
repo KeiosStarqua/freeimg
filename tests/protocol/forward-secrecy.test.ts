@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  FimgurSocial,
+  FreeimgSocial,
   MemoryPrekeyStore,
   MemorySocialTransport,
   PREKEY_BUNDLE_MESSAGE_ID,
@@ -34,7 +34,7 @@ function envelopeOf(ciphertext: string): any {
 
 test('prekey bundles are signed, reusable, versioned and recover from lost local keys', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const bob = keys('fs-bundle-bob')
   const store = new MemoryPrekeyStore()
 
@@ -79,7 +79,7 @@ test('prekey bundles are signed, reusable, versioned and recover from lost local
 
 test('forward-secret v2 messages decrypt once, consume the one-time prekey and rotate bundle', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const alice = keys('fs-alice')
   const bob = keys('fs-bob')
   const storeB = new MemoryPrekeyStore()
@@ -231,7 +231,7 @@ test('bundle with no OTK still works via SPK and does not consume store entries'
 
 test('tampered prekey bundles and wrong-owner bundles are rejected', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const alice = keys('fs-tamper-alice')
   const bob = keys('fs-tamper-bob')
   const store = new MemoryPrekeyStore()
@@ -281,7 +281,7 @@ test('tampered prekey bundles and wrong-owner bundles are rejected', async () =>
 
 test('missing prekey bundle falls back to legacy v1 messages', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const alice = keys('fs-fallback-alice')
   const carol = keys('fs-fallback-carol')
   assert.equal(await social.readPrekeyBundle(carol.publicKeyHex), null)

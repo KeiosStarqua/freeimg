@@ -1,4 +1,4 @@
-// Multi-peer / multi-connection stress and verification for the Fimgur Social
+// Multi-peer / multi-connection stress and verification for the Freeimg Social
 // Protocol against real isolated local Freenet peers.
 //
 // Usage: node tests/protocol/stress.ts
@@ -13,7 +13,7 @@ import { blake3 } from '@noble/hashes/blake3.js'
 import { peer } from '../../tools/lab/peer.ts'
 import {
   CAPS,
-  FimgurSocial,
+  FreeimgSocial,
   FreenetSocialTransport,
   ProtocolError,
   SOCIAL_WASM_CODE_HASH,
@@ -51,7 +51,7 @@ const PORT_B = Number(process.env.STRESS_PEER_B_PORT || 18994)
 const wasm = new Uint8Array(
   readFileSync(
     fileURLToPath(
-      new URL('../../packages/contract-artifacts/dist/fimgur-social-object.wasm', import.meta.url),
+      new URL('../../packages/contract-artifacts/dist/freeimg-social-object.wasm', import.meta.url),
     ),
   ),
 )
@@ -174,7 +174,7 @@ function noteSize(kind: keyof typeof CAPS, bytes: number, label: string) {
   return bytes
 }
 async function measure(
-  social: FimgurSocial,
+  social: FreeimgSocial,
   params: Uint8Array,
   kind: keyof typeof CAPS,
   label: string,
@@ -210,8 +210,8 @@ function withDeadline<T>(promise: Promise<T>, ms: number): Promise<{ deadline: t
   })
 }
 
-const dirA = mkdtempSync(join(tmpdir(), 'fimgur-stress-peer-a-'))
-const dirB = mkdtempSync(join(tmpdir(), 'fimgur-stress-peer-b-'))
+const dirA = mkdtempSync(join(tmpdir(), 'freeimg-stress-peer-a-'))
+const dirB = mkdtempSync(join(tmpdir(), 'freeimg-stress-peer-b-'))
 let nodeA: any
 let nodeB: any
 let cleaned = false
@@ -286,8 +286,8 @@ try {
     makeTransport('A', PORT_A, 5000),
   ]
   const txB = [makeTransport('B', PORT_B, 3000)]
-  const socialsA = txA.map((tx) => new FimgurSocial(tx))
-  const socialsB = txB.map((tx) => new FimgurSocial(tx))
+  const socialsA = txA.map((tx) => new FreeimgSocial(tx))
+  const socialsB = txB.map((tx) => new FreeimgSocial(tx))
   const cliA = socialsA[0]
   const cliA2 = socialsA[1]
   const cliA3 = socialsA[2]

@@ -3,7 +3,7 @@
 // opaque website iframe) and written in the background without blocking UI.
 import {
   DEFAULT_VIEW_DEDUPE_MS,
-  FimgurSocial,
+  FreeimgSocial,
   ProtocolError,
   b64uDecode,
   b64uEncode,
@@ -12,7 +12,7 @@ import {
   paramsFor,
   randomId,
   viewShard,
-} from '@fimgur/protocol'
+} from '@freeimg/protocol'
 import {
   backgroundSocialClient,
   createSocialTransport,
@@ -20,8 +20,8 @@ import {
 
 export const VIEW_DEDUPE_MS = DEFAULT_VIEW_DEDUPE_MS
 
-const VIEWED_KEY = 'fimgur.viewed.v1'
-const PENDING_VIEWS_KEY = 'fimgur.pending.views.v1'
+const VIEWED_KEY = 'freeimg.viewed.v1'
+const PENDING_VIEWS_KEY = 'freeimg.pending.views.v1'
 const MAX_VIEW_SEGMENTS = 8
 const MAX_PENDING_VIEWS = 32
 const VIEWED_KEEP_MS = 7 * 24 * 60 * 60 * 1000
@@ -232,13 +232,13 @@ export function recordPostView(target: string, dedupeMs = VIEW_DEDUPE_MS): boole
   return true
 }
 
-let viewCountClient: FimgurSocial | null = null
+let viewCountClient: FreeimgSocial | null = null
 
 /** Reads the view tally on a dedicated transport so post loading never stalls. */
 export async function fetchViewCount(target: string): Promise<number | null> {
   try {
     if (!viewCountClient) {
-      viewCountClient = new FimgurSocial(createSocialTransport(VIEW_READ_TIMEOUT_MS))
+      viewCountClient = new FreeimgSocial(createSocialTransport(VIEW_READ_TIMEOUT_MS))
     }
     const { count } = await viewCountClient.readViewCount(target)
     return typeof count === 'number' ? count : null

@@ -1,6 +1,6 @@
 import type { DesignTokens, ThemeName } from './tokens.ts';
 
-// Renders the framework-free semantic CSS consumed by Fimgur from the compiled DTCG tokens.
+// Renders the framework-free semantic CSS consumed by Freeimg from the compiled DTCG tokens.
 const PREFIX = '--f-';
 
 const PRIMITIVE_GROUPS: readonly [string, string][] = [
@@ -54,7 +54,7 @@ const themeDeclarations = (
 
 export function renderTokensCss(tokens: DesignTokens): string {
   const lines: string[] = [
-    '/* Fimgur Design System v1.0 — semantic tokens; no framework required. */',
+    '/* Freeimg Design System v1.0 — semantic tokens; no framework required. */',
     ':root, [data-theme="dark"] {',
     ...themeDeclarations('dark', tokens, true),
     '}',
@@ -80,8 +80,8 @@ export function renderTokensCss(tokens: DesignTokens): string {
     ),
     '  }',
     '}',
-    `.fimgur :focus-visible { outline: 2px solid var(${PREFIX}focus); outline-offset: 3px; }`,
-    `.fimgur { color: var(${PREFIX}text); background: var(${PREFIX}bg-canvas); font-family: var(${PREFIX}font-sans); }`,
+    `.freeimg :focus-visible { outline: 2px solid var(${PREFIX}focus); outline-offset: 3px; }`,
+    `.freeimg { color: var(${PREFIX}text); background: var(${PREFIX}bg-canvas); font-family: var(${PREFIX}font-sans); }`,
     '',
   ];
   return lines.join('\n');

@@ -1,5 +1,5 @@
 import { readFile, stat } from 'node:fs/promises'
-import { decodeShareToken, parseFimgurRoute, parseShareInput } from '@fimgur/core'
+import { decodeShareToken, parseFreeimgRoute, parseShareInput } from '@freeimg/core'
 
 export async function loadReferenceInput(input: string): Promise<Record<string, unknown>> {
   const text = String(input || '').trim()
@@ -10,7 +10,7 @@ export async function loadReferenceInput(input: string): Promise<Record<string, 
   }
   let route = null
   try {
-    route = parseFimgurRoute(text)
+    route = parseFreeimgRoute(text)
   } catch {}
   if (route?.name === 'media') return decodeShareToken(route.token)
   return parseShareInput(text)

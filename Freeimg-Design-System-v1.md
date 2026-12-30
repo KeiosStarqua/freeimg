@@ -1,4 +1,4 @@
-# Fimgur Design System v1.0
+# Freeimg Design System v1.0
 **Status:** Proposed · December 2026  
 **Tagline:** Share freely. Discover endlessly.  
 **Product:** Decentralized image hosting, albums and community discovery powered by Freenet.
@@ -129,4 +129,4 @@ P1: albums, local collection, tags/search when supported, accessibility and visu
 P2: reactions/comments/community discovery, moderation controls and richer network diagnostics, contingent on protocol design.
 
 ## Validation status
-This is a proposed design specification, not an implemented Fimgur UI. Imgur's linked page exposed only a JavaScript requirement in the available web lookup; no current interface audit was performed. The supplied palette was selected independently. Verify full component contrast, interactions and network status mapping in the actual implementation.
+This is a proposed design specification, not an implemented Freeimg UI. Imgur's linked page exposed only a JavaScript requirement in the available web lookup; no current interface audit was performed. The supplied palette was selected independently. Verify full component contrast, interactions and network status mapping in the actual implementation.

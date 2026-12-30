@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  FimgurSocial,
+  FreeimgSocial,
   MemorySocialTransport,
   bytesToHex,
   journalSegment,
@@ -68,7 +68,7 @@ function pngBytes(width: number, height: number) {
 
 function setup() {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const fm = new FreeMedia({
     transport: new MemoryMediaTransport(),
     retryAttempts: 1,
@@ -94,7 +94,7 @@ test('image dimension parser reads PNG headers and fails clearly on unknown data
 })
 
 test('key file helpers store seed mode 0600 and import hex/base64url seeds', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'fimgur-cli-key-'))
+  const dir = mkdtempSync(join(tmpdir(), 'freeimg-cli-key-'))
   try {
     const file = join(dir, 'identity.json')
     const generated = generateIdentityKey()

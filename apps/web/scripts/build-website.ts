@@ -4,7 +4,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Builds the Freenet website container: Vite (FIMGUR_WEBSITE=1) -> one
+// Builds the Freenet website container: Vite (FREEIMG_WEBSITE=1) -> one
 // self-contained apps/web/dist-website/index.html for `fdev website update`.
 const web = fileURLToPath(new URL('..', import.meta.url))
 const container = join(web, 'dist-container')
@@ -18,7 +18,7 @@ const run = (cmd: string, args: string[], opts: import('node:child_process').Spa
     child.on('exit', (code) => (code === 0 ? done() : fail(new Error(`${cmd} ${args.join(' ')} exited with ${code}`))))
   })
 
-await run('pnpm', ['exec', 'vite', 'build'], { cwd: web, env: { ...process.env, FIMGUR_WEBSITE: '1' } })
+await run('pnpm', ['exec', 'vite', 'build'], { cwd: web, env: { ...process.env, FREEIMG_WEBSITE: '1' } })
 
 let html: string
 try {

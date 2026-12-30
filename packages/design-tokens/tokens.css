@@ -1,4 +1,4 @@
-/* Fimgur Design System v1.0 — semantic tokens; no framework required. */
+/* Freeimg Design System v1.0 — semantic tokens; no framework required. */
 :root, [data-theme="dark"] {
   color-scheme: dark;
   --f-bg-canvas: #0D1017;
@@ -133,5 +133,5 @@
     --f-duration-pulse: 0ms;
   }
 }
-.fimgur :focus-visible { outline: 2px solid var(--f-focus); outline-offset: 3px; }
-.fimgur { color: var(--f-text); background: var(--f-bg-canvas); font-family: var(--f-font-sans); }
+.freeimg :focus-visible { outline: 2px solid var(--f-focus); outline-offset: 3px; }
+.freeimg { color: var(--f-text); background: var(--f-bg-canvas); font-family: var(--f-font-sans); }

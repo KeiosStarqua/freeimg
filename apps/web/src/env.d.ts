@@ -2,4 +2,4 @@ declare module '*.wasm' {
   const bytes: Uint8Array
   export default bytes
 }
-declare const __FIMGUR_WEBSITE__: boolean
+declare const __FREEIMG_WEBSITE__: boolean

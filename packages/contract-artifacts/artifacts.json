@@ -1,27 +1,27 @@
 {
   "schema": 1,
   "mediaObject": {
-    "artifact": "dist/fimgur-media-object.wasm",
+    "artifact": "dist/freeimg-media-object.wasm",
     "blake3": "0ec077312ec9305646932a55485299c5b26efa7c966ff2d29779eacd6d276f7b",
     "protocol": "FMOB v1",
     "crate": "fimgur-media-object"
   },
   "socialObject": {
-    "artifact": "dist/fimgur-social-object.wasm",
+    "artifact": "dist/freeimg-social-object.wasm",
     "blake3": "b1877167b44e0854767e510937ca705269bb3d58ef843ed6873ed3c00daaec5f",
-    "protocol": "Fimgur Social Object v1",
+    "protocol": "Freeimg Social Object v1",
     "crate": "fimgur-social-object"
   },
   "userVault": {
-    "artifact": "dist/fimgur-user-vault.wasm",
+    "artifact": "dist/freeimg-user-vault.wasm",
     "blake3": "2b4dd456ae0330f2740eaf628bc3faf7b657fa48921a2816775db95e0ebb1de4",
-    "protocol": "Fimgur User Vault Delegate v1",
+    "protocol": "Freeimg User Vault Delegate v1",
     "crate": "fimgur-user-vault"
   },
   "viewObject": {
-    "artifact": "dist/fimgur-view-object.wasm",
+    "artifact": "dist/freeimg-view-object.wasm",
     "blake3": "f70091f7236a7e092eec73f983a2da4df5eac8c9d97b91c40f33c3872473c5ff",
-    "protocol": "Fimgur View Object v1",
+    "protocol": "Freeimg View Object v1",
     "crate": "fimgur-view-object"
   }
 }

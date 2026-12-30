@@ -1,17 +1,17 @@
 {
-  "name": "@fimgur/cli",
+  "name": "@freeimg/cli",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "bin": {
-    "fimgur": "./src/index.ts"
+    "freeimg": "./src/index.ts"
   },
   "scripts": {
     "start": "node src/index.ts"
   },
   "dependencies": {
-    "@fimgur/core": "workspace:*",
-    "@fimgur/media": "workspace:*",
-    "@fimgur/protocol": "workspace:*"
+    "@freeimg/core": "workspace:*",
+    "@freeimg/media": "workspace:*",
+    "@freeimg/protocol": "workspace:*"
   }
 }

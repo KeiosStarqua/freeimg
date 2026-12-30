@@ -1,4 +1,4 @@
-/* Fimgur v1 UI — consumes semantic --f-* tokens from @fimgur/design-tokens/css.
+/* Freeimg v1 UI — consumes semantic --f-* tokens from @freeimg/design-tokens/css.
    Colors, typography, spacing, radii, motion and layout resolve via tokens. */
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -22,7 +22,7 @@ a { color: var(--f-brand); text-underline-offset: 3px; }
 img { max-width: 100%; }
 h1, h2, h3, p { overflow-wrap: anywhere; }
 
-.fimgur {
+.freeimg {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;

@@ -1,15 +1,15 @@
 import { chmod, mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
-import { Keeper } from '@fimgur/media/keeper'
-import { FileStore } from '@fimgur/media/store-file'
+import { Keeper } from '@freeimg/media/keeper'
+import { FileStore } from '@freeimg/media/store-file'
 import { stringArg, type ParsedArgs } from './args.ts'
 import { makeMedia } from './media.ts'
 import { loadReferenceInput } from './reference.ts'
 import { parseTagsInput } from './social-ops.ts'
 
 function defaultStateDir() {
-  return process.env.FIMGUR_KEEPER_DIR || resolve(homedir(), '.local', 'share', 'fimgur', 'keeper')
+  return process.env.FREEIMG_KEEPER_DIR || resolve(homedir(), '.local', 'share', 'freeimg', 'keeper')
 }
 
 function numberOpt(args: ParsedArgs, name: string): number | undefined {
@@ -38,7 +38,7 @@ function printReport(kind: string, report: any, json: boolean, out: (line: strin
 export async function runKeeperCommand(args: ParsedArgs, peerPort: number, out = console.log) {
   const sub = args._[1]
   if (!sub || args.help) {
-    out(`fimgur keeper <command>
+    out(`freeimg keeper <command>
   keeper track <share-url|token|reference.json> [--label label] [--tags a,b] [--state dir]
   keeper list [--state dir]
   keeper check [--limit n] [--state dir]

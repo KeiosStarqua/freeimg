@@ -2,14 +2,14 @@
 
 ## Purpose
 
-Unit test (node:test) cho `@fimgur/media` và peer smoke test trên Freenet node cô lập.
+Unit test (node:test) cho `@freeimg/media` và peer smoke test trên Freenet node cô lập.
 
 ## Ownership
 
 - `protocol.test.ts`: CBOR/base64url/params/key/descriptor/HKDF/AES-GCM/RS vectors, hash artifact wasm.
 - `media.test.ts`: public/private roundtrip, giới hạn, erasure recovery, PUT song song theo `activeTransfers`, resume/custodian/pin/export; `tests/share.test.ts` kiểm `uploadPublicImage` PUT-only không readback GET.
 - `keeper.test.ts`: `Keeper` track/list/check/repair/backup với `MemoryMediaTransport`/`FileStore` và manifest unavailable isolation.
-- `peer-smoke.ts`: spawn peer tạm (`tools/lab/peer.ts`), PUT/GET contract thật, private roundtrip và Fimgur public image roundtrip.
+- `peer-smoke.ts`: spawn peer tạm (`tools/lab/peer.ts`), PUT/GET contract thật, private roundtrip và Freeimg public image roundtrip.
 
 ## Local Contracts
 

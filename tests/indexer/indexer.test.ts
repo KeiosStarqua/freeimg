@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   CAPS,
-  FimgurSocial,
+  FreeimgSocial,
   MemorySocialTransport,
   canonicalBytes,
   generateKeyPair,
@@ -39,7 +39,7 @@ function byId(state: Obj): Record<string, Obj> {
 
 async function makeWorld() {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const now = 1_700_000_000_000
   const alice = keys('indexer-alice')
   const bob = keys('indexer-bob')
@@ -297,7 +297,7 @@ test('indexer skips missing/unlisted posts and survives source, post and tally f
   })
 
   const brokenSource = keys('indexer-broken-source')
-  const proxy = Object.create(social) as FimgurSocial
+  const proxy = Object.create(social) as FreeimgSocial
   proxy.readDiscoveryIndex = async (params: Uint8Array) => {
     const parsed = parseParams(params)
     if (parsed.args[0] === 'latest' && parsed.args[1] === brokenSource.publicKeyHex) {
@@ -342,7 +342,7 @@ test('indexer skips missing/unlisted posts and survives source, post and tally f
 
 test('indexer reduces entries when a discovery state exceeds the size cap', async () => {
   const transport = new MemorySocialTransport()
-  const social = new FimgurSocial(transport)
+  const social = new FreeimgSocial(transport)
   const now = 1_700_000_000_000
   const author = keys('indexer-too-large-author')
   const publisher = keys('indexer-too-large-publisher')

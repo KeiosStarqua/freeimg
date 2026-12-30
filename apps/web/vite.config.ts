@@ -3,11 +3,11 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-const website = process.env.FIMGUR_WEBSITE === '1'
+const website = process.env.FREEIMG_WEBSITE === '1'
 
 export default defineConfig({
   define: {
-    __FIMGUR_WEBSITE__: JSON.stringify(website),
+    __FREEIMG_WEBSITE__: JSON.stringify(website),
   },
   build: website
     ? {
@@ -19,7 +19,7 @@ export default defineConfig({
       },
   plugins: [
     {
-      name: 'fimgur-raw-wasm',
+      name: 'freeimg-raw-wasm',
       enforce: 'pre',
       load(id) {
         const file = id.split('?')[0]

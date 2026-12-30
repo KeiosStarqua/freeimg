@@ -2,14 +2,14 @@
 
 ## Purpose
 
-Thư viện TypeScript `@fimgur/media` (copy logic FreeMedia v1 từ Freecord): deterministic CBOR, object commitment/params, RS GF(256), AES-256-GCM/HKDF, manifest/roundtrip, transport contract bất biến (memory + Freenet), journal/cache/pin/probe/repair, export/import và custodian logic.
+Thư viện TypeScript `@freeimg/media` (copy logic FreeMedia v1 từ Freecord): deterministic CBOR, object commitment/params, RS GF(256), AES-256-GCM/HKDF, manifest/roundtrip, transport contract bất biến (memory + Freenet), journal/cache/pin/probe/repair, export/import và custodian logic.
 
 ## Ownership
 
 - `src/protocol.ts`: limits, `FMOB` 42-byte params, ObjectRef, key derivation `blake3(wasmHash‖params)`, allowlist `WASM_CODE_HASH_HEX`, MIME/filename/size/descriptor validation.
 - `src/cbor.ts`, `src/crypto.ts`, `src/rs.ts`: codec/primitives; `src/prepare.ts`, `src/manifest.ts`, `src/reference.ts`: object/manifest/reference creation.
 - `src/media.ts`: `FreeMedia` (prepare/upload/download/thumbnail/pin/probe/repair/export/import/commitJob); `upload` PUT object song song tối đa `LIMITS.activeTransfers` (2) rồi phase `PUT_ACKED`/`COMMITTED`, không VERIFYING/readback GET (GET verify chỉ ở download/probe/repair/keeper); `src/transport.ts`, `src/freenet.ts`: transport; `putImmutable` PUT thẳng sau validate, không existence GET; `src/store.ts`, `src/store-file.ts`: MemoryStore/FileStore/vault; `src/custodian.ts`: offer/receipt/catalog/check.
-- `src/keeper.ts`: `Keeper` (`track`/`list`/`check`/`repair`/`backup`/`runOnce`) export qua subpath `@fimgur/media/keeper` (không re-export từ `src/index.ts` để bundle browser không kéo Node-only module); metadata dưới key `keeper:media:<mediaIdHex>`, lưu `keeper:last-check`/`keeper:last-repair`; track gọi `fm.describe` + `fm.pin`; check gọi `fm.probe` (lỗi từng item không abort, status gồm `MANIFEST_UNAVAILABLE`); repair mặc định chỉ item chưa `VERIFIED` (`all:true` để repair tất cả); backup ghi `keeper-backup.json` + copy toàn bộ store qua `node:fs/promises` dynamic import (Node-only, `index.ts` vẫn không import tĩnh `node:fs`).
+- `src/keeper.ts`: `Keeper` (`track`/`list`/`check`/`repair`/`backup`/`runOnce`) export qua subpath `@freeimg/media/keeper` (không re-export từ `src/index.ts` để bundle browser không kéo Node-only module); metadata dưới key `keeper:media:<mediaIdHex>`, lưu `keeper:last-check`/`keeper:last-repair`; track gọi `fm.describe` + `fm.pin`; check gọi `fm.probe` (lỗi từng item không abort, status gồm `MANIFEST_UNAVAILABLE`); repair mặc định chỉ item chưa `VERIFIED` (`all:true` để repair tất cả); backup ghi `keeper-backup.json` + copy toàn bộ store qua `node:fs/promises` dynamic import (Node-only, `index.ts` vẫn không import tĩnh `node:fs`).
 
 ## Local Contracts
 

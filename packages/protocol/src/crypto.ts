@@ -1,4 +1,4 @@
-// Ed25519 signatures, key helpers and private payload encryption for Fimgur.
+// Ed25519 signatures, key helpers and private payload encryption for Freeimg.
 import { ed25519, x25519 } from '@noble/curves/ed25519.js'
 import { gcm } from '@noble/ciphers/aes.js'
 import { hkdf } from '@noble/hashes/hkdf.js'

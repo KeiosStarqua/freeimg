@@ -1,6 +1,6 @@
-# Fimgur Web — Design
+# Freeimg Web — Design
 
-Pinned world: `Fimgur-Design-System-v1.md` (v1.0) with canonical DTCG tokens in `packages/design-tokens/`. Mode: Operate. Phosphor icons (`@phosphor-icons/react`), Inter/system sans, English copy, Apple HIG, WCAG 2.2 AA.
+Pinned world: `Freeimg-Design-System-v1.md` (v1.0) with canonical DTCG tokens in `packages/design-tokens/`. Mode: Operate. Phosphor icons (`@phosphor-icons/react`), Inter/system sans, English copy, Apple HIG, WCAG 2.2 AA.
 
 ## Direction contract
 
@@ -26,4 +26,4 @@ Pinned world: `Fimgur-Design-System-v1.md` (v1.0) with canonical DTCG tokens in 
 
 ## Token contract
 
-Never hardcode raw hex in components; consume `--f-*` semantic variables from `@fimgur/design-tokens` (`tokens.css` / `tokensCss`). Theme choice stored locally under `fimgur.theme.v1`; first visit follows `prefers-color-scheme`. UI primitives come through `@fimgur/ui` adapter (`src/features/ui/components.tsx`), Phosphor icons only, focus ring 2px token `--f-focus` with 2px offset.
+Never hardcode raw hex in components; consume `--f-*` semantic variables from `@freeimg/design-tokens` (`tokens.css` / `tokensCss`). Theme choice stored locally under `freeimg.theme.v1`; first visit follows `prefers-color-scheme`. UI primitives come through `@freeimg/ui` adapter (`src/features/ui/components.tsx`), Phosphor icons only, focus ring 2px token `--f-focus` with 2px offset.

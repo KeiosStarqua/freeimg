@@ -1,4 +1,4 @@
-// Real-node smoke test for the Fimgur social object contract.
+// Real-node smoke test for the Freeimg social object contract.
 // Spawns an isolated local Freenet peer and exercises PUT/GET/UPDATE across two
 // connections: identity, post revision, comment CRDT merge and vote buckets.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { peer } from '../../tools/lab/peer.ts'
 import {
-  FimgurSocial,
+  FreeimgSocial,
   FreenetSocialTransport,
   SOCIAL_WASM_CODE_HASH,
   VIEW_WASM_CODE_HASH,
@@ -21,18 +21,18 @@ import {
 } from '../../packages/protocol/src/index.ts'
 
 const port = Number(process.env.TEST_SOCIAL_PEER_PORT || 18991)
-const dir = mkdtempSync(join(tmpdir(), 'fimgur-social-peer-'))
+const dir = mkdtempSync(join(tmpdir(), 'freeimg-social-peer-'))
 const wasm = new Uint8Array(
   readFileSync(
     fileURLToPath(
-      new URL('../../packages/contract-artifacts/dist/fimgur-social-object.wasm', import.meta.url),
+      new URL('../../packages/contract-artifacts/dist/freeimg-social-object.wasm', import.meta.url),
     ),
   ),
 )
 const viewWasm = new Uint8Array(
   readFileSync(
     fileURLToPath(
-      new URL('../../packages/contract-artifacts/dist/fimgur-view-object.wasm', import.meta.url),
+      new URL('../../packages/contract-artifacts/dist/freeimg-view-object.wasm', import.meta.url),
     ),
   ),
 )
@@ -50,8 +50,8 @@ try {
     })
   const transportA = makeTransport()
   const transportB = makeTransport()
-  const socialA = new FimgurSocial(transportA)
-  const socialB = new FimgurSocial(transportB)
+  const socialA = new FreeimgSocial(transportA)
+  const socialB = new FreeimgSocial(transportB)
 
   const alice = generateKeyPair()
   const bob = generateKeyPair()

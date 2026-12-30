@@ -1,4 +1,4 @@
-//! Fimgur social object contract (one WASM, dispatched by canonical JSON params).
+//! Freeimg social object contract (one WASM, dispatched by canonical JSON params).
 //!
 //! Contract kinds are selected by the first parameter, e.g.
 //! `["fimgur.post.v1", "<author pubkey hex>", "<postId>"]` or

@@ -3,15 +3,15 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 export function configDir(): string {
-  return process.env.FIMGUR_CONFIG_DIR || join(homedir(), '.config', 'fimgur')
+  return process.env.FREEIMG_CONFIG_DIR || join(homedir(), '.config', 'freeimg')
 }
 
 export function collectionsFile(): string {
-  return process.env.FIMGUR_COLLECTIONS_FILE || join(configDir(), 'collections.json')
+  return process.env.FREEIMG_COLLECTIONS_FILE || join(configDir(), 'collections.json')
 }
 
 export function stateFile(): string {
-  return process.env.FIMGUR_STATE_FILE || join(configDir(), 'state.json')
+  return process.env.FREEIMG_STATE_FILE || join(configDir(), 'state.json')
 }
 
 async function readJsonObject(file: string): Promise<Record<string, any>> {

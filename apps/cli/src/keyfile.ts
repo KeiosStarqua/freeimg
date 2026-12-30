@@ -9,13 +9,13 @@ import {
   hexToBytes,
   keyPairFromSeed,
   type KeyPair,
-} from '@fimgur/protocol'
+} from '@freeimg/protocol'
 import { decryptVault, encryptVault, type VaultDeviceKey, type VaultPayload } from './vault.ts'
 
 const HEX64 = /^[0-9a-fA-F]{64}$/
 
 export function defaultKeyFile(): string {
-  return process.env.FIMGUR_KEY_FILE || join(homedir(), '.config', 'fimgur', 'identity.json')
+  return process.env.FREEIMG_KEY_FILE || join(homedir(), '.config', 'freeimg', 'identity.json')
 }
 
 export function parseSeedInput(input: string): Uint8Array {
@@ -78,7 +78,7 @@ export async function loadKeyFileData(path: string, passphrase?: string): Promis
     throw new Error(`Invalid key file: ${file}`)
   }
   if (parsed && parsed.v === 2 && typeof parsed.vault === 'string') {
-    if (!passphrase) throw new Error('This identity vault is encrypted; provide --passphrase or FIMGUR_VAULT_PASSPHRASE')
+    if (!passphrase) throw new Error('This identity vault is encrypted; provide --passphrase or FREEIMG_VAULT_PASSPHRASE')
     const payload = decryptVault(parsed.vault, passphrase)
     const seed = parseSeedInput(payload.seed)
     return {

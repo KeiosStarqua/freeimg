@@ -2,20 +2,20 @@
 
 ## Purpose
 
-Logic dùng chung web + CLI cho Fimgur: upload ảnh public qua FreeMedia, mã
-hoá/kiểm tra share link legacy `#i=`, và stable URL routes cho Fimgur Social
+Logic dùng chung web + CLI cho Freeimg: upload ảnh public qua FreeMedia, mã
+hoá/kiểm tra share link legacy `#i=`, và stable URL routes cho Freeimg Social
 Protocol.
 
 ## Ownership
 
-- `src/index.ts`: `MediaContext`, `FIMGUR_CONTEXT` (`conversationId`/`authorId` =
+- `src/index.ts`: `MediaContext`, `FREEIMG_CONTEXT` (`conversationId`/`authorId` =
   `fimgur`, `epoch` 0), `DEFAULT_BASE_URL`, `socialMediaContext` (context
   FreeMedia gắn identity), `encodeShareToken`/`decodeShareToken` (base64url JSON reference,
   chỉ chấp nhận descriptor public), `shareUrl`, `parseShareInput`
   (URL/`#i=`/token), `uploadPublicImage` (prepare → PUT-only upload →
   reference/token, PUT-only không readback GET,
-  nhận `context` tuỳ chọn; mặc định `FIMGUR_CONTEXT`), `FimgurRoute`,
-  `postRef`/`collectionRef`, `stableUrl`, `parseFimgurRoute` cho routes
+  nhận `context` tuỳ chọn; mặc định `FREEIMG_CONTEXT`), `FreeimgRoute`,
+  `postRef`/`collectionRef`, `stableUrl`, `parseFreeimgRoute` cho routes
   `#/p/<author>:<post>`, `#/i/<token>`, `#/u/<identity>`, `#/tag/<tag>`,
   `#/c/<owner>:<collection>`, `#/search?q=`, `#/following`, `#/trending`,
   `imageId` (Imgur-style 7-char base62 ID ổn định từ post/media ID cũ) và
@@ -23,7 +23,7 @@ Protocol.
 
 ## Local Contracts
 
-- Giữ tương thích ngược `/#i=<token>` và `FIMGUR_CONTEXT` cho upload cũ.
+- Giữ tương thích ngược `/#i=<token>` và `FREEIMG_CONTEXT` cho upload cũ.
 - Từ chối reference private hoặc descriptor không hợp lệ (`MediaError`).
 - `uploadPublicImage` là PUT/ack-only (không GET trước/sau PUT); mọi luồng upload web/CLI dùng hàm này nên không chờ verify readback.
 - Composite ref dùng `<64 hex owner/author>:<local id>`; ID được validate

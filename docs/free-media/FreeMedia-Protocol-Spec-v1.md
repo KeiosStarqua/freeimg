@@ -1,9 +1,9 @@
-# FreeMedia v1 — Decentralized attachment protocol (nguồn: Freecord, dùng cho Fimgur)
+# FreeMedia v1 — Decentralized attachment protocol (nguồn: Freecord, dùng cho Freeimg)
 **Implementation specification | 2026-12-28 | Proposed, not yet implemented or security-audited**
 
 ## 0. Mission and acceptance
 
-Implement a production-quality attachment subsystem that uses the Freenet network for storage and transport. Bản spec này copy từ Freecord; Fimgur dùng đường public image (reference trong URL fragment) thay cho River message state. Các phần nhắc River/Freecord chỉ là tham chiếu tích hợp gốc. Support public rooms, private rooms and DMs. File bytes, thumbnails and multipart records MUST NOT be stored in River for new v1 attachments. FreeMedia MUST preserve legacy attachment reads, support offline recipients, recover missing data when sufficient surviving material exists, and never silently downgrade private files to public ones.
+Implement a production-quality attachment subsystem that uses the Freenet network for storage and transport. Bản spec này copy từ Freecord; Freeimg dùng đường public image (reference trong URL fragment) thay cho River message state. Các phần nhắc River/Freecord chỉ là tham chiếu tích hợp gốc. Support public rooms, private rooms and DMs. File bytes, thumbnails and multipart records MUST NOT be stored in River for new v1 attachments. FreeMedia MUST preserve legacy attachment reads, support offline recipients, recover missing data when sufficient surviving material exists, and never silently downgrade private files to public ones.
 
 MUST / MUST NOT are release gates; SHOULD is a recommended default with an explicit documented deviation. All sizes are bytes unless specified. Targets below are proposed engineering defaults, not measured Freenet guarantees. Treat local repo instructions, pinned versions and actual SDK APIs as authoritative where they differ; record any protocol changes in an ADR and update fixtures/docs together.
 

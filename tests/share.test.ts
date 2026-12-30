@@ -7,13 +7,13 @@ import {
   MediaError,
 } from '../packages/media/src/index.ts'
 import {
-  FIMGUR_CONTEXT,
+  FREEIMG_CONTEXT,
   uploadPublicImage,
   shareUrl,
   encodeShareToken,
   decodeShareToken,
   parseShareInput,
-  parseFimgurRoute,
+  parseFreeimgRoute,
   postRef,
   collectionRef,
   socialMediaContext,
@@ -54,11 +54,11 @@ test('share tokens roundtrip and strict validation', async () => {
 
   // Fresh client can verify and decode the shared reference.
   const reader = new FreeMedia({ transport, retryAttempts: 1, sleepFn: async () => {} })
-  const got = await reader.download(parseShareInput(url), FIMGUR_CONTEXT)
+  const got = await reader.download(parseShareInput(url), FREEIMG_CONTEXT)
   assert.deepEqual(got.bytes, img.bytes)
-  const thumb = await reader.thumbnail(parseShareInput(url), FIMGUR_CONTEXT)
+  const thumb = await reader.thumbnail(parseShareInput(url), FREEIMG_CONTEXT)
   assert.deepEqual(thumb.bytes, img.thumbnail.bytes)
-  await assert.rejects(() => reader.download(out.reference, { ...FIMGUR_CONTEXT, authorId: 'other' }), /author/i)
+  await assert.rejects(() => reader.download(out.reference, { ...FREEIMG_CONTEXT, authorId: 'other' }), /author/i)
 })
 
 test('uploadPublicImage publishes with PUT only and no readback GET', async () => {
@@ -87,7 +87,7 @@ test('uploadPublicImage publishes with PUT only and no readback GET', async () =
   assert.ok(calls.length > 0)
   assert.ok(calls.every((c) => c === 'put'))
   const reader = new FreeMedia({ transport: base, retryAttempts: 1, sleepFn: async () => {} })
-  const got = await reader.download(out.reference, FIMGUR_CONTEXT)
+  const got = await reader.download(out.reference, FREEIMG_CONTEXT)
   assert.deepEqual(got.bytes, img.bytes)
 })
 
@@ -117,7 +117,7 @@ test('stable social routes parse and roundtrip without breaking legacy share lin
   ]
   for (const route of routes) {
     const url = stableUrl(route, base)
-    assert.deepEqual(parseFimgurRoute(url), route, url)
+    assert.deepEqual(parseFreeimgRoute(url), route, url)
   }
   // Media route accepts the same public share token as legacy #i=.
   const transport = new MemoryMediaTransport()
@@ -130,16 +130,16 @@ test('stable social routes parse and roundtrip without breaking legacy share lin
     height: 30,
   })
   const mediaUrl = stableUrl({ name: 'media', token: out.shareToken }, base)
-  const parsed = parseFimgurRoute(mediaUrl)
+  const parsed = parseFreeimgRoute(mediaUrl)
   assert.deepEqual(parsed, { name: 'media', token: out.shareToken })
   assert.deepEqual(parseShareInput(urlFrom(parsed)), out.reference)
-  assert.throws(() => parseFimgurRoute(base + '#/i/not-a-token'), /share token/i)
+  assert.throws(() => parseFreeimgRoute(base + '#/i/not-a-token'), /share token/i)
   function urlFrom(route: any) {
     return base + '#i=' + route.token
   }
   // Invalid composite refs are rejected.
   assert.throws(() => stableUrl({ name: 'post', authorId: 'bad', postId: 'p' }), /author/i)
-  assert.throws(() => parseFimgurRoute(base + '#/u/' + 'f'.repeat(63)), /identity/i)
+  assert.throws(() => parseFreeimgRoute(base + '#/u/' + 'f'.repeat(63)), /identity/i)
   assert.deepEqual(socialMediaContext(author), { conversationId: 'fimgur', authorId: author, epoch: 0 })
 })
 

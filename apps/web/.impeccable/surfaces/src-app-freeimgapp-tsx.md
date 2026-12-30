@@ -1,11 +1,11 @@
 ---
 version: 1
-slug: "src-app-fimgurapp-tsx"
-primary_target: "src/app/FimgurApp.tsx"
+slug: "src-app-freeimgapp-tsx"
+primary_target: "src/app/FreeimgApp.tsx"
 related_targets: []
 ---
 
-# Surface: Fimgur Web UI
+# Surface: Freeimg Web UI
 
 - Scope: complete Design System v1 implementation across upload, viewer, library, explore, album, settings surfaces, updated to the supplied desktop Explore design.
 - Mode: Operate
@@ -22,5 +22,5 @@ related_targets: []
 - **OWN-WORLD:** Midnight navy canvas, surface, and elevated steps with the soft iris accent; 14px media cards, 10px controls, 44px targets, Inter/system sans, Phosphor icons. Recognizable by the lavender image mark, quiet top bar, and flat gallery cards.
 - **STORY:** The visitor lands on Explore, sees posts from their discovery publishers (or an honest empty state), can search/follow/open profiles, unlock or create an encrypted identity vault, upload an image as a signed post, and interact through contract-backed comments, votes, bookmarks, notifications and messages; every network/availability label comes from observed evidence.
 - **FIRST VIEWPORT:** 64px full-width top bar (brand, live search, Upload button, notifications/messages, avatar/settings), 264px left rail (Explore active, Trending, Following, Bookmarks, My uploads, Collections, Notifications, Messages, Moderation, topics, identity status footer), then Explore title, topic chips, refresh control and a four-column gallery of verified posts or an honest empty state.
-- **FORM:** Operate workspace, ordered-list position 1, `seed: none (pinned)` — pinned to Fimgur Design System v1 (midnight navy, iris, media first).
+- **FORM:** Operate workspace, ordered-list position 1, `seed: none (pinned)` — pinned to Freeimg Design System v1 (midnight navy, iris, media first).
 - **FINISH:** "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"

@@ -1,7 +1,7 @@
 // Local encrypted record of sent private messages (mirrors web outbox.ts).
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { openPrivateCollection, sealPrivateCollection, type KeyPair } from '@fimgur/protocol'
+import { openPrivateCollection, sealPrivateCollection, type KeyPair } from '@freeimg/protocol'
 
 const MAX_ENTRIES = 200
 

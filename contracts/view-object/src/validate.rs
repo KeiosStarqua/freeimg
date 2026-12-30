@@ -1,4 +1,4 @@
-//! Parameters, schema, signature validation and merge for the Fimgur view contract.
+//! Parameters, schema, signature validation and merge for the Freeimg view contract.
 use crate::canonical::{canonical, parse_canonical, without_signature};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde_json::{Map, Value};

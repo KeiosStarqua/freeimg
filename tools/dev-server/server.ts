@@ -16,19 +16,19 @@ import {
   b64uDecode,
   b64uEncode,
   validateRefShape,
-} from '@fimgur/media'
+} from '@freeimg/media'
 import {
   FreenetSocialTransport,
   SOCIAL_WASM_CODE_HASH,
   VIEW_WASM_CODE_HASH,
-} from '@fimgur/protocol'
+} from '@freeimg/protocol'
 
 const run = promisify(execFile)
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const webDir = join(root, 'apps', 'web')
-const artifact = join(root, 'packages', 'contract-artifacts', 'dist', 'fimgur-media-object.wasm')
-const socialArtifact = join(root, 'packages', 'contract-artifacts', 'dist', 'fimgur-social-object.wasm')
-const viewArtifact = join(root, 'packages', 'contract-artifacts', 'dist', 'fimgur-view-object.wasm')
+const artifact = join(root, 'packages', 'contract-artifacts', 'dist', 'freeimg-media-object.wasm')
+const socialArtifact = join(root, 'packages', 'contract-artifacts', 'dist', 'freeimg-social-object.wasm')
+const viewArtifact = join(root, 'packages', 'contract-artifacts', 'dist', 'freeimg-view-object.wasm')
 
 const types: Record<string, string> = {
   html: 'text/html; charset=utf-8',
@@ -85,7 +85,7 @@ async function buildShell() {
     let inputTime = 0
     for (const path of inputs) inputTime = Math.max(inputTime, await newestMtime(path))
     if (!outputTime || inputTime > outputTime) {
-      await run('pnpm', ['--filter', '@fimgur/web', 'run', 'build'], { cwd: root })
+      await run('pnpm', ['--filter', '@freeimg/web', 'run', 'build'], { cwd: root })
     }
     const shell = await readFile(join(distClient, '_shell.html'), 'utf8')
     const hashes: string[] = []
@@ -222,7 +222,7 @@ export async function serve({
   const build = await buildShell()
   const mediaClient = client || (await makeClient(peerPort))
   const token = randomBytes(32).toString('hex')
-  const shell = build.shell.replace('<head>', `<head><meta name="fimgur-token" content="${token}">`)
+  const shell = build.shell.replace('<head>', `<head><meta name="freeimg-token" content="${token}">`)
   const server = createServer(async (req, res) => {
     const host = '127.0.0.1:' + server.address()!.port
     sendHeaders(res, build.csp)
@@ -241,12 +241,12 @@ export async function serve({
       const bridge = /^\/(media|social)\/(put|update|get)$/.exec(pathname)
       if (bridge) {
         if (req.method !== 'POST') return json({ error: 'Method not allowed', code: 'INVALID' }, 405)
-        const given = req.headers['x-fimgur']
+        const given = req.headers['x-freeimg']
         const okToken =
           typeof given === 'string' &&
           given.length === token.length &&
           timingSafeEqual(Buffer.from(given), Buffer.from(token))
-        if (!okToken) return json({ error: 'Reload Fimgur to reconnect.', code: 'UNAUTHENTICATED' }, 403)
+        if (!okToken) return json({ error: 'Reload Freeimg to reconnect.', code: 'UNAUTHENTICATED' }, 403)
         if (req.headers['content-type'] !== 'application/json')
           return json({ error: 'JSON required', code: 'INVALID' }, 415)
         const body = await readBody(req, 2_000_000)
@@ -294,7 +294,7 @@ export async function serve({
     }
   })
   await new Promise<void>((ok, fail) => server.once('error', fail).listen(port, '127.0.0.1', ok))
-  if (!quiet) console.log('Fimgur · http://127.0.0.1:' + (server.address() as any).port + '/')
+  if (!quiet) console.log('Freeimg · http://127.0.0.1:' + (server.address() as any).port + '/')
   return server
 }
 

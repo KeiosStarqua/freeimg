@@ -9,7 +9,7 @@ import {
   MagnifyingGlassPlus,
   X,
 } from '@phosphor-icons/react'
-import { FIMGUR_CONTEXT, decodeShareToken } from '@fimgur/core'
+import { FREEIMG_CONTEXT, decodeShareToken } from '@freeimg/core'
 import { mediaClient } from '../media/client.ts'
 import { describeShareError, formatBytes, statusFromError, type NetworkEvidence } from '../network/status.ts'
 import { ContractDetails, CopyButton, EmptyState, IconButton, StatusBadge } from '../ui/components.tsx'
@@ -53,7 +53,7 @@ function hex(bytes: unknown): string | undefined {
 export function ViewerPanel({
   token,
   reference: sourceReference,
-  context = FIMGUR_CONTEXT,
+  context = FREEIMG_CONTEXT,
   title,
   shareLink: providedShareLink,
   onClose,

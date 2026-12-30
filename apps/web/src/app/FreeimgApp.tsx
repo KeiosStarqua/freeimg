@@ -25,7 +25,7 @@ import {
   Users,
   Folders,
 } from '@phosphor-icons/react'
-import { parseFimgurRoute, type FimgurRoute } from '@fimgur/core'
+import { parseFreeimgRoute, type FreeimgRoute } from '@freeimg/core'
 import { UploadChip, UploadPanel } from '../features/upload/UploadPanel.tsx'
 import { UploadProvider } from '../features/upload/upload-manager.tsx'
 import { ViewerPanel } from '../features/viewer/ViewerPanel.tsx'
@@ -89,14 +89,14 @@ const TOPICS = [
 
 type ParsedRoute =
   | { kind: 'view'; view: View; query: string }
-  | { kind: 'social'; route: FimgurRoute }
+  | { kind: 'social'; route: FreeimgRoute }
 
 function parseHash(): ParsedRoute {
   if (typeof location === 'undefined') return { kind: 'view', view: 'explore', query: '' }
   const raw = location.hash || ''
-  let route: FimgurRoute | null = null
+  let route: FreeimgRoute | null = null
   try {
-    route = parseFimgurRoute(raw)
+    route = parseFreeimgRoute(raw)
   } catch {
     route = null
   }
@@ -116,7 +116,7 @@ function go(view: View) {
 }
 
 /* Source code repo shown in the sidebar and Settings. */
-const SOURCE_CODE_URL = 'https://tangled.org/taquangkhoi.tngl.sh/fimgur'
+const SOURCE_CODE_URL = 'https://tangled.org/taquangkhoi.tngl.sh/freeimg'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'system', label: 'System' },
@@ -124,15 +124,15 @@ const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
 ]
 
-export function FimgurApp() {
+export function FreeimgApp() {
   return (
     <SessionProvider>
-      <FimgurShell />
+      <FreeimgShell />
     </SessionProvider>
   )
 }
 
-function FimgurShell() {
+function FreeimgShell() {
   const session = useSession()
   const [route, setRoute] = useState<ParsedRoute>(parseHash)
   const [searchText, setSearchText] = useState('')
@@ -361,7 +361,7 @@ function FimgurShell() {
                   Source code
                 </h2>
                 <p className="f-hint">
-                  Fimgur is open source. Read the code, report issues, or fork it on Tangled.
+                  Freeimg is open source. Read the code, report issues, or fork it on Tangled.
                 </p>
               </div>
               <div className="f-source-row">
@@ -372,7 +372,7 @@ function FimgurShell() {
                   rel="noopener noreferrer"
                 >
                   <span className="f-mono">
-                    tangled.org/<wbr />taquangkhoi.tngl.sh/<wbr />fimgur
+                    tangled.org/<wbr />taquangkhoi.tngl.sh/<wbr />freeimg
                   </span>
                   <ArrowSquareOut size={18} aria-hidden="true" />
                 </a>
@@ -392,7 +392,7 @@ function FimgurShell() {
                 ; image bytes are never stored locally. History keeps share references, names, dimensions and timestamps in localStorage.
               </p>
               <p className="f-hint">
-                Fimgur talks to your local Freenet node. A successful retrieval means the content was available when last checked; published contracts and images cannot be erased from the network.
+                Freeimg talks to your local Freenet node. A successful retrieval means the content was available when last checked; published contracts and images cannot be erased from the network.
               </p>
             </section>
           </div>
@@ -402,14 +402,14 @@ function FimgurShell() {
 
   return (
     <UploadProvider onUploaded={uploaded}>
-    <div className="fimgur">
+    <div className="freeimg">
       <a className="f-skip-link" href="#main">Skip to content</a>
       <header className="f-header">
         <div className="f-header-inner">
           <a
             className="f-brand"
             href="#explore"
-            aria-label="Fimgur home"
+            aria-label="Freeimg home"
             onClick={(e) => {
               e.preventDefault()
               go('explore')
@@ -418,7 +418,7 @@ function FimgurShell() {
             <span className="f-brand-mark" aria-hidden="true">
               <ImageIcon size={20} weight="fill" />
             </span>
-            <span>fimgur<span className="f-brand-dot">.</span></span>
+            <span>freeimg<span className="f-brand-dot">.</span></span>
           </a>
           <form
             className="f-search"

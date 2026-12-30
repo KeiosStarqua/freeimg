@@ -1,5 +1,5 @@
 {
-  "name": "@fimgur/core",
+  "name": "@freeimg/core",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,6 +7,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@fimgur/media": "workspace:*"
+    "@freeimg/media": "workspace:*"
   }
 }

@@ -2,7 +2,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { MemoryPrekeyStore, type PrekeyStore } from '@fimgur/protocol'
+import { MemoryPrekeyStore, type PrekeyStore } from '@freeimg/protocol'
 
 function resolvePrekeyPath(keyFile: string) {
   return keyFile.replace(/\.json$/i, '') + '.prekeys.json'

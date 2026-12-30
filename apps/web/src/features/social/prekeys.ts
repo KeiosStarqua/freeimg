@@ -1,8 +1,8 @@
 // Per-identity private prekey store for forward-secret inbox messages. Private
 // prekeys stay in this browser and are deleted as one-time keys are consumed.
-import { b64uDecode, b64uEncode, type PrekeyStore } from '@fimgur/protocol'
+import { b64uDecode, b64uEncode, type PrekeyStore } from '@freeimg/protocol'
 
-const PREFIX = 'fimgur.prekeys.v1:'
+const PREFIX = 'freeimg.prekeys.v1:'
 const memory = new Map<string, string>()
 
 function read(key: string): string | null {

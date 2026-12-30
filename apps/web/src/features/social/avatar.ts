@@ -1,7 +1,7 @@
 // Identity avatar/banner processing and upload. Pure helpers stay free of
 // browser imports so they can be tested in Node.
-import { canonicalJson } from '@fimgur/protocol'
-import { socialMediaContext, uploadPublicImage } from '@fimgur/core'
+import { canonicalJson } from '@freeimg/protocol'
+import { socialMediaContext, uploadPublicImage } from '@freeimg/core'
 
 export const IDENTITY_REFERENCE_BUDGET = 4096
 

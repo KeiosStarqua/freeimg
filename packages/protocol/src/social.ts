@@ -1,4 +1,4 @@
-// High-level client for all Fimgur social contracts. Each method validates,
+// High-level client for all Freeimg social contracts. Each method validates,
 // signs and persists one logical operation through a SocialTransport.
 import {
   canonicalBytes,
@@ -119,7 +119,7 @@ export function journalSegment(date: Date | number = Date.now(), index = 1): str
   return `${ym}/${String(index).padStart(5, '0')}`
 }
 
-export class FimgurSocial {
+export class FreeimgSocial {
   transport: SocialTransport
   private voteRevisions = new Map<string, number>()
 

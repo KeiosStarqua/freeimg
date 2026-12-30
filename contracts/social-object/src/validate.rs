@@ -1,4 +1,4 @@
-//! Parameters, schemas and signature validation for the Fimgur social contract.
+//! Parameters, schemas and signature validation for the Freeimg social contract.
 use crate::canonical::{canonical, parse_canonical, without_signature};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde_json::{Map, Value};

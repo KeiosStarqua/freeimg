@@ -1,17 +1,17 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Check, Copy, WarningCircle } from '@phosphor-icons/react'
-import { Button } from '@fimgur/ui/components/button.tsx'
-import { IconButton as UiIconButton } from '@fimgur/ui/components/icon-button.tsx'
-import { Toast as UiToast } from '@fimgur/ui/components/toast.tsx'
+import { Button } from '@freeimg/ui/components/button.tsx'
+import { IconButton as UiIconButton } from '@freeimg/ui/components/icon-button.tsx'
+import { Toast as UiToast } from '@freeimg/ui/components/toast.tsx'
 import {
   Dialog as UiDialog,
   DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@fimgur/ui/components/dialog.tsx'
-import { EmptyState as UiEmptyState } from '@fimgur/ui/patterns/empty-state.tsx'
-import { NetworkStatus } from '@fimgur/ui/patterns/network-status.tsx'
+} from '@freeimg/ui/components/dialog.tsx'
+import { EmptyState as UiEmptyState } from '@freeimg/ui/patterns/empty-state.tsx'
+import { NetworkStatus } from '@freeimg/ui/patterns/network-status.tsx'
 import type { NetworkEvidence, NetworkPhase } from '../network/status.ts'
 import { formatBytes, statusLabel } from '../network/status.ts'
 

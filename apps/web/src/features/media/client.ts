@@ -1,4 +1,4 @@
-import { FreeMedia, MemoryStore, MediaError } from '@fimgur/media'
+import { FreeMedia, MemoryStore, MediaError } from '@freeimg/media'
 import { createMediaTransport } from './media-transport.ts'
 
 let client: FreeMedia | null = null
@@ -40,7 +40,7 @@ export function friendlyError(e: unknown): string {
     CORRUPT_CACHE: 'Cached image data is corrupt.',
     OFFLINE: 'Cannot reach the local Freenet node.',
     TIMEOUT: 'The Freenet node timed out.',
-    INVALID: 'This link is not a valid Fimgur reference.',
+    INVALID: 'This link is not a valid Freeimg reference.',
     UNSUPPORTED: 'This reference is not supported.',
   }
   return map[code] || (e instanceof Error ? e.message : String(e))
