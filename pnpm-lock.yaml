@@ -281,6 +281,31 @@ importers:
 
   packages/design-tokens: {}
 
+  packages/embed:
+    dependencies:
+      '@freeimg/contract-artifacts':
+        specifier: workspace:*
+        version: link:../contract-artifacts
+      '@freeimg/core':
+        specifier: workspace:*
+        version: link:../core
+      '@freeimg/media':
+        specifier: workspace:*
+        version: link:../media
+      '@freeimg/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+    devDependencies:
+      '@types/node':
+        specifier: 24.10.1
+        version: 24.10.1
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vite:
+        specifier: 8.4.6
+        version: 8.4.6(@types/node@24.10.1)(jiti@2.7.0)
+
   packages/media:
     dependencies:
       '@freenetorg/freenet-stdlib':

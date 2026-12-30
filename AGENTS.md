@@ -149,6 +149,7 @@ Apply `@freeimg/design-tokens` (`--f-*` variables) to every component in `packag
 - `tests/protocol/AGENTS.md` — `tests/`: Freeimg Social Protocol unit tests and peer smoke test. Parent owns repo-wide layout.
 - `tools/AGENTS.md` — `tools/`: build scripts, local peer lab, dev server. Parent owns repo-wide layout.
 - `packages/core/AGENTS.md` — `@freeimg/core`: Freeimg upload flow, legacy share token + stable social route URLs. Parent owns workspace layout.
+- `packages/embed/AGENTS.md` — `packages/`: `@freeimg/embed`: reusable browser ESM package for other Freenet websites to load + verify a public Freeimg image (token, reference, or `#/p/...` post link) and get a blob URL; self-contained `dist/index.js` with inlined wasm. Parent owns workspace layout.
 - `packages/design-tokens/AGENTS.md` — `@freeimg/design-tokens`: DTCG JSON source, compiler và generated CSS/TS. Parent owns workspace layout và 2 draft design docs ở root.
 - `packages/ui/AGENTS.md` — `@freeimg/ui`: React primitive/pattern dùng lại, theme bridge sang `--f-*`, đã nối vào `apps/web`. Parent owns workspace layout.
 - `apps/web/AGENTS.md` — TanStack Start SPA nối Freeimg Social Protocol: identity vault/recovery/device keys, avatar/banner, upload → post, feed/trending/top/following/search/tag/profile, comments/votes, collections/bookmarks, notifications, forward-secret private messages, moderation, release registry, website container build. Parent owns workspace layout.
@@ -163,6 +164,7 @@ The parent owns the root workspace config (`Cargo.toml`, `package.json`, `pnpm-w
 - `pnpm cli <command>` (CLI social + Keeper) · `pnpm indexer --help` (discovery indexer daemon)
 - `pnpm run test:protocol` · `pnpm run test:protocol:peer`
 - `pnpm run build:tokens` / `pnpm run test:tokens` (`@freeimg/design-tokens` DTCG build & check)
+- `pnpm run build:embed` (`@freeimg/embed` self-contained `packages/embed/dist/index.js` + d.ts)
 - `pnpm --filter @freeimg/ui typecheck` · `pnpm --filter @freeimg/ui test`
 - `pnpm run build:web` · `pnpm run build:website` · `pnpm --filter @freeimg/web typecheck`
 - `bash tools/scripts/contract.sh` (build media-object, social-object, view-object và user-vault delegate; Rust/cargo chạy qua pueue group `rust`).

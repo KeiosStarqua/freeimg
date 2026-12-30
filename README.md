@@ -19,6 +19,7 @@ delegates/user-vault/         Rust/WASM delegate giữ encrypted identity vault
 packages/media/               @freeimg/media — FreeMedia v1 client (copy từ Freecord)
 packages/protocol/            @freeimg/protocol — Freeimg Social Protocol SDK
 packages/core/                @freeimg/core — context Freeimg + share link + stable social routes
+packages/embed/               @freeimg/embed — package ESM tự chứa để website Freenet khác nhúng ảnh Freeimg (token/reference/link post → blob URL)
 packages/contract-artifacts/  wasm artifacts + artifacts.json
 apps/web/                     TanStack Start SPA (identity/vault, avatar/banner, post/feed/comment/vote/view/collection/notifications/forward-secret messages/moderation/release)
 apps/cli/                     CLI upload/download + social flow + FreeMedia Keeper

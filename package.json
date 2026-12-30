@@ -16,6 +16,7 @@
     "build:website": "pnpm --filter @freeimg/web build:website",
     "build:contract": "bash tools/scripts/contract.sh",
     "build:tokens": "pnpm --filter @freeimg/design-tokens build",
+    "build:embed": "pnpm --filter @freeimg/embed build",
     "test:tokens": "pnpm --filter @freeimg/design-tokens test",
     "test": "node --test tests/media/*.test.ts tests/protocol/*.test.ts tests/cli/*.test.ts tests/indexer/*.test.ts tests/*.test.ts",
     "test:media": "node --test tests/media/*.test.ts",
