@@ -340,8 +340,9 @@ export async function loadGlobalFeed(
   limit = 36,
   days = 2,
   readOptions?: FeedReadOptions,
+  now = Date.now(),
 ): Promise<FeedItem[]> {
-  const entries = (await collectPublicFeed(days, Date.now(), readOptions)).sort((a, b) => b.createdAt - a.createdAt)
+  const entries = (await collectPublicFeed(days, now, readOptions)).sort((a, b) => b.createdAt - a.createdAt)
   return verifyEntries(entries, limit, readOptions)
 }
 

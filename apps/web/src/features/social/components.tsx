@@ -282,6 +282,22 @@ export function IdentityName({
   )
 }
 
+const MEDIA_LOAD_CONCURRENCY = 4
+let mediaLoadsActive = 0
+const mediaLoadQueue: (() => void)[] = []
+
+function scheduleMediaLoad(task: () => Promise<void>) {
+  const run = () => {
+    mediaLoadsActive++
+    void task().finally(() => {
+      mediaLoadsActive--
+      mediaLoadQueue.shift()?.()
+    })
+  }
+  if (mediaLoadsActive < MEDIA_LOAD_CONCURRENCY) run()
+  else mediaLoadQueue.push(run)
+}
+
 export function LazyMedia({
   reference,
   context,
@@ -289,7 +305,6 @@ export function LazyMedia({
   fit = 'cover',
   full = false,
   onOpen,
-  eager = false,
   tone = false,
   style,
 }: {
@@ -299,7 +314,6 @@ export function LazyMedia({
   fit?: 'cover' | 'contain'
   full?: boolean
   onOpen?: () => void
-  eager?: boolean
   tone?: boolean
   style?: CSSProperties
 }) {
@@ -311,47 +325,50 @@ export function LazyMedia({
   useEffect(() => {
     let alive = true
     let started = false
-    const load = async () => {
+    const load = () => {
       if (started) return
       started = true
-      try {
-        const fm = mediaClient()
-        if (full) {
-          const out = await fm.download(reference as any, context as any, undefined)
+      scheduleMediaLoad(async () => {
+        try {
           if (!alive) return
-          const next = URL.createObjectURL(new Blob([out.bytes], { type: out.manifest.mime }))
-          urlRef.current = next
-          setUrl(next)
-          setEvidence({ phase: 'verified', checkedAt: Date.now() })
-        } else {
-          const thumb = await fm.thumbnail(reference as any, context as any, undefined)
-          if (!alive) return
-          if (thumb) {
-            const next = URL.createObjectURL(new Blob([thumb.bytes], { type: thumb.mime }))
+          const fm = mediaClient()
+          if (full) {
+            const out = await fm.download(reference as any, context as any, undefined)
+            if (!alive) return
+            const next = URL.createObjectURL(new Blob([out.bytes], { type: out.manifest.mime }))
             urlRef.current = next
             setUrl(next)
             setEvidence({ phase: 'verified', checkedAt: Date.now() })
           } else {
-            setEvidence({ phase: 'unavailable', detail: 'No thumbnail is stored for this image.' })
+            const thumb = await fm.thumbnail(reference as any, context as any, undefined)
+            if (!alive) return
+            if (thumb) {
+              const next = URL.createObjectURL(new Blob([thumb.bytes], { type: thumb.mime }))
+              urlRef.current = next
+              setUrl(next)
+              setEvidence({ phase: 'verified', checkedAt: Date.now() })
+            } else {
+              setEvidence({ phase: 'unavailable', detail: 'No thumbnail is stored for this image.' })
+            }
           }
+        } catch (e) {
+          if (alive) setEvidence({ ...statusFromError(e), phase: 'unavailable' })
         }
-      } catch (e) {
-        if (alive) setEvidence({ ...statusFromError(e), phase: 'unavailable' })
-      }
+      })
     }
     const el = frameRef.current
-    if (eager || !el || typeof IntersectionObserver === 'undefined') {
-      void load()
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      load()
     } else {
       const observer = new IntersectionObserver(
         (entries) => {
           for (const entry of entries) {
             if (!entry.isIntersecting) continue
             observer.disconnect()
-            void load()
+            load()
           }
         },
-        { rootMargin: '400px' },
+        { rootMargin: '200px' },
       )
       observer.observe(el)
       return () => {
@@ -366,7 +383,7 @@ export function LazyMedia({
       if (urlRef.current) URL.revokeObjectURL(urlRef.current)
       urlRef.current = null
     }
-  }, [reference, context.conversationId, context.authorId, context.epoch, full, eager])
+  }, [reference, context.conversationId, context.authorId, context.epoch, full])
 
   return (
     <button
@@ -383,7 +400,7 @@ export function LazyMedia({
           className={'f-media-img' + (fit === 'contain' ? ' f-media-img--contain' : '')}
           src={url}
           alt={alt}
-          loading={eager ? 'eager' : 'lazy'}
+          loading="lazy"
         />
       ) : evidence.phase === 'local' || evidence.phase === 'publishing' ? (
         <span className="f-skeleton" aria-hidden="true" />
@@ -448,7 +465,7 @@ export function PostGrid({
   const containerClass = layout === 'masonry' ? 'f-masonry' : layout === 'lead' ? 'f-explore-lead' : 'f-grid'
   return (
     <div className={containerClass}>
-      {posts.map((post, index) => {
+      {posts.map((post) => {
         const href = '#/p/' + postRef(post.authorId, post.postId)
         const shownTags = post.tags.slice(0, 3)
         const views = viewCounts?.[post.authorId + '/' + post.postId]
@@ -461,7 +478,6 @@ export function PostGrid({
               reference={post.items[0]?.reference ?? {}}
               context={{ conversationId: 'fimgur', authorId: post.authorId, epoch: 0 }}
               alt={imageId(post.postId)}
-              eager={explore && index < 4}
               tone={explore}
               style={layout === 'masonry' ? masonryStyle(post) : explore ? placeholderTone(post.postId) : undefined}
               onOpen={() => {

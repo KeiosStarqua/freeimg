@@ -188,13 +188,21 @@ export function ExplorePanel() {
   const feed = useLoad(
     async () => {
       const load = async (
-        readOptions?: { timeoutMs: number; budgetMs: number },
-      ): Promise<{ items: FeedItem[]; counts: Record<string, number> }> => {
-        const countsPromise = collectDiscovery(publishers, 'top', 'popular', readOptions)
+        readOptions: { timeoutMs: number; budgetMs: number } | undefined,
+        days: number,
+        now = Date.now(),
+      ): Promise<{ items: FeedItem[]; counts: Record<string, number>; failed: number }> => {
+        const stats = { failed: 0 }
+        const primaryOptions = { ...readOptions, stats }
+        // View counts are best-effort and must not block or fail the feed render.
+        const countsPromise = collectDiscovery(publishers, 'top', 'popular', {
+          timeoutMs: 600,
+          budgetMs: 800,
+        })
           .then(viewCountsFromEntries)
           .catch(() => ({}) as Record<string, number>)
         if (sort === 'popular') {
-          const discovery = await loadFeed(publishers, 'top', 'popular', 36, readOptions)
+          const discovery = await loadFeed(publishers, 'top', 'popular', 36, primaryOptions)
           return {
             items: await moderateFeed(
               discovery.sort(
@@ -203,11 +211,12 @@ export function ExplorePanel() {
               ),
             ),
             counts: await countsPromise,
+            failed: stats.failed,
           }
         }
         const [discovery, global] = await Promise.all([
-          loadFeed(publishers, sort, 'all', 36, readOptions),
-          loadGlobalFeed(48, 2, readOptions),
+          loadFeed(publishers, sort, 'all', 36, primaryOptions),
+          loadGlobalFeed(48, days, primaryOptions, now),
         ])
         const merged = mergeFeedItems(discovery, global).sort((a, b) =>
           sort === 'top'
@@ -216,24 +225,31 @@ export function ExplorePanel() {
         )
         const primary = await moderateFeed(merged)
         const counts = await countsPromise
-        if (primary.length || sort === 'latest') return { items: primary, counts }
+        if (primary.length || sort === 'latest') return { items: primary, counts, failed: stats.failed }
         const [fallbackDiscovery, fallbackGlobal] = await Promise.all([
-          loadFeed(publishers, 'latest', 'all', 36, readOptions),
-          loadGlobalFeed(48, 2, readOptions),
+          loadFeed(publishers, 'latest', 'all', 36, primaryOptions),
+          loadGlobalFeed(48, days, primaryOptions, now),
         ])
         return {
           items: await moderateFeed(mergeFeedItems(fallbackDiscovery, fallbackGlobal)),
           counts,
+          failed: stats.failed,
         }
       }
-      const fast = await load()
+      // Today's shards are the ones that exist; waiting on yesterday's missing
+      // shards before rendering made cold Explore loads take 8s+.
+      const fast = await load({ timeoutMs: 1200, budgetMs: 1600 }, 1)
       if (fast.items.length) return fast
-      // An empty fast pass may only mean the node has not cached the shards
-      // or posts yet (600ms timeout); retry slowly before claiming no posts.
-      return load({ timeoutMs: 6000, budgetMs: 8000 })
+      if (fast.failed === 0) {
+        const older = await load({ timeoutMs: 2500, budgetMs: 3000 }, 1, Date.now() - 86_400_000)
+        if (older.items.length || older.failed === 0) return older
+      }
+      const slow = await load({ timeoutMs: 6000, budgetMs: 8000 }, 1)
+      if (slow.items.length || slow.failed === 0) return slow
+      throw Error('Could not load public posts from your Freenet node yet. Try again in a moment.')
     },
     [publishers.join(','), sort],
-    { items: [] as FeedItem[], counts: {} as Record<string, number> },
+    { items: [] as FeedItem[], counts: {} as Record<string, number>, failed: 0 },
   )
   const posts = feed.data.items.map((f) => f.post)
   const viewCounts = feed.data.counts

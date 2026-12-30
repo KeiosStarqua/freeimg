@@ -84,6 +84,7 @@ export type FeedReadOptions = {
   timeoutMs?: number
   budgetMs?: number
   concurrency?: number
+  stats?: { failed: number }
 }
 
 // Each websocket serializes its requests, and a missing-contract lookup can
@@ -117,6 +118,7 @@ export async function mapFeedReads<T, R>(
           const remaining = deadline - Date.now()
           if (remaining <= 0) {
             results[index] = fallback(items[index])
+            if (options.stats) options.stats.failed++
             continue
           }
           if (transport.timeoutMs !== undefined)
@@ -125,6 +127,7 @@ export async function mapFeedReads<T, R>(
             results[index] = await fn(social, items[index])
           } catch {
             results[index] = fallback(items[index])
+            if (options.stats) options.stats.failed++
           }
         }
       } finally {
