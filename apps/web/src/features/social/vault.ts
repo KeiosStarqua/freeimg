@@ -9,21 +9,23 @@ export type VaultBackend = 'delegate' | 'local'
 export type PendingRecord = Record<string, unknown>
 
 const LOCAL_KEY = 'freeimg.vault.v1'
+const LOCAL_DEVICE_KEY = 'freeimg.vault.device.v1'
 const LOCAL_PENDING_KEY = 'freeimg.pending.comments.v1'
 const DELEGATE_SLOT_MAX = 12_000
 const enc = new TextEncoder()
 const dec = new TextDecoder()
 
 // The frozen delegate has a single slot per web app. Wrap the vault blob with
-// the signed pending comments queue so both survive reloads.
-type StoredState = { vault: string | null; pending: PendingRecord[] }
+// the device auto-unlock secret and the signed pending comments queue so they
+// survive reloads.
+type StoredState = { vault: string | null; device: string | null; pending: PendingRecord[] }
 
 function isRecord(value: unknown): value is PendingRecord {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
 function decodeState(raw: string | null): StoredState {
-  if (!raw) return { vault: null, pending: [] }
+  if (!raw) return { vault: null, device: null, pending: [] }
   try {
     const parsed = JSON.parse(dec.decode(b64uDecode(raw)))
     if (
@@ -34,12 +36,13 @@ function decodeState(raw: string | null): StoredState {
     ) {
       return {
         vault: typeof parsed.vault === 'string' ? parsed.vault : null,
+        device: typeof parsed.device === 'string' ? parsed.device : null,
         pending: parsed.pending.filter(isRecord),
       }
     }
   } catch {}
   // Legacy slot: raw encrypted vault envelope.
-  return { vault: raw, pending: [] }
+  return { vault: raw, device: null, pending: [] }
 }
 
 function encodeState(state: StoredState): string | null {
@@ -47,7 +50,9 @@ function encodeState(state: StoredState): string | null {
   let encoded = ''
   for (;;) {
     encoded = b64uEncode(
-      enc.encode(JSON.stringify({ v: 2, vault: state.vault, pending })),
+      enc.encode(
+        JSON.stringify({ v: 2, vault: state.vault, device: state.device, pending }),
+      ),
     )
     if (encoded.length <= DELEGATE_SLOT_MAX || pending.length <= 1) break
     pending.shift()
@@ -112,27 +117,46 @@ function localGet(): string | null {
   }
 }
 
-export async function loadVault(): Promise<{ blob: string | null; backend: VaultBackend }> {
+function localDeviceGet(): string | null {
+  try {
+    return localStorage.getItem(LOCAL_DEVICE_KEY)
+  } catch {
+    return null
+  }
+}
+
+export interface LoadedVault {
+  blob: string | null
+  deviceSecret: string | null
+  backend: VaultBackend
+}
+
+export async function loadVault(): Promise<LoadedVault> {
   if (__FREEIMG_WEBSITE__) {
     try {
       const state = await serial(async () => decodeState(await withDelegate((delegate) => delegate.get())))
-      return { blob: state.vault, backend: 'delegate' }
+      return { blob: state.vault, deviceSecret: state.device, backend: 'delegate' }
     } catch (e) {
       // A node without the delegate or an unreachable delegate still lets a
       // local browser session work; surface nothing secret and use local storage.
       void e
     }
   }
-  return { blob: localGet(), backend: 'local' }
+  return { blob: localGet(), deviceSecret: localDeviceGet(), backend: 'local' }
 }
 
-export async function saveVault(blob: string, preferred: VaultBackend): Promise<VaultBackend> {
+export async function saveVault(
+  blob: string,
+  deviceSecret: string | null,
+  preferred: VaultBackend,
+): Promise<VaultBackend> {
   let delegateError: unknown = null
   if (preferred === 'delegate' || __FREEIMG_WEBSITE__) {
     try {
       await serial(async () => {
         const state = decodeState(await withDelegate((delegate) => delegate.get()))
         state.vault = blob
+        state.device = deviceSecret
         const encoded = encodeState(state)
         if (!encoded) throw Error('Identity vault is too large for the delegate slot.')
         await withDelegate((delegate) => delegate.set(encoded))
@@ -146,6 +170,8 @@ export async function saveVault(blob: string, preferred: VaultBackend): Promise<
   }
   try {
     localStorage.setItem(LOCAL_KEY, blob)
+    if (deviceSecret) localStorage.setItem(LOCAL_DEVICE_KEY, deviceSecret)
+    else localStorage.removeItem(LOCAL_DEVICE_KEY)
     return 'local'
   } catch {
     const detail = delegateError instanceof Error ? ` (${delegateError.message})` : ''
@@ -164,6 +190,7 @@ export async function clearVault(backend: VaultBackend): Promise<void> {
   memoryPending = []
   try {
     localStorage.removeItem(LOCAL_KEY)
+    localStorage.removeItem(LOCAL_DEVICE_KEY)
     localStorage.removeItem(LOCAL_PENDING_KEY)
   } catch {}
 }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   decryptVault,
   encryptVault,
+  encryptVaultV2,
   parseSeedInput,
   seedToRecovery,
   type VaultPayload,
@@ -35,6 +36,30 @@ test('vault rejects wrong passphrase and tampering', async () => {
   const tampered = Buffer.from(JSON.stringify(raw)).toString('base64url')
   await assert.rejects(() => decryptVault(tampered, 'passphrase-one'), /Wrong passphrase or corrupted vault/)
   await assert.rejects(() => encryptVault(payload, 'short'), /at least 8 characters/)
+})
+
+test('v2 vault unlocks with the device secret, recovery key, or legacy passphrase', async () => {
+  const payload = sample()
+  const recovery = payload.seed
+  const device = b64uEncode(randomBytes(32))
+  const legacy = 'old vault passphrase'
+  const blob = await encryptVaultV2(payload, recovery, device, [legacy])
+  assert.match(blob, /^[A-Za-z0-9_-]+$/)
+  assert.ok(blob.length <= 12000)
+  assert.ok(!blob.includes(payload.seed))
+  assert.ok(!blob.includes(device))
+  assert.deepEqual(await decryptVault(blob, device), payload)
+  assert.deepEqual(await decryptVault(blob, recovery), payload)
+  assert.deepEqual(await decryptVault(blob, legacy), payload)
+  await assert.rejects(
+    () => decryptVault(blob, b64uEncode(randomBytes(32))),
+    /Wrong passphrase or corrupted vault/,
+  )
+  const raw = JSON.parse(Buffer.from(blob, 'base64url').toString('utf8'))
+  assert.equal(raw.v, 2)
+  raw.cipher.ciphertext = (raw.cipher.ciphertext[0] === 'A' ? 'B' : 'A') + raw.cipher.ciphertext.slice(1)
+  const tampered = Buffer.from(JSON.stringify(raw)).toString('base64url')
+  await assert.rejects(() => decryptVault(tampered, device), /Wrong passphrase or corrupted vault/)
 })
 
 test('recovery keys accept hex and base64url and reject invalid input', () => {

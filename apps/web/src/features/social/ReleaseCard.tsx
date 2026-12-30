@@ -73,11 +73,17 @@ export function ReleaseCard() {
   const target = state ? resolveReleaseTarget(state as unknown as Record<string, unknown>, Number(fromVersion)) : null
 
   return (
-    <section className="f-card" aria-labelledby="release-title">
-      <h2 id="release-title" className="f-section-title">Release registry</h2>
-      <p className="f-hint">
-        Signed release documents map protocol versions to WASM hashes and migrations. Current social contract code hash: <span className="f-mono">{SOCIAL_WASM_CODE_HASH_HEX}</span>
-      </p>
+    <details className="f-card f-settings-disclosure" id="settings-release">
+      <summary className="f-settings-disclosure-summary">
+        <span className="f-settings-disclosure-line">
+          <span className="f-section-title" id="release-title">Release registry</span>
+          <span className="f-hint">Signed release documents for protocol upgrades.</span>
+        </span>
+      </summary>
+      <div className="f-col f-settings-disclosure-body">
+        <p className="f-hint">
+          Signed release documents map protocol versions to WASM hashes and migrations. Current social contract code hash: <span className="f-mono">{SOCIAL_WASM_CODE_HASH_HEX}</span>
+        </p>
       <div className="f-grid-2">
         <label className="f-field">
           <span className="f-label">Protocol</span>
@@ -132,6 +138,7 @@ export function ReleaseCard() {
         </div>
       </details>
       {notice && <Toast message={notice.message} tone={notice.tone} onDismiss={() => setNotice(null)} />}
-    </section>
+      </div>
+    </details>
   )
 }

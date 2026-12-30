@@ -4,21 +4,27 @@ import {
   ArrowUpRight,
   Bell,
   BookmarkSimple,
+  Broadcast,
   Camera,
   Cat,
   ChatCircleDots,
   Code,
   Compass,
+  Database,
+  Desktop,
   GameController,
   GearSix,
+  GitBranch,
   Image as ImageIcon,
   Images,
   Leaf,
   MagnifyingGlass,
+  Moon,
   Palette,
   Plus,
   ShieldWarning,
   Smiley,
+  Sun,
   TrendUp,
   UploadSimple,
   UserCircle,
@@ -118,10 +124,10 @@ function go(view: View) {
 /* Source code repo shown in the sidebar and Settings. */
 const SOURCE_CODE_URL = 'https://tangled.org/taquangkhoi.tngl.sh/freeimg'
 
-const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
-  { value: 'system', label: 'System' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'light', label: 'Light' },
+const THEME_OPTIONS: { value: ThemeChoice; label: string; icon: ReactNode }[] = [
+  { value: 'system', label: 'System', icon: <Desktop size={16} aria-hidden="true" /> },
+  { value: 'dark', label: 'Dark', icon: <Moon size={16} aria-hidden="true" /> },
+  { value: 'light', label: 'Light', icon: <Sun size={16} aria-hidden="true" /> },
 ]
 
 export function FreeimgApp() {
@@ -327,75 +333,120 @@ function FreeimgShell() {
         return <ModerationPanel />
       case 'settings':
         return (
-          <div className="f-page f-page--reading">
+          <div className="f-page f-page--settings">
             <div className="f-page-head">
               <h1 className="f-page-title">Settings</h1>
               <p className="f-page-sub">
-                Your encrypted identity vault, connected publishers, release registry, and appearance for this browser.
+                Manage your identity, discovery sources, and what this browser remembers.
               </p>
             </div>
-            <IdentityPanel />
-            <PublishersCard />
-            <section className="f-card" aria-labelledby="appearance-title">
-              <div className="f-card-head">
-                <h2 id="appearance-title" className="f-section-title">Appearance</h2>
-                <p className="f-hint">Your choice is stored in this browser only.</p>
-              </div>
-              <div className="f-segmented" role="group" aria-label="Theme">
-                {THEME_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    className="f-segment"
-                    aria-pressed={theme === opt.value}
-                    onClick={() => setTheme(opt.value)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </section>
-            <section className="f-card" aria-labelledby="source-code-title">
-              <div className="f-card-head">
-                <h2 id="source-code-title" className="f-section-title">
-                  <Code size={20} aria-hidden="true" />
-                  Source code
-                </h2>
-                <p className="f-hint">
-                  Freeimg is open source. Read the code, report issues, or fork it on Tangled.
-                </p>
-              </div>
-              <div className="f-source-row">
-                <a
-                  className="f-source-link"
-                  href={SOURCE_CODE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <span className="f-mono">
-                    tangled.org/<wbr />taquangkhoi.tngl.sh/<wbr />freeimg
-                  </span>
-                  <ArrowSquareOut size={18} aria-hidden="true" />
+            <div className="f-settings-layout">
+              <nav className="f-settings-nav" aria-label="Settings sections">
+                <a href="#settings-identity">
+                  <UserCircle size={18} aria-hidden="true" />
+                  <span>Identity</span>
                 </a>
-                <CopyButton value={SOURCE_CODE_URL} label="Copy URL" copiedLabel="Copied URL" />
+                <a href="#settings-discovery">
+                  <Broadcast size={18} aria-hidden="true" />
+                  <span>Discovery publishers</span>
+                </a>
+                <a href="#settings-appearance">
+                  <Palette size={18} aria-hidden="true" />
+                  <span>Appearance</span>
+                </a>
+                <span className="f-settings-nav-sep" aria-hidden="true" />
+                <a href="#settings-release">
+                  <GitBranch size={18} aria-hidden="true" />
+                  <span>Release registry</span>
+                </a>
+                <a href="#settings-storage">
+                  <Database size={18} aria-hidden="true" />
+                  <span>Storage &amp; network</span>
+                </a>
+                <a href="#settings-source">
+                  <Code size={18} aria-hidden="true" />
+                  <span>Source code</span>
+                </a>
+              </nav>
+              <div className="f-settings-content">
+                <div id="settings-identity" className="f-settings-anchor">
+                  <IdentityPanel />
+                </div>
+                <div id="settings-discovery" className="f-settings-anchor">
+                  <PublishersCard />
+                </div>
+                <div id="settings-appearance" className="f-settings-anchor">
+                  <section className="f-card f-settings-card" aria-labelledby="appearance-title">
+                    <div className="f-card-head">
+                      <h2 id="appearance-title" className="f-section-title">Appearance</h2>
+                      <p className="f-hint">Your theme choice is stored in this browser only.</p>
+                    </div>
+                    <div className="f-segmented" role="group" aria-label="Theme">
+                      {THEME_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className="f-segment"
+                          aria-pressed={theme === opt.value}
+                          onClick={() => setTheme(opt.value)}
+                        >
+                          {opt.icon}
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                </div>
+                <section className="f-settings-advanced" aria-labelledby="settings-advanced-title">
+                  <h2 id="settings-advanced-title" className="f-settings-group-title">Advanced</h2>
+                  <ReleaseCard />
+                  <div id="settings-storage" className="f-settings-anchor">
+                    <section className="f-card f-settings-card" aria-labelledby="storage-title">
+                      <div className="f-card-head">
+                        <h2 id="storage-title" className="f-section-title">Storage &amp; network</h2>
+                      </div>
+                      <p className="f-hint">
+                        The encrypted identity vault lives in the{' '}
+                        {session.backend === 'delegate'
+                          ? 'Freenet node user-vault delegate'
+                          : 'browser local storage (dev mode)'}
+                        ; image bytes are never stored locally. History keeps share references, names, dimensions and timestamps in localStorage.
+                      </p>
+                      <p className="f-hint">
+                        Freeimg talks to your local Freenet node. A successful retrieval means the content was available when last checked; published contracts and images cannot be erased from the network.
+                      </p>
+                    </section>
+                  </div>
+                  <div id="settings-source" className="f-settings-anchor">
+                    <section className="f-card f-settings-card" aria-labelledby="source-code-title">
+                      <div className="f-card-head">
+                        <h2 id="source-code-title" className="f-section-title">
+                          <Code size={20} aria-hidden="true" />
+                          Source code
+                        </h2>
+                        <p className="f-hint">
+                          Freeimg is open source. Read the code, report issues, or fork it on Tangled.
+                        </p>
+                      </div>
+                      <div className="f-source-row">
+                        <a
+                          className="f-source-link"
+                          href={SOURCE_CODE_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <span className="f-mono">
+                            tangled.org/<wbr />taquangkhoi.tngl.sh/<wbr />freeimg
+                          </span>
+                          <ArrowSquareOut size={18} aria-hidden="true" />
+                        </a>
+                        <CopyButton value={SOURCE_CODE_URL} label="Copy URL" copiedLabel="Copied URL" />
+                      </div>
+                    </section>
+                  </div>
+                </section>
               </div>
-            </section>
-            <ReleaseCard />
-            <section className="f-card" aria-labelledby="storage-title">
-              <div className="f-card-head">
-                <h2 id="storage-title" className="f-section-title">Storage &amp; network</h2>
-              </div>
-              <p className="f-hint">
-                The encrypted identity vault lives in the{' '}
-                {session.backend === 'delegate'
-                  ? 'Freenet node user-vault delegate'
-                  : 'browser local storage (dev mode)'}
-                ; image bytes are never stored locally. History keeps share references, names, dimensions and timestamps in localStorage.
-              </p>
-              <p className="f-hint">
-                Freeimg talks to your local Freenet node. A successful retrieval means the content was available when last checked; published contracts and images cannot be erased from the network.
-              </p>
-            </section>
+            </div>
           </div>
         )
     }

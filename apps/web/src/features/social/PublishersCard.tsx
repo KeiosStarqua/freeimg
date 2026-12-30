@@ -21,7 +21,7 @@ export function PublishersCard() {
   }
 
   return (
-    <section className="f-card" aria-labelledby="publishers-title">
+    <section className="f-card f-settings-card" aria-labelledby="publishers-title">
       <div className="f-card-head">
         <h2 id="publishers-title" className="f-section-title">Discovery publishers</h2>
         <p className="f-hint">
@@ -29,25 +29,27 @@ export function PublishersCard() {
           identity, identities you follow, and any extra publisher or indexer keys added here.
         </p>
       </div>
-      <div className="f-row">
-        <input
-          className="f-input f-mono"
-          style={{ flex: '1 1 16rem' }}
-          placeholder="Publisher public key (64 hex)"
-          aria-label="Discovery publisher public key"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              add()
-            }
-          }}
-        />
-        <button type="button" className="f-btn f-btn--primary" onClick={add}>
+      <form
+        className="f-publisher-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          add()
+        }}
+      >
+        <label className="f-field">
+          <span className="f-label">Publisher public key</span>
+          <input
+            className="f-input f-mono"
+            placeholder="64-character hex public key"
+            aria-label="Discovery publisher public key"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+          />
+        </label>
+        <button type="submit" className="f-btn f-btn--primary" disabled={!input.trim()}>
           <Plus size={16} aria-hidden="true" /> Add publisher
         </button>
-      </div>
+      </form>
       {error && (
         <p className="f-error-text" role="alert">
           {error}

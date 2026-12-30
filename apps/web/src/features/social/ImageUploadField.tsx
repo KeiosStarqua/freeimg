@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { UploadSimple } from '@phosphor-icons/react'
 import { MediaImage } from './components.tsx'
 import { uploadIdentityAvatar, uploadIdentityBanner, type IdentityImageKind } from './avatar.ts'
 import { friendlyError } from '../media/client.ts'
@@ -13,6 +14,7 @@ export interface ImageUploadFieldProps {
   className?: string
   onUploaded(reference: Record<string, unknown>): void | Promise<void>
   onError?(message: string): void
+  onRemove?: () => void
 }
 
 export function ImageUploadField({
@@ -25,8 +27,10 @@ export function ImageUploadField({
   className,
   onUploaded,
   onError,
+  onRemove,
 }: ImageUploadFieldProps) {
   const id = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
   const previewRef = useRef<string | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -40,6 +44,13 @@ export function ImageUploadField({
     },
     [],
   )
+
+  function clearPreview() {
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current)
+    previewRef.current = null
+    setPreview(null)
+    setInfo('')
+  }
 
   async function choose(file: File | undefined) {
     if (!file) return
@@ -65,27 +76,32 @@ export function ImageUploadField({
     }
   }
 
+  function remove() {
+    clearPreview()
+    setError('')
+    onRemove?.()
+  }
+
   const off = !!disabled || busy
+  const noun = kind === 'avatar' ? 'avatar' : 'banner'
   return (
-    <div className={'f-image-upload' + (className ? ' ' + className : '')}>
-      <label className="f-field" htmlFor={id}>
+    <div
+      className={
+        'f-image-upload' +
+        (kind === 'avatar' ? ' f-image-upload--avatar' : '') +
+        (className ? ' ' + className : '')
+      }
+    >
+      <div className="f-image-upload-head">
         <span className="f-label">{label}</span>
         {description && <span className="f-hint">{description}</span>}
-        <input
-          id={id}
-          className="f-input"
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          disabled={off}
-          aria-busy={busy}
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            e.target.value = ''
-            void choose(file)
-          }}
-        />
-      </label>
-      <div className={'f-image-upload-preview' + (kind === 'avatar' ? ' f-image-upload-preview--avatar' : '')}>
+      </div>
+      <div
+        className={
+          'f-image-upload-preview' +
+          (kind === 'avatar' ? ' f-image-upload-preview--avatar' : '')
+        }
+      >
         {preview ? (
           <img className="f-image-upload-img" src={preview} alt={`${label} preview`} />
         ) : value ? (
@@ -96,12 +112,48 @@ export function ImageUploadField({
             prefer={kind === 'avatar' ? 'thumbnail' : 'full'}
           />
         ) : (
-          <span className="f-hint">No {kind} set.</span>
+          <span className="f-hint">No {noun} yet</span>
+        )}
+      </div>
+      <div className="f-image-upload-actions">
+        <input
+          ref={inputRef}
+          id={id}
+          className="f-file-input"
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          disabled={off}
+          tabIndex={-1}
+          aria-label={`Upload ${noun} image`}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            void choose(file)
+          }}
+        />
+        <button
+          type="button"
+          className="f-btn f-btn--secondary f-btn--sm"
+          disabled={off}
+          onClick={() => inputRef.current?.click()}
+        >
+          <UploadSimple size={16} aria-hidden="true" />
+          {busy ? `Uploading ${noun}…` : value || preview ? `Replace ${noun}` : `Choose ${noun}`}
+        </button>
+        {value && onRemove && (
+          <button
+            type="button"
+            className="f-btn f-btn--ghost f-btn--sm"
+            disabled={off}
+            onClick={remove}
+          >
+            Remove {noun}
+          </button>
         )}
       </div>
       {busy && (
         <span className="f-hint" role="status">
-          Uploading {kind}…
+          Uploading {noun}…
         </span>
       )}
       {info && <span className="f-hint">{info}</span>}

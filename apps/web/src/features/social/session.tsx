@@ -12,7 +12,7 @@ import { friendlySocialError, readIdentityFresh, withFreshSocial, writeSocialCli
 import { clearIdentityCache } from './components.tsx'
 import { prekeyStoreFor } from './prekeys.ts'
 import { validateReferenceBudget } from './avatar.ts'
-import { decryptVault, encryptVault, parseSeedInput, type VaultDeviceKey, type VaultPayload } from './vault-crypto.ts'
+import { decryptVault, encryptVaultV2, parseSeedInput, type VaultDeviceKey, type VaultPayload } from './vault-crypto.ts'
 import { clearVault, loadVault, saveVault, type VaultBackend } from './vault.ts'
 
 const HANDLE_KEY = 'freeimg.handles.v1'
@@ -70,13 +70,14 @@ export interface SessionValue {
   /** True while key is an in-memory guest identity that is not saved in a vault. */
   ephemeral: boolean
   identity: IdentityState | null
+  identityLoading: boolean
   handle: string
   devices: VaultDeviceKey[]
   error: string
   unlock(passphrase: string): Promise<void>
   create(): Promise<CreateResult>
   importSeed(recovery: string): Promise<void>
-  lock(): void
+  lock(): Promise<void>
   resetVault(): Promise<void>
   refreshIdentity(): Promise<void>
   publishProfile(input: ProfileInput): Promise<IdentityState>
@@ -88,6 +89,14 @@ export interface SessionValue {
 }
 
 const SessionContext = createContext<SessionValue | null>(null)
+
+function newDeviceSecret() {
+  return b64uEncode(randomBytes(32))
+}
+
+function canonicalSeed(seed: string) {
+  return b64uEncode(b64uDecode(seed))
+}
 
 // New vaults are encrypted with the canonical recovery key itself, so there is
 // no passphrase to invent. Older passphrase vaults still unlock unchanged.
@@ -117,11 +126,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [key, setKey] = useState<KeyPair | null>(null)
   const [ephemeral, setEphemeral] = useState(false)
   const [identity, setIdentity] = useState<IdentityState | null>(null)
+  const [identityLoading, setIdentityLoading] = useState(false)
   const [devices, setDevices] = useState<VaultDeviceKey[]>([])
   const [handle, setHandle] = useState('')
   const [error, setError] = useState('')
   const blobRef = useRef<string | null>(null)
   const payloadRef = useRef<VaultPayload | null>(null)
+  const deviceSecretRef = useRef<string | null>(null)
+  const extraSecretsRef = useRef<string[]>([])
   const guestSeedRef = useRef<string | null>(null)
   const guestKeyRef = useRef<KeyPair | null>(null)
 
@@ -136,28 +148,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setKey(guestKeyRef.current)
     setEphemeral(true)
   }, [])
-
-  useEffect(() => {
-    let alive = true
-    ;(async () => {
-      try {
-        const loaded = await loadVault()
-        if (!alive) return
-        blobRef.current = loaded.blob
-        setBackend(loaded.backend)
-        setStatus(loaded.blob ? 'locked' : 'no-vault')
-      } catch (e) {
-        if (!alive) return
-        setError(friendlySocialError(e))
-        setStatus('no-vault')
-      }
-      if (!alive) return
-      startGuest()
-    })()
-    return () => {
-      alive = false
-    }
-  }, [startGuest])
 
   const refreshHandle = useCallback(() => {
     setHandle(key ? (loadHandles()[key.publicKeyHex] ?? '') : '')
@@ -186,6 +176,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setDevices(payload.devices ?? [])
       setHandle(loadHandles()[nextKey.publicKeyHex] ?? '')
       setStatus('unlocked')
+      setIdentityLoading(true)
       try {
         const state = await readIdentityFresh(nextKey.publicKeyHex)
         const next = state ? (state as unknown as IdentityState) : null
@@ -194,6 +185,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         setIdentity(null)
         setError(friendlySocialError(e))
+      } finally {
+        setIdentityLoading(false)
       }
       // Publish/refresh the recipient prekey bundle so senders can use
       // forward-secret v2 messages. Best effort: identity still unlocks offline.
@@ -205,13 +198,63 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      try {
+        const loaded = await loadVault()
+        if (!alive) return
+        blobRef.current = loaded.blob
+        deviceSecretRef.current = loaded.deviceSecret
+        setBackend(loaded.backend)
+        if (loaded.blob && loaded.deviceSecret) {
+          try {
+            const payload = await decryptVault(loaded.blob, loaded.deviceSecret)
+            if (!alive) return
+            void finishUnlock(payload, keyPairFromSeed(b64uDecode(payload.seed)))
+            return
+          } catch {
+            // Device secret no longer opens this vault; fall back to recovery unlock.
+            deviceSecretRef.current = null
+          }
+        }
+        if (!alive) return
+        setStatus(loaded.blob ? 'locked' : 'no-vault')
+      } catch (e) {
+        if (!alive) return
+        setError(friendlySocialError(e))
+        setStatus('no-vault')
+      }
+      if (!alive) return
+      startGuest()
+    })()
+    return () => {
+      alive = false
+    }
+  }, [finishUnlock, startGuest])
+
   const unlock = useCallback(
     async (secret: string) => {
       if (!blobRef.current) throw Error('No identity vault exists on this node yet.')
-      const { payload } = await decryptAnyVault(blobRef.current, secret)
-      await finishUnlock(payload, keyPairFromSeed(b64uDecode(payload.seed)))
+      const { payload, pass } = await decryptAnyVault(blobRef.current, secret)
+      const nextKey = keyPairFromSeed(b64uDecode(payload.seed))
+      const recovery = canonicalSeed(payload.seed)
+      const deviceSecret = newDeviceSecret()
+      const extras = pass === recovery ? [] : [pass]
+      try {
+        // Upgrade legacy recovery/passphrase vaults so the next visit unlocks by itself.
+        const blob = await encryptVaultV2(payload, recovery, deviceSecret, extras)
+        const savedBackend = await saveVault(blob, deviceSecret, backend)
+        blobRef.current = blob
+        deviceSecretRef.current = deviceSecret
+        extraSecretsRef.current = extras
+        setBackend(savedBackend)
+      } catch {
+        // Unlock still works from the legacy blob even if the upgrade write fails.
+      }
+      await finishUnlock(payload, nextKey)
     },
-    [finishUnlock],
+    [backend, finishUnlock],
   )
 
   const create = useCallback(async (): Promise<CreateResult> => {
@@ -226,15 +269,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       devices: [],
       createdAt: Date.now(),
     }
-    const blob = await encryptVault(payload, recovery)
-    const savedBackend = await saveVault(blob, __FREEIMG_WEBSITE__ ? 'delegate' : 'local')
+    const deviceSecret = newDeviceSecret()
+    const blob = await encryptVaultV2(payload, recovery, deviceSecret)
+    const savedBackend = await saveVault(blob, deviceSecret, __FREEIMG_WEBSITE__ ? 'delegate' : 'local')
     blobRef.current = blob
     payloadRef.current = payload
+    deviceSecretRef.current = deviceSecret
+    extraSecretsRef.current = []
     setBackend(savedBackend)
     setKey(nextKey)
     setEphemeral(false)
     setDevices([])
     setHandle('')
+    setIdentityLoading(false)
     setStatus('unlocked')
     const username = `user-${bytesToHex(randomBytes(4))}`
     let published = false
@@ -272,30 +319,41 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         devices: [],
         createdAt: Date.now(),
       }
-      const blob = await encryptVault(payload, pass)
-      const savedBackend = await saveVault(blob, __FREEIMG_WEBSITE__ ? 'delegate' : 'local')
+      const deviceSecret = newDeviceSecret()
+      const blob = await encryptVaultV2(payload, pass, deviceSecret)
+      const savedBackend = await saveVault(blob, deviceSecret, __FREEIMG_WEBSITE__ ? 'delegate' : 'local')
       blobRef.current = blob
+      payloadRef.current = payload
+      deviceSecretRef.current = deviceSecret
+      extraSecretsRef.current = []
       setBackend(savedBackend)
       await finishUnlock(payload, nextKey)
     },
     [finishUnlock],
   )
 
-  const lock = useCallback(() => {
+  const lock = useCallback(async () => {
     if (!blobRef.current) return
+    await saveVault(blobRef.current, null, backend)
+    deviceSecretRef.current = null
+    extraSecretsRef.current = []
     payloadRef.current = null
     setIdentity(null)
+    setIdentityLoading(false)
     setDevices([])
     setHandle('')
     setStatus('locked')
     startGuest()
-  }, [startGuest])
+  }, [backend, startGuest])
 
   const resetVault = useCallback(async () => {
     await clearVault(backend)
     blobRef.current = null
     payloadRef.current = null
+    deviceSecretRef.current = null
+    extraSecretsRef.current = []
     setIdentity(null)
+    setIdentityLoading(false)
     setDevices([])
     setHandle('')
     setError('')
@@ -361,11 +419,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   )
 
   const savePayload = useCallback(
-    async (passphrase: string, payload: VaultPayload) => {
-      const blob = await encryptVault(payload, passphrase)
-      const savedBackend = await saveVault(blob, backend)
+    async (payload: VaultPayload, extra: string[] = []) => {
+      const deviceSecret = deviceSecretRef.current ?? newDeviceSecret()
+      const blob = await encryptVaultV2(
+        payload,
+        canonicalSeed(payload.seed),
+        deviceSecret,
+        [...extraSecretsRef.current, ...extra],
+      )
+      const savedBackend = await saveVault(blob, deviceSecret, backend)
       blobRef.current = blob
       payloadRef.current = payload
+      deviceSecretRef.current = deviceSecret
       setBackend(savedBackend)
     },
     [backend],
@@ -380,7 +445,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const device: VaultDeviceKey = { seed: b64uEncode(deviceSeed), pub: deviceKey.publicKeyHex }
       const next: VaultPayload = { ...payload, devices: [...(payload.devices ?? []), device] }
       const result = await writeSocialClient().grantDevice(key, key.publicKeyHex, device.pub)
-      await savePayload(pass, next)
+      await savePayload(next, [pass])
       setDevices(next.devices ?? [])
       clearIdentityCache(key.publicKeyHex, result.state ? (result.state as unknown as IdentityState) : undefined)
       if (result.state) setIdentity(result.state as unknown as IdentityState)
@@ -398,7 +463,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         devices: (payload.devices ?? []).filter((d) => d.pub !== devicePublicKey),
       }
       const result = await writeSocialClient().revokeDevice(key, key.publicKeyHex, devicePublicKey)
-      await savePayload(pass, next)
+      await savePayload(next, [pass])
       setDevices(next.devices ?? [])
       clearIdentityCache(key.publicKeyHex, result.state ? (result.state as unknown as IdentityState) : undefined)
       if (result.state) setIdentity(result.state as unknown as IdentityState)
@@ -418,6 +483,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       key,
       ephemeral,
       identity,
+      identityLoading,
       handle,
       devices,
       error,
@@ -440,6 +506,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       key,
       ephemeral,
       identity,
+      identityLoading,
       handle,
       devices,
       error,
