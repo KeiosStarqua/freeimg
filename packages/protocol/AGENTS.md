@@ -69,8 +69,10 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   social edge follow/block/mute, discovery, notification, private message
   (legacy v1 + v2 forwarding with `publishPrekeyBundle`/`ensurePrekeyBundle`/
   `readPrekeyBundle`/`sendForwardSecretPrivateMessage`,
-  `readPrivateInbox({prekeyStore})` skips prekey bundles and rotates consumed
-  OTKs), moderation, release, handle + `resolveHandle`, identity
+  `readPrivateInbox({prekeyStore})`/`readPrivateInboxSegments` and
+  `decryptPrivateInboxSegments` (decrypt pre-fetched segments together) skip
+  prekey bundles and rotate consumed OTKs), moderation, release, handle +
+  `resolveHandle`, identity
   `grantDevice`/`revokeDevice` theo epoch, global public feed
   `publishPublicFeedEntry`/`readPublicFeedShard`/`readPublicFeedDay`) +
   `journalSegment`.

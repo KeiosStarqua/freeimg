@@ -854,10 +854,7 @@ export class FreeimgSocial {
     segments: string[],
     opts: { prekeyStore?: PrekeyStore } = {},
   ): Promise<{ items: { record: Obj; plaintext: string }[]; segmentsWithMessages: string[] }> {
-    const store = opts.prekeyStore
-    const consumed = new Set<string>()
-    const out: { record: Obj; plaintext: string }[] = []
-    const segmentsWithMessages: string[] = []
+    const fetched: { segment: string; state: Obj | null }[] = []
     for (const segment of segments) {
       let state: Obj | null
       try {
@@ -865,6 +862,23 @@ export class FreeimgSocial {
       } catch {
         continue
       }
+      fetched.push({ segment, state })
+    }
+    return this.decryptPrivateInboxSegments(key, userId, fetched, opts)
+  }
+
+  /** Decrypt pre-fetched inbox segments together so a reused OTK still decrypts. */
+  async decryptPrivateInboxSegments(
+    key: KeyPair,
+    userId: string,
+    segments: { segment: string; state: Obj | null }[],
+    opts: { prekeyStore?: PrekeyStore } = {},
+  ): Promise<{ items: { record: Obj; plaintext: string }[]; segmentsWithMessages: string[] }> {
+    const store = opts.prekeyStore
+    const consumed = new Set<string>()
+    const out: { record: Obj; plaintext: string }[] = []
+    const segmentsWithMessages: string[] = []
+    for (const { segment, state } of segments) {
       if (!state) continue
       const items = this.decryptInboxRecords(key, userId, state.records as Obj[], store, consumed)
       if (items.length) {
