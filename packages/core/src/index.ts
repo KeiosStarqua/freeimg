@@ -140,6 +140,42 @@ export function parseFimgurRoute(input: string): FimgurRoute | null {
 const textDec = new TextDecoder('utf-8', { fatal: true })
 const textEnc = new TextEncoder()
 
+const IMAGE_ID_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+const IMAGE_ID_LENGTH = 7
+const IMAGE_ID_RE = /^[0-9A-Za-z]{7}$/
+
+/** Imgur-style 7-character image ID, stable for legacy post/media IDs. */
+export function imageId(seed: string): string {
+  const text = String(seed || '')
+  if (IMAGE_ID_RE.test(text)) return text
+  let hash = 0xcbf29ce484222325n
+  for (let i = 0; i < text.length; i++) {
+    hash ^= BigInt(text.charCodeAt(i))
+    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn
+  }
+  let out = ''
+  for (let i = 0; i < IMAGE_ID_LENGTH; i++) {
+    out += IMAGE_ID_ALPHABET[Number(hash % 62n)]
+    hash /= 62n
+  }
+  return out
+}
+
+/** Fresh random Imgur-style image ID for new posts. */
+export function randomImageId(): string {
+  const bytes = new Uint8Array(8)
+  crypto.getRandomValues(bytes)
+  let value = 0n
+  for (const byte of bytes) value = (value << 8n) | BigInt(byte)
+  value %= 62n ** BigInt(IMAGE_ID_LENGTH)
+  let out = ''
+  for (let i = 0; i < IMAGE_ID_LENGTH; i++) {
+    out += IMAGE_ID_ALPHABET[Number(value % 62n)]
+    value /= 62n
+  }
+  return out
+}
+
 /** Encode a public FreeMedia reference record into a URL-fragment-safe token. */
 export function encodeShareToken(reference: Record<string, unknown>): string {
   const desc = decodeReference(reference)

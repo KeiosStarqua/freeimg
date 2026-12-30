@@ -433,9 +433,10 @@ async function indexPost(
 export async function publishSocialPost(
   key: KeyPair,
   input: Parameters<FimgurSocial['publishPost']>[1],
+  postId?: string,
 ): Promise<{ postId: string; state: PostState }> {
   const social = writeSocialClient()
-  const result = await social.publishPost(key, input)
+  const result = await social.publishPost(key, input, postId ? { postId } : undefined)
   const state = result.state as unknown as PostState
   // Indexing and journal writes are best-effort; the post contract is already
   // published, so do not hold the upload result on these extra contracts.

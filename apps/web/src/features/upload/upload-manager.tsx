@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { postRef, socialMediaContext, uploadPublicImage } from '@fimgur/core'
+import { postRef, randomImageId, socialMediaContext, uploadPublicImage } from '@fimgur/core'
 import { uploadClient } from '../media/client.ts'
 import { prepareBrowserImage } from '../media/image.ts'
 import { useSession } from '../social/session.tsx'
@@ -159,7 +159,8 @@ export function UploadProvider({
             }
           },
         })
-        const postTitle = options.title.trim() || image.name.replace(/\.[^.]+$/, '') || 'Untitled'
+        const postId = randomImageId()
+        const postTitle = options.title.trim() || postId
         const tags = [...new Set(options.tagsText.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))]
         patch(id, { evidence: evidenceFor('acknowledged', 'Publishing signed post contract'), progress: null })
         setStatus(`Publishing post · ${postTitle}`)
@@ -178,7 +179,7 @@ export function UploadProvider({
           ],
           visibility: options.visibility,
           ...(options.contentWarning.trim() ? { contentWarning: options.contentWarning.trim() } : {}),
-        })
+        }, postId)
         const evidence = evidenceFor('acknowledged', 'Node accepted the upload and post')
         const elapsedMs = Math.round(performance.now() - startedAt)
         const result: UploadResult = {
@@ -186,7 +187,7 @@ export function UploadProvider({
           token: out.shareToken,
           link: location.href.split('#')[0] + '#/p/' + postRef(key.publicKeyHex, published.postId),
           previewUrl: URL.createObjectURL(new Blob([image.bytes], { type: image.mime })),
-          name: image.name,
+          name: postTitle,
           width: image.width,
           height: image.height,
           postId: published.postId,

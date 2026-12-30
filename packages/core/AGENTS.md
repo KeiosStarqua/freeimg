@@ -17,7 +17,9 @@ Protocol.
   nhận `context` tuỳ chọn; mặc định `FIMGUR_CONTEXT`), `FimgurRoute`,
   `postRef`/`collectionRef`, `stableUrl`, `parseFimgurRoute` cho routes
   `#/p/<author>:<post>`, `#/i/<token>`, `#/u/<identity>`, `#/tag/<tag>`,
-  `#/c/<owner>:<collection>`, `#/search?q=`, `#/following`, `#/trending`.
+  `#/c/<owner>:<collection>`, `#/search?q=`, `#/following`, `#/trending`,
+  `imageId` (Imgur-style 7-char base62 ID ổn định từ post/media ID cũ) và
+  `randomImageId` (ID ngẫu nhiên cho post mới).
 
 ## Local Contracts
 

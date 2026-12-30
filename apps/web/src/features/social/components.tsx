@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ImageBroken } from '@phosphor-icons/react'
-import { postRef } from '@fimgur/core'
+import { imageId, postRef } from '@fimgur/core'
 import { mediaClient } from '../media/client.ts'
 import { statusFromError, type NetworkEvidence } from '../network/status.ts'
 import type { IdentityState, PostState } from './types.ts'
@@ -407,14 +407,14 @@ export function PostGrid({
             <LazyMedia
               reference={post.items[0]?.reference ?? {}}
               context={{ conversationId: 'fimgur', authorId: post.authorId, epoch: 0 }}
-              alt={post.title || 'Post image'}
+              alt={imageId(post.postId)}
               onOpen={() => {
                 location.hash = href
               }}
             />
             <div className="f-media-caption">
               <a className="f-media-title" href={href}>
-                {post.title || 'Untitled'}
+                {imageId(post.postId)}
               </a>
               <div className="f-media-meta">
                 <IdentityAvatar identityId={post.authorId} size={20} />

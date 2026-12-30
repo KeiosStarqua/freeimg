@@ -12,7 +12,7 @@ import {
   Trash,
   Flag,
 } from '@phosphor-icons/react'
-import { postRef, socialMediaContext, uploadPublicImage } from '@fimgur/core'
+import { imageId, postRef, socialMediaContext, uploadPublicImage } from '@fimgur/core'
 import { ProtocolError, extractMentions, randomId } from '@fimgur/protocol'
 import { mediaClient } from '../media/client.ts'
 import { prepareBrowserImage } from '../media/image.ts'
@@ -617,7 +617,8 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
   const showGuard = modGuard || cwGuard || post.status === 'deleted'
   const deleted = post.status === 'deleted'
   const activeComments = comments.filter((c) => !c.deleted).length
-  const postDisplayTitle = deleted ? 'Deleted post' : post.title || 'Untitled'
+  const postDisplayTitle = deleted ? 'Deleted post' : imageId(post.postId)
+  const mediaAlt = imageId(post.postId)
 
   return (
     <div className="f-page f-post-page">
@@ -686,7 +687,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                       key={item.id}
                       reference={item.reference}
                       context={socialMediaContext(post.authorId)}
-                      alt={item.altText || item.caption || post.title || 'Post image'}
+                      alt={mediaAlt}
                       fit="contain"
                       full
                       onOpen={() => setViewing(item)}
@@ -1212,7 +1213,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
         <ViewerPanel
           reference={viewing.reference}
           context={socialMediaContext(post.authorId)}
-          title={viewing.altText || viewing.caption || post.title}
+          title={imageId(post.postId)}
           shareLink={postLink}
           onClose={() => setViewing(null)}
         />

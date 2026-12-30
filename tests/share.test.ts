@@ -18,6 +18,8 @@ import {
   collectionRef,
   socialMediaContext,
   stableUrl,
+  imageId,
+  randomImageId,
 } from '../packages/core/src/index.ts'
 
 const pattern = (n: number, seed = 1) => {
@@ -139,4 +141,15 @@ test('stable social routes parse and roundtrip without breaking legacy share lin
   assert.throws(() => stableUrl({ name: 'post', authorId: 'bad', postId: 'p' }), /author/i)
   assert.throws(() => parseFimgurRoute(base + '#/u/' + 'f'.repeat(63)), /identity/i)
   assert.deepEqual(socialMediaContext(author), { conversationId: 'fimgur', authorId: author, epoch: 0 })
+})
+
+test('image IDs are Imgur-style 7-character base62 names', () => {
+  const legacy = 'ZGVmYXVsdC1wb3N0'
+  assert.match(imageId(legacy), /^[0-9A-Za-z]{7}$/)
+  assert.equal(imageId(legacy), imageId(legacy))
+  assert.notEqual(imageId(legacy), imageId('another-post'))
+  assert.equal(imageId('6YpF2ad'), '6YpF2ad')
+  const fresh = randomImageId()
+  assert.match(fresh, /^[0-9A-Za-z]{7}$/)
+  assert.equal(imageId(fresh), fresh)
 })

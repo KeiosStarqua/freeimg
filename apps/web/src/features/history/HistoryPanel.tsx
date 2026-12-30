@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FIMGUR_CONTEXT, decodeShareToken, postRef, socialMediaContext } from '@fimgur/core'
+import { FIMGUR_CONTEXT, decodeShareToken, imageId, postRef, socialMediaContext } from '@fimgur/core'
 import { ArrowsClockwise, ImageBroken, Images } from '@phosphor-icons/react'
 import { mediaClient } from '../media/client.ts'
 import { statusFromError, type NetworkEvidence } from '../network/status.ts'
@@ -200,6 +200,7 @@ export function HistoryPanel({
             const dims = item.width && item.height ? `${item.width}×${item.height}` : ''
             const when = relativeDate(item.at)
             const meta = [dims, when].filter(Boolean).join(' · ')
+            const label = imageId(item.postId || item.token)
             return (
               <article className="f-media-card" key={item.token}>
                 <button
@@ -211,10 +212,10 @@ export function HistoryPanel({
                     else frames.current.delete(item.token)
                   }}
                   onClick={() => open(item)}
-                  aria-label={`Open ${item.name || 'image'}`}
+                  aria-label={`Open ${label}`}
                 >
                   {url ? (
-                    <img className="f-media-img" src={url} alt={item.name || 'Uploaded image'} loading="lazy" />
+                    <img className="f-media-img" src={url} alt={label} loading="lazy" />
                   ) : (
                     <div className="f-media-placeholder">
                       {state.phase === 'local'
@@ -227,7 +228,7 @@ export function HistoryPanel({
                   </span>
                 </button>
                 <div className="f-media-caption">
-                  <p className="f-media-title">{item.name || 'Untitled image'}</p>
+                  <p className="f-media-title">{label}</p>
                   <div className="f-media-foot">
                     <span className="f-meta" title={new Date(item.at).toLocaleString()}>{meta}</span>
                     <div className="f-actions">

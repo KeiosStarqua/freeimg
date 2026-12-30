@@ -261,7 +261,7 @@ export function UploadPanel() {
               <input
                 className="f-input"
                 type="text"
-                placeholder="Defaults to the file name"
+                placeholder="Defaults to a generated Imgur-style ID"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
