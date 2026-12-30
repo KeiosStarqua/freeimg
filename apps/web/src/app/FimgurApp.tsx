@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  ArrowSquareOut,
+  ArrowUpRight,
   Bell,
   BookmarkSimple,
   Camera,
   Cat,
   ChatCircleDots,
+  Code,
   Compass,
   GameController,
   GearSix,
@@ -39,6 +42,7 @@ import { PostPanel } from '../features/social/PostPanel.tsx'
 import { ModerationPanel } from '../features/social/ModerationPanel.tsx'
 import { MessagesPanel } from '../features/social/MessagesPanel.tsx'
 import { NotificationsPanel } from '../features/social/NotificationsPanel.tsx'
+import { CopyButton } from '../features/ui/components.tsx'
 import {
   BookmarksPanel,
   CollectionPanel,
@@ -109,6 +113,9 @@ function go(view: View) {
   if (location.hash === hash) return
   location.hash = hash
 }
+
+/* Source code repo shown in the sidebar and Settings. */
+const SOURCE_CODE_URL = 'https://tangled.org/taquangkhoi.tngl.sh/fimgur'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'system', label: 'System' },
@@ -339,6 +346,31 @@ function FimgurShell() {
                 ))}
               </div>
             </section>
+            <section className="f-card" aria-labelledby="source-code-title">
+              <div className="f-card-head">
+                <h2 id="source-code-title" className="f-section-title">
+                  <Code size={20} aria-hidden="true" />
+                  Source code
+                </h2>
+                <p className="f-hint">
+                  Fimgur is open source. Read the code, report issues, or fork it on Tangled.
+                </p>
+              </div>
+              <div className="f-source-row">
+                <a
+                  className="f-source-link"
+                  href={SOURCE_CODE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span className="f-mono">
+                    tangled.org/<wbr />taquangkhoi.tngl.sh/<wbr />fimgur
+                  </span>
+                  <ArrowSquareOut size={18} aria-hidden="true" />
+                </a>
+                <CopyButton value={SOURCE_CODE_URL} label="Copy URL" copiedLabel="Copied URL" />
+              </div>
+            </section>
             <ReleaseCard />
             <section className="f-card" aria-labelledby="storage-title">
               <div className="f-card-head">
@@ -497,6 +529,19 @@ function FimgurShell() {
                 ))}
               </nav>
             </div>
+          </div>
+          <div className="f-side-source">
+            <a
+              className="f-side-link"
+              href={SOURCE_CODE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={SOURCE_CODE_URL}
+            >
+              <Code size={20} aria-hidden="true" />
+              <span>Source code</span>
+              <ArrowUpRight size={16} aria-hidden="true" className="f-side-source-ext" />
+            </a>
           </div>
           <a
             className="f-side-identity"
