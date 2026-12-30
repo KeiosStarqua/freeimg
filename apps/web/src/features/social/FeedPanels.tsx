@@ -44,6 +44,7 @@ import {
   mergeFeedItems,
   moderationState,
   readCollectionPlain,
+  readCollectionState,
   readModerationAll,
   readRecentJournal,
   readFollowState,
@@ -57,7 +58,7 @@ import {
   voteTargetForPost,
   type FeedItem,
 } from './store.ts'
-import { friendlySocialError, mapFeedReads, socialClient, withFreshSocial } from './transport.ts'
+import { friendlySocialError, mapFeedReads, withFreshSocial } from './transport.ts'
 import type { IdentityState, JournalEntry, PostState } from './types.ts'
 
 // Ephemeral guest keys change on every reload. Querying their discovery
@@ -599,8 +600,10 @@ export function SearchPanel({ query }: { query: string }) {
     async () => {
       const q = query.trim().toLowerCase()
       if (!q) return { items: [] as FeedItem[], handle: null as { owner: string; handle: string } | null }
-      const handle = await resolveHandleQuery(q)
-      const indexed = await searchIndexFeed(publishers, q, 80).catch(() => null)
+      const [handle, indexed] = await Promise.all([
+        resolveHandleQuery(q),
+        searchIndexFeed(publishers, q, 80).catch(() => null),
+      ])
       if (indexed) return { items: await moderateFeed(indexed), handle }
       const [discovery, global] = await Promise.all([
         loadFeed(publishers, 'latest', 'all', 80),
@@ -1035,7 +1038,7 @@ export function CollectionPanel({ owner, collectionId }: { owner: string; collec
   const result = useLoad(
     async () => {
       if (!isOwn) {
-        const state = await socialClient().readCollection(owner, collectionId)
+        const state = await readCollectionState(owner, collectionId)
         if (!state) return null
         const s = state as unknown as any
         if (s.visibility === 'private') throw Error('This collection is private; only its owner can decrypt it.')
@@ -1062,40 +1065,56 @@ export function CollectionPanel({ owner, collectionId }: { owner: string; collec
     async () => {
       const data = result.data
       if (!data) return [] as PostState[]
-      const social = socialClient()
-      const out: PostState[] = []
-      let discovered: Map<string, string> | null = null
+      type Resolved = { postId: string; authorId: string; post: PostState | null }
+      const items: { postId: string; authorId: string }[] = []
       for (const entry of data.entries.slice(0, 80)) {
         const postId = String(entry?.postId ?? '')
         if (!postId) continue
-        let authorId = typeof entry?.authorId === 'string' ? entry.authorId : owner
-        let post = null
-        try {
-          post = await social.readPost(authorId, postId)
-        } catch {}
-        if (!post) {
-          if (!discovered) {
-            discovered = new Map()
-            const [indexed, global] = await Promise.all([
-              collectDiscovery(knownPublishers(ownDiscoveryPublisher(session)), 'latest', 'all'),
-              collectPublicFeed(),
-            ])
-            for (const e of [...indexed, ...global]) discovered.set(e.postId, e.authorId)
-          }
-          const other = discovered.get(postId)
-          if (other && other !== authorId) {
-            authorId = other
-            try {
-              post = await social.readPost(authorId, postId)
-            } catch {}
-          }
-        }
-        if (post) {
-          const p = post as unknown as PostState
-          if (p.status === 'active') out.push(p)
+        items.push({
+          postId,
+          authorId: typeof entry?.authorId === 'string' ? entry.authorId : owner,
+        })
+      }
+      const readOpts = { timeoutMs: 1200, budgetMs: 1500 }
+      const resolved: Resolved[] = await mapFeedReads(
+        items,
+        async (social, item) => ({
+          ...item,
+          post: (await social.readPost(item.authorId, item.postId)) as unknown as PostState | null,
+        }),
+        (item) => ({ ...item, post: null }),
+        readOpts,
+      )
+      const missing = resolved.filter((r) => !r.post)
+      if (missing.length) {
+        const [indexed, global] = await Promise.all([
+          collectDiscovery(knownPublishers(ownDiscoveryPublisher(session)), 'latest', 'all'),
+          collectPublicFeed(),
+        ])
+        const discovered = new Map<string, string>()
+        for (const e of [...indexed, ...global]) discovered.set(e.postId, e.authorId)
+        const retries = missing.flatMap((r) => {
+          const other = discovered.get(r.postId)
+          return other && other !== r.authorId ? [{ ...r, authorId: other }] : []
+        })
+        const retried = await mapFeedReads(
+          retries,
+          async (social, item) => ({
+            ...item,
+            post: (await social.readPost(item.authorId, item.postId)) as unknown as PostState | null,
+          }),
+          (item) => ({ ...item, post: null }),
+          readOpts,
+        )
+        const byPost = new Map(retried.map((r) => [r.postId, r]))
+        for (let i = 0; i < resolved.length; i++) {
+          const retry = byPost.get(resolved[i].postId)
+          if (retry?.post) resolved[i] = retry
         }
       }
-      return out
+      return resolved.flatMap((r) =>
+        r.post && r.post.status === 'active' ? [r.post] : [],
+      )
     },
     [result.data],
     [] as PostState[],

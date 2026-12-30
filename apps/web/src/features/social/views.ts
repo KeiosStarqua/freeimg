@@ -2,21 +2,23 @@
 // VIEW_DEDUPE_MS, queued pre-signed in Web Storage (memory fallback in the
 // opaque website iframe) and written in the background without blocking UI.
 import {
+  CAPS,
   DEFAULT_VIEW_DEDUPE_MS,
-  FreeimgSocial,
   ProtocolError,
   b64uDecode,
   b64uEncode,
   buildViewRecord,
   generateKeyPair,
   paramsFor,
+  parseAndValidateState,
+  parseParams,
   randomId,
+  summarizeViews,
+  viewPageParams,
   viewShard,
+  viewShards,
 } from '@freeimg/protocol'
-import {
-  backgroundSocialClient,
-  createSocialTransport,
-} from './transport.ts'
+import { backgroundSocialClient, mapFeedReads } from './transport.ts'
 
 export const VIEW_DEDUPE_MS = DEFAULT_VIEW_DEDUPE_MS
 
@@ -25,7 +27,9 @@ const PENDING_VIEWS_KEY = 'freeimg.pending.views.v1'
 const MAX_VIEW_SEGMENTS = 8
 const MAX_PENDING_VIEWS = 32
 const VIEWED_KEEP_MS = 7 * 24 * 60 * 60 * 1000
-const VIEW_READ_TIMEOUT_MS = 8000
+const VIEW_PAGE_FULL_BYTES = CAPS.view - 32 * 1024
+const VIEW_SHARD_TIMEOUT_MS = 800
+const VIEW_SHARD_BUDGET_MS = 1500
 
 export interface PendingView {
   target: string
@@ -232,20 +236,47 @@ export function recordPostView(target: string, dedupeMs = VIEW_DEDUPE_MS): boole
   return true
 }
 
-let viewCountClient: FreeimgSocial | null = null
-
-/** Reads the view tally on a dedicated transport so post loading never stalls. */
+/** Reads view pages over pooled short-lived sockets so post loading never stalls. */
 export async function fetchViewCount(target: string): Promise<number | null> {
-  try {
-    if (!viewCountClient) {
-      viewCountClient = new FreeimgSocial(createSocialTransport(VIEW_READ_TIMEOUT_MS))
-    }
-    const { count } = await viewCountClient.readViewCount(target)
-    return typeof count === 'number' ? count : null
-  } catch {
-    ;(viewCountClient?.transport as { reset?: () => void } | undefined)?.reset?.()
-    return null
+  const records: Record<string, unknown>[] = []
+  let tasks = viewShards().map((shard) => ({ shard, segment: 1 }))
+  let succeeded = 0
+  for (let round = 0; round < MAX_VIEW_SEGMENTS && tasks.length; round++) {
+    const next: { shard: string; segment: number }[] = []
+    const pages = await mapFeedReads(
+      tasks,
+      async (social, { shard, segment }) => {
+        const params = viewPageParams(target, {
+          epoch: 0,
+          shard,
+          segment: String(segment).padStart(5, '0'),
+        })
+        const bytes = await social.readBytes(params)
+        if (!bytes) return { records: [] as Record<string, unknown>[], full: false }
+        const state = parseAndValidateState(parseParams(params), bytes)
+        return {
+          records: state.records as Record<string, unknown>[],
+          full: bytes.length >= VIEW_PAGE_FULL_BYTES,
+        }
+      },
+      () => null,
+      {
+        timeoutMs: VIEW_SHARD_TIMEOUT_MS,
+        budgetMs: VIEW_SHARD_BUDGET_MS,
+        concurrency: 16,
+      },
+    )
+    pages.forEach((page, i) => {
+      if (!page) return
+      succeeded++
+      records.push(...page.records)
+      if (page.full) next.push({ shard: tasks[i].shard, segment: tasks[i].segment + 1 })
+    })
+    tasks = next
   }
+  if (!succeeded) return null
+  const { count } = summarizeViews(records)
+  return typeof count === 'number' ? count : null
 }
 
 export function formatViewCount(count: number): string {

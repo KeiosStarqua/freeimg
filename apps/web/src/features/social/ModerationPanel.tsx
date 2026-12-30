@@ -10,7 +10,7 @@ import {
   removeModerator,
   shortTime,
 } from './store.ts'
-import { friendlySocialError, socialClient } from './transport.ts'
+import { friendlySocialError, writeSocialClient } from './transport.ts'
 import type { ModerationSummary } from '@freeimg/protocol'
 import type { ModerationRecord } from './types.ts'
 
@@ -74,7 +74,7 @@ export function ModerationPanel() {
       if (!lines.length || lines.some((t) => !t))
         throw Error('Enter one or more target IDs (post refs or comment hashes).')
       for (const t of lines) {
-        await socialClient().putModerationRecord(key, key.publicKeyHex, {
+        await writeSocialClient().putModerationRecord(key, key.publicKeyHex, {
           kind,
           targetId: t,
           label: label.trim().toLowerCase() || undefined,

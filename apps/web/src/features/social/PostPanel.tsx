@@ -617,12 +617,13 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     setCollectionsOpen(true)
     setCollectionsBusy(true)
     try {
-      const next: Record<string, boolean> = {}
-      for (const c of list) {
-        const plain = await readCollectionPlain(key, key.publicKeyHex, c.id).catch(() => null)
-        next[c.id] = Boolean(plain?.entries.some((e: any) => e?.postId === postId))
-      }
-      setCollectionMembership(next)
+      const entries = await Promise.all(
+        list.map(async (c) => {
+          const plain = await readCollectionPlain(key, key.publicKeyHex, c.id).catch(() => null)
+          return [c.id, Boolean(plain?.entries.some((e: any) => e?.postId === postId))] as const
+        }),
+      )
+      setCollectionMembership(Object.fromEntries(entries))
     } finally {
       setCollectionsBusy(false)
     }

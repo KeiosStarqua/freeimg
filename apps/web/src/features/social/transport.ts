@@ -60,15 +60,8 @@ export function createSocialTransport(timeoutMs = 90_000): SocialTransport {
   return new LoopbackSocialTransport()
 }
 
-let client: FreeimgSocial | null = null
-
-export function socialClient(): FreeimgSocial {
-  if (!client) client = new FreeimgSocial(createSocialTransport())
-  return client
-}
-
-// Interactive writes get their own connection so slow feed/post reads queued on
-// the read socket never delay a send.
+// Interactive writes get their own connection so slow background reads never
+// delay a send.
 let writeClient: FreeimgSocial | null = null
 
 export function writeSocialClient(): FreeimgSocial {

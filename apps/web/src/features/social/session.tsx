@@ -8,7 +8,7 @@ import {
   type KeyPair,
 } from '@freeimg/protocol'
 import type { IdentityState, Obj } from './types.ts'
-import { socialClient, friendlySocialError } from './transport.ts'
+import { friendlySocialError, readIdentityFresh, withFreshSocial, writeSocialClient } from './transport.ts'
 import { clearIdentityCache } from './components.tsx'
 import { prekeyStoreFor } from './prekeys.ts'
 import { validateReferenceBudget } from './avatar.ts'
@@ -165,9 +165,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const refreshIdentity = useCallback(async () => {
     if (!key) return
-    const social = socialClient()
     try {
-      const state = await social.readIdentity(key.publicKeyHex)
+      const state = await readIdentityFresh(key.publicKeyHex)
       const next = state ? (state as unknown as IdentityState) : null
       clearIdentityCache(key.publicKeyHex, next)
       setIdentity(next)
@@ -187,9 +186,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setDevices(payload.devices ?? [])
       setHandle(loadHandles()[nextKey.publicKeyHex] ?? '')
       setStatus('unlocked')
-      const social = socialClient()
       try {
-        const state = await social.readIdentity(nextKey.publicKeyHex)
+        const state = await readIdentityFresh(nextKey.publicKeyHex)
         const next = state ? (state as unknown as IdentityState) : null
         clearIdentityCache(nextKey.publicKeyHex, next)
         setIdentity(next)
@@ -199,9 +197,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       // Publish/refresh the recipient prekey bundle so senders can use
       // forward-secret v2 messages. Best effort: identity still unlocks offline.
-      void social
-        .ensurePrekeyBundle(nextKey, prekeyStoreFor(nextKey.publicKeyHex))
-        .catch(() => {})
+      void withFreshSocial(
+        (social) => social.ensurePrekeyBundle(nextKey, prekeyStoreFor(nextKey.publicKeyHex)),
+        30_000,
+      ).catch(() => {})
     },
     [],
   )
@@ -241,7 +240,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let published = false
     let error: string | undefined
     try {
-      const state = await socialClient().publishIdentity(nextKey, {
+      const state = await writeSocialClient().publishIdentity(nextKey, {
         username,
         displayName: '',
         bio: '',
@@ -255,9 +254,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       error = friendlySocialError(e)
     }
-    void socialClient()
-      .ensurePrekeyBundle(nextKey, prekeyStoreFor(nextKey.publicKeyHex))
-      .catch(() => {})
+    void withFreshSocial(
+      (social) => social.ensurePrekeyBundle(nextKey, prekeyStoreFor(nextKey.publicKeyHex)),
+      30_000,
+    ).catch(() => {})
     return { recovery, username, published, error }
   }, [])
 
@@ -306,7 +306,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const publishProfile = useCallback(
     async (input: ProfileInput) => {
       if (!key) throw Error('Unlock or create an identity first.')
-      const social = socialClient()
+      const social = writeSocialClient()
       const base = {
         username: input.username.trim().toLowerCase(),
         displayName: (input.displayName ?? '').trim(),
@@ -319,7 +319,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (identity && (avatar === null || banner === null)) {
         // Protocol updateIdentity always copies prev avatar/banner; rewrite the
         // identity with the next revision to drop a removed field.
-        const prev = await social.readIdentity(key.publicKeyHex)
+        const prev = await readIdentityFresh(key.publicKeyHex)
         if (!prev) throw Error('Identity profile not found on the network yet.')
         const nextAvatar =
           avatar === null ? undefined : avatar !== undefined ? avatar : (prev.avatar as Obj | undefined)
@@ -353,7 +353,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (handleName: string) => {
       if (!key) throw Error('Unlock or create an identity first.')
       const name = handleName.trim().toLowerCase()
-      await socialClient().claimHandle(name, key)
+      await writeSocialClient().claimHandle(name, key)
       saveHandle(key.publicKeyHex, name)
       setHandle(name)
     },
@@ -379,7 +379,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const deviceKey = keyPairFromSeed(deviceSeed)
       const device: VaultDeviceKey = { seed: b64uEncode(deviceSeed), pub: deviceKey.publicKeyHex }
       const next: VaultPayload = { ...payload, devices: [...(payload.devices ?? []), device] }
-      const result = await socialClient().grantDevice(key, key.publicKeyHex, device.pub)
+      const result = await writeSocialClient().grantDevice(key, key.publicKeyHex, device.pub)
       await savePayload(pass, next)
       setDevices(next.devices ?? [])
       clearIdentityCache(key.publicKeyHex, result.state ? (result.state as unknown as IdentityState) : undefined)
@@ -397,7 +397,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         ...payload,
         devices: (payload.devices ?? []).filter((d) => d.pub !== devicePublicKey),
       }
-      const result = await socialClient().revokeDevice(key, key.publicKeyHex, devicePublicKey)
+      const result = await writeSocialClient().revokeDevice(key, key.publicKeyHex, devicePublicKey)
       await savePayload(pass, next)
       setDevices(next.devices ?? [])
       clearIdentityCache(key.publicKeyHex, result.state ? (result.state as unknown as IdentityState) : undefined)

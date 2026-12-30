@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { SOCIAL_WASM_CODE_HASH_HEX, resolveReleaseTarget } from '@freeimg/protocol'
 import { Toast } from '../ui/components.tsx'
 import { useSession } from './session.tsx'
-import { friendlySocialError, socialClient } from './transport.ts'
+import { friendlySocialError, withFreshSocial, writeSocialClient } from './transport.ts'
 import type { ReleaseState } from './types.ts'
 
 export function ReleaseCard() {
@@ -21,7 +21,10 @@ export function ReleaseCard() {
     setBusy(true)
     setNotice(null)
     try {
-      const next = await socialClient().readRelease(protocol.trim(), authority.trim())
+      const next = await withFreshSocial(
+        (social) => social.readRelease(protocol.trim(), authority.trim()),
+        3000,
+      )
       setState(next ? (next as unknown as ReleaseState) : null)
       if (!next) setNotice({ message: 'No release state exists for this protocol and authority.', tone: 'error' })
       else setNotice({ message: 'Release registry state loaded.', tone: 'success' })
@@ -47,9 +50,12 @@ export function ReleaseCard() {
     try {
       const parsed = JSON.parse(migrations || '[]')
       if (!Array.isArray(parsed)) throw Error('Migrations must be a JSON array.')
-      const prev = await socialClient().readRelease(protocol.trim(), authority.trim())
+      const prev = await withFreshSocial(
+        (social) => social.readRelease(protocol.trim(), authority.trim()),
+        3000,
+      )
       const prevState = prev as unknown as ReleaseState | null
-      const result = await socialClient().publishRelease(key, protocol.trim(), {
+      const result = await writeSocialClient().publishRelease(key, protocol.trim(), {
         currentVersion: Number(currentVersion),
         wasmHash: wasmHash.trim(),
         migrations: parsed,
