@@ -171,10 +171,13 @@ export class FreenetMediaTransport {
   }
   classify(e) {
     const msg = String(e?.message || e)
-    if (/not found|missing contract/i.test(msg)) return new MediaError('NOT_FOUND', 'Object not found')
-    if (/timeout/i.test(msg)) return new MediaError('TIMEOUT', 'Freenet request timed out')
+    if (/not found|missing contract|unknown contract|parameters not found|not hosted/i.test(msg))
+      return new MediaError('NOT_FOUND', 'Object not found')
+    // Node says it could not fetch the contract yet: transient, worth a retry.
+    if (/could not get the contract|no fetch was started|timeout/i.test(msg))
+      return new MediaError('TIMEOUT', 'Freenet request timed out')
     if (/disconnect|closed|connect/i.test(msg)) return new MediaError('OFFLINE', 'Freenet transport unavailable')
-    if (/invalid|verification|hash/i.test(msg)) return new MediaError('CORRUPT', 'Object rejected by contract: ' + msg)
+    if (/invalid|verification|hash|reject/i.test(msg)) return new MediaError('CORRUPT', 'Object rejected by contract: ' + msg)
     return e instanceof MediaError ? e : new MediaError('INVALID', msg)
   }
   async capabilities() {

@@ -656,7 +656,7 @@ export class FreeMedia {
           evidence.objects[refKey(slot.ref)] = { verified: false, code }
         }
       }
-      for (let idx = 0; idx < k; idx++) await fetchSlot(idx)
+      await Promise.all(Array.from({ length: k }, (_, idx) => fetchSlot(idx)))
       for (let idx = k; idx < k + m && valid.size < k; idx++) await fetchSlot(idx)
       if (valid.size < k) {
         throw new MediaError('INSUFFICIENT_SHARDS', 'Too few valid shards in stripe ' + si, {

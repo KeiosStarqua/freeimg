@@ -17,7 +17,7 @@ Thư viện TypeScript `@freeimg/media` (copy logic FreeMedia v1 từ Freecord):
 - Mọi object verify code allowlist + params + derived key + SHA-256 trước khi cache/dùng/repair; không tin ref/salt/hash từ manifest trước khi verify.
 - Private: DEK 32 B mỗi job; domain keys HKDF; nonce 4 zero + uint64 BE index; AAD CBOR; không ghi plaintext private vào store bền (vault seal).
 - `index.ts` không import `node:fs`; `store-file.ts` tách riêng cho Node.
-- Lỗi websocket connect (`Freenet connection timeout`/`Freenet disconnected`) được `FreenetMediaTransport` classify thành `TIMEOUT`/`OFFLINE` trước khi `_retry` retry; lỗi transport không phải `MediaError` fallback `OFFLINE`, không đóng gói thành `INVALID`.
+- Lỗi websocket connect (`Freenet connection timeout`/`Freenet disconnected`) được `FreenetMediaTransport` classify thành `TIMEOUT`/`OFFLINE`; node báo not found/missing/unknown contract/not hosted là `NOT_FOUND`; "could not get the contract"/"no fetch was started" là `TIMEOUT` để `_fetchRef` retry; `download` fetch các data shard trong stripe song song.
 
 ## Work Guidance
 
