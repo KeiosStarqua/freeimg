@@ -52,16 +52,55 @@ class LoopbackTransport {
   }
 }
 
-export function createMediaTransport() {
+// Each connection is FIFO and serialized; a small pool lets upload sync
+// multiple immutable objects without changing per-connection ordering.
+class PooledMediaTransport {
+  private transports: any[]
+  private busy: number[]
+  private next = 0
+  constructor(transports: any[]) {
+    this.transports = transports
+    this.busy = transports.map(() => 0)
+  }
+  private async run<T>(fn: (transport: any) => Promise<T>): Promise<T> {
+    const n = this.transports.length
+    if (n === 1) return fn(this.transports[0])
+    let pick = 0
+    for (let i = 0; i < n; i++) {
+      const idx = (this.next + i) % n
+      if (this.busy[idx] < this.busy[pick]) pick = idx
+    }
+    this.next = (pick + 1) % n
+    this.busy[pick]++
+    try {
+      return await fn(this.transports[pick])
+    } finally {
+      this.busy[pick]--
+    }
+  }
+  putImmutable(ref: any, params: Uint8Array, state: Uint8Array, signal?: AbortSignal, options?: any) {
+    return this.run((t) => t.putImmutable(ref, params, state, signal, options))
+  }
+  get(ref: any, signal?: AbortSignal) {
+    return this.run((t) => t.get(ref, signal))
+  }
+  capabilities() {
+    return this.transports[0].capabilities()
+  }
+}
+
+export function createMediaTransport({ connections = 1 }: { connections?: number } = {}) {
+  const count = Math.max(1, Math.floor(connections))
   if (__FIMGUR_WEBSITE__) {
     const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/v1/contract/command'
-    return new FreenetMediaTransport({
+    const transports = Array.from({ length: count }, () => new FreenetMediaTransport({
       client: null,
       wasm,
       wasmHash: WASM_CODE_HASH,
       connect: () => openFreenetWs(url),
       timeoutMs: 30_000,
-    } as any)
+    } as any))
+    return count > 1 ? new PooledMediaTransport(transports) : transports[0]
   }
   return new LoopbackTransport()
 }

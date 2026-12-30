@@ -244,11 +244,12 @@ test('T11/T13: erasure recovery lost data/parity, k=1 parity restore, and honest
 
 test('fresh upload skips existence checks and only rechecks after a timed-out PUT', async () => {
   const base = new MemoryMediaTransport()
-  const checks: boolean[] = []
+  const checks = new Map<string, boolean[]>()
   let failFirst = true
   const transport = {
     async putImmutable(ref: any, params: Uint8Array, state: Uint8Array, _signal?: AbortSignal, opts?: any) {
-      checks.push(opts?.checkExisting !== false)
+      const id = bytesToHex(ref.key)
+      checks.set(id, [...(checks.get(id) ?? []), opts?.checkExisting !== false])
       if (failFirst) {
         failFirst = false
         throw new MediaError('TIMEOUT', 'simulated timeout before store')
@@ -260,9 +261,36 @@ test('fresh upload skips existence checks and only rechecks after a timed-out PU
   const fm = new FreeMedia({ transport, retryAttempts: 2, retryBaseMs: 0, sleepFn: async () => {} })
   const job = await fm.prepare(file(pattern(2000, 9), { thumbnail: pngThumb() }), { mode: 'public', ...ctx })
   await fm.upload(job.jobId)
-  assert.deepEqual(checks.slice(0, 3), [false, true, false])
-  assert.equal(checks.length, job.objectCount + 1)
-  assert.ok(checks.slice(2).every((v) => v === false))
+  const retried = [...checks.values()].filter((v) => v.length > 1)
+  assert.equal(retried.length, 1)
+  assert.deepEqual(retried[0], [false, true])
+  assert.equal(checks.size, job.objectCount)
+  for (const v of checks.values()) if (v !== retried[0]) assert.deepEqual(v, [false])
+})
+
+test('upload runs object PUTs up to activeTransfers concurrency', async () => {
+  const base = new MemoryMediaTransport()
+  let active = 0
+  let peak = 0
+  const transport = {
+    async putImmutable(ref: any, params: Uint8Array, state: Uint8Array) {
+      active++
+      peak = Math.max(peak, active)
+      try {
+        await new Promise((r) => setTimeout(r, 5))
+        return await base.putImmutable(ref, params, state)
+      } finally {
+        active--
+      }
+    },
+    get: (ref: any, signal?: AbortSignal) => base.get(ref, signal),
+  }
+  const fm = new FreeMedia({ transport, retryAttempts: 1, retryBaseMs: 0, sleepFn: async () => {} })
+  const job = await fm.prepare(file(pattern(200_000, 13)), { mode: 'public', ...ctx })
+  await fm.upload(job.jobId)
+  assert.equal(peak, 2)
+  assert.equal(active, 0)
+  assert.equal((await fm.getStatus(b64uEncode(job.mediaId))).phase, 'VERIFIED')
 })
 
 test('T10: resume upload after object PUTs, commit unknown outcome and restart-safe journal', async () => {

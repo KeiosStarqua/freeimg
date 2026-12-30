@@ -82,6 +82,26 @@ function refFromJson(o) {
 }
 const roleOrder = (role) => (role === 'shard' ? 0 : role === 'thumbnail' ? 1 : 2)
 
+async function runPool(items, concurrency, fn) {
+  const limit = Math.max(1, Math.min(Number(concurrency) || 1, items.length))
+  let next = 0
+  let firstError
+  const work = async () => {
+    while (!firstError) {
+      const index = next++
+      if (index >= items.length) return
+      try {
+        await fn(items[index], index)
+      } catch (e) {
+        if (!firstError) firstError = e
+        return
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: limit }, work))
+  if (firstError) throw firstError
+}
+
 export class FreeMedia {
   constructor({
     transport,
@@ -371,7 +391,8 @@ export class FreeMedia {
         return n + (s?.length || 0)
       }, 0)
       let doneBytes = 0
-      for (const o of objects) {
+      const concurrency = this.limits.activeTransfers
+      await runPool(objects, concurrency, async (o) => {
         if (signal?.aborted) throw new MediaError('CANCELLED', 'Upload cancelled')
         const state = this._cachedObject(o.ref)
         if (!state) throw new MediaError('CORRUPT_CACHE', 'Staged object bytes are missing')
@@ -379,7 +400,7 @@ export class FreeMedia {
         const key = refKey(o.ref)
         if (job.receipts[key]?.put) {
           doneBytes += state.length
-          continue
+          return
         }
         await this._retry(
           (attempt) =>
@@ -393,17 +414,17 @@ export class FreeMedia {
         this._saveJob(job)
         doneBytes += state.length
         report({ phase: 'SHARDS_PUT', object: o.role, doneBytes, totalBytes })
-      }
+      })
       job.phase = 'VERIFYING'
       this._saveJob(job)
-      for (const o of objects) {
+      await runPool(objects, concurrency, async (o) => {
         if (signal?.aborted) throw new MediaError('CANCELLED', 'Upload cancelled')
         const state = this._cachedObject(o.ref)
         const fetched = await this._retry(() => this.transport.get(o.ref, signal), { signal })
         if (!eqBytes(fetched.state, state)) throw new MediaError('CORRUPT', 'Readback object differs from staged state')
         verifyObjectState(o.ref, fetched.state)
         job.evidence[refKey(o.ref)] = { ...(job.evidence[refKey(o.ref)] || {}), FETCH_VERIFIED: this.now() }
-      }
+      })
       this._saveJob(job)
       if (verifyCommitAudience) await verifyCommitAudience(audience)
       if (signal?.aborted) throw new MediaError('CANCELLED', 'Upload cancelled')

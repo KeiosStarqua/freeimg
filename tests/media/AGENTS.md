@@ -7,7 +7,7 @@ Unit test (node:test) cho `@fimgur/media` và peer smoke test trên Freenet node
 ## Ownership
 
 - `protocol.test.ts`: CBOR/base64url/params/key/descriptor/HKDF/AES-GCM/RS vectors, hash artifact wasm.
-- `media.test.ts`: public/private roundtrip, giới hạn, erasure recovery, skip existence-check cho upload mới/retry, resume/custodian/pin/export.
+- `media.test.ts`: public/private roundtrip, giới hạn, erasure recovery, skip existence-check cho upload mới/retry, PUT song song theo `activeTransfers`, resume/custodian/pin/export.
 - `keeper.test.ts`: `Keeper` track/list/check/repair/backup với `MemoryMediaTransport`/`FileStore` và manifest unavailable isolation.
 - `peer-smoke.ts`: spawn peer tạm (`tools/lab/peer.ts`), PUT/GET contract thật, private roundtrip và Fimgur public image roundtrip.
 

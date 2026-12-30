@@ -4,9 +4,9 @@ import { createMediaTransport } from './media-transport.ts'
 let client: FreeMedia | null = null
 let uploads: FreeMedia | null = null
 
-function makeClient() {
+function makeClient(connections = 1) {
   return new FreeMedia({
-    transport: createMediaTransport(),
+    transport: createMediaTransport({ connections }),
     store: new MemoryStore(),
     retryAttempts: 2,
     retryBaseMs: 700,
@@ -19,9 +19,9 @@ export function mediaClient(): FreeMedia {
   return client
 }
 
-/** Upload client keeps its serialized PUTs off the browse transport. */
+/** Upload client keeps its PUTs off the browse transport and uses a 2-connection pool. */
 export function uploadClient(): FreeMedia {
-  if (!uploads) uploads = makeClient()
+  if (!uploads) uploads = makeClient(2)
   return uploads
 }
 
