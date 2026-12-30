@@ -121,6 +121,7 @@ export function journalSegment(date: Date | number = Date.now(), index = 1): str
 
 export class FimgurSocial {
   transport: SocialTransport
+  private voteRevisions = new Map<string, number>()
 
   constructor(transport: SocialTransport) {
     this.transport = transport
@@ -164,11 +165,11 @@ export class FimgurSocial {
   }
 
   /** Add one signed record to a record-log contract (merge is idempotent). */
-  async putRecord(params: Uint8Array, record: Obj): Promise<PublishResult> {
+  async putRecord(params: Uint8Array, record: Obj, options?: { create?: boolean }): Promise<PublishResult> {
     const p = parseParams(params)
     validateRecordLog(p, { version: 1, kind: p.kind, records: [record] })
     const bytes = canonicalBytes({ version: 1, kind: p.kind, records: [record] })
-    await this.write(params, bytes)
+    await this.write(params, bytes, options)
     return { params, bytes, record }
   }
 
@@ -414,23 +415,26 @@ export class FimgurSocial {
     targetId: string,
     value: -1 | 0 | 1,
     revision?: number,
+    options: { create?: boolean } = {},
   ): Promise<PublishResult & { revision: number }> {
     const params = voteBucketParams(targetId, key.publicKeyHex)
-    let nextRevision = revision
-    if (nextRevision === undefined) {
-      const state = await this.read(params)
-      const records = state ? (state.records as Obj[]) : []
-      const mine = records.find((r) => r.voterId === key.publicKeyHex)
-      nextRevision = mine ? (mine.revision as number) + 1 : 1
-    }
+    const cacheKey = `${targetId}:${key.publicKeyHex}`
+    const cached = this.voteRevisions.get(cacheKey) ?? 0
+    const nextRevision = revision ?? cached + 1
+    this.voteRevisions.set(cacheKey, Math.max(cached, nextRevision))
     const record = buildVoteRecord(params, { targetId, value, revision: nextRevision }, key)
-    const result = await this.putRecord(params, record)
+    const result = await this.putRecord(params, record, options)
     return { ...result, revision: nextRevision }
   }
 
   async readVoteBucket(targetId: string, voterId: string): Promise<Obj[]> {
     const state = await this.read(voteBucketParams(targetId, voterId))
-    return state ? (state.records as Obj[]) : []
+    const records = state ? (state.records as Obj[]) : []
+    const cacheKey = `${targetId}:${voterId}`
+    let max = this.voteRevisions.get(cacheKey) ?? 0
+    for (const r of records) if (typeof r.revision === 'number' && r.revision > max) max = r.revision
+    if (max) this.voteRevisions.set(cacheKey, max)
+    return records
   }
 
   /** Read all 256 vote shards for a target and return every signed record. */

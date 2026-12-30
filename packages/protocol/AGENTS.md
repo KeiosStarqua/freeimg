@@ -61,7 +61,9 @@ handle, discovery, moderation) và mã hoá nội dung riêng tư.
   `{ create: true }` PUT thẳng; update/record cùng đi qua update-first của
   transport)
   (publish/update
-  post, journal, comment, vote + `readAllVotes`/`readVoteTally`, view
+  post, journal, comment, vote (`castVote` tính revision local từ tham số/cache
+  per target+voter, không pre-read GET; `{ create: true }` PUT thẳng bucket mới)
+  + `readAllVotes`/`readVoteTally`, view
   (`recordView`, `readViewsPage`, `readAllViews` đọc 16 shard × segment,
   `readViewCount`), collection,
   social edge follow/block/mute, discovery, notification, private message

@@ -368,9 +368,16 @@ test('social writes do not read contracts just to write them', async () => {
   const alice = keys('write-no-get')
   await social.publishIdentity(alice, { username: 'alice' })
   await social.addComment(alice, 'post-a', { commentId: 'c1', content: 'hi' })
-  await social.castVote(alice, 'post-a', 1, 1)
+  const firstVote = await social.castVote(alice, 'post-a', 1)
+  assert.equal(firstVote.revision, 1)
+  const secondVote = await social.castVote(alice, 'post-a', -1)
+  assert.equal(secondVote.revision, 2)
   assert.ok(calls.length > 0)
   assert.ok(calls.every((c) => c !== 'get'))
+
+  // A known-fresh vote bucket writes directly with create, skipping UPDATE too.
+  await social.castVote(alice, 'post-b', 1, 1, { create: true })
+  assert.equal(calls.at(-1), 'put:create')
 })
 
 test('comments use CRDT record logs, replies and tombstones', async () => {

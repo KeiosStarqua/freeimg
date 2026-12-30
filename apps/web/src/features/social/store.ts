@@ -23,6 +23,7 @@ import {
   sortComments,
   summarizeModeration,
   tallyVotes,
+  voteShards,
   type KeyPair,
   type ModerationSummary,
 } from '@fimgur/protocol'
@@ -505,16 +506,28 @@ export async function readOwnVote(key: KeyPair, targetId: string): Promise<VoteR
   }
 }
 
-export async function castVote(key: KeyPair, targetId: string, value: -1 | 0 | 1) {
-  return writeSocialClient().castVote(key, targetId, value)
+export async function castVote(
+  key: KeyPair,
+  targetId: string,
+  value: -1 | 0 | 1,
+  revision?: number,
+  options?: { create?: boolean },
+) {
+  return writeSocialClient().castVote(key, targetId, value, revision, options)
 }
 
 export async function readTally(targetId: string) {
-  try {
-    return await socialClient().readVoteTally(targetId)
-  } catch {
-    return { up: 0, down: 0, net: 0, voters: 0 }
-  }
+  const results = await mapFeedReads<string, any[] | null>(
+    voteShards(),
+    async (social, shard) => {
+      const state = await social.read(paramsFor.vote(targetId, shard))
+      return state ? (state.records as any[]) : []
+    },
+    () => null,
+    { timeoutMs: 900, budgetMs: 2500, concurrency: 16 },
+  )
+  const records = results.flatMap((r) => r ?? [])
+  return { ...tallyVotes(records), complete: results.every((r) => r !== null) }
 }
 
 export function tallyFromRecords(records: VoteRecord[]) {

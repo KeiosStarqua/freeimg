@@ -47,7 +47,6 @@ import {
   readCollectionPlain,
   readFollowState,
   readModerationAll,
-  readOwnVote,
   readTally,
   reportTarget,
   resolveHandleQuery,
@@ -62,7 +61,7 @@ import {
   voteTargetForComment,
   voteTargetForPost,
 } from './store.ts'
-import { friendlySocialError, socialClient } from './transport.ts'
+import { friendlySocialError, mapFeedReads, socialClient } from './transport.ts'
 import {
   fetchViewCount,
   flushPendingViews,
@@ -76,9 +75,21 @@ import type {
   CommentRecord,
   MediaItem,
   PostState,
+  VoteRecord,
 } from './types.ts'
 
 type Notice = { message: string; tone: 'success' | 'error' | 'info' }
+type Tally = { up: number; down: number; net: number; voters: number; complete: boolean }
+
+function applyVoteDelta(t: Tally, prev: -1 | 0 | 1, next: -1 | 0 | 1): Tally {
+  return {
+    ...t,
+    up: t.up + (next === 1 ? 1 : 0) - (prev === 1 ? 1 : 0),
+    down: t.down + (next === -1 ? 1 : 0) - (prev === -1 ? 1 : 0),
+    net: t.net + next - prev,
+    voters: t.voters + (prev === 0 && next !== 0 ? 1 : prev !== 0 && next === 0 ? -1 : 0),
+  }
+}
 
 function emptySummary(): ModerationSummary {
   return { labels: {}, reports: [], filters: [] }
@@ -101,7 +112,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     authorId: string
   } | null>(null)
   const [ownVote, setOwnVote] = useState<-1 | 0 | 1>(0)
-  const [tally, setTally] = useState<{ up: number; down: number; net: number; voters: number } | null>(null)
+  const [tally, setTally] = useState<Tally | null>(null)
   const [tallyLoading, setTallyLoading] = useState(false)
   const [viewCount, setViewCount] = useState<number | null>(null)
   const [bookmarked, setBookmarked] = useState(false)
@@ -125,9 +136,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
   const [commentFile, setCommentFile] = useState<File | null>(null)
   const [commentOrder, setCommentOrder] = useState<'new' | 'old' | 'top' | 'best'>('new')
   const [commentVotes, setCommentVotes] = useState<Record<string, -1 | 0 | 1>>({})
-  const [commentTallies, setCommentTallies] = useState<
-    Record<string, { up: number; down: number; net: number; voters: number }>
-  >({})
+  const [commentTallies, setCommentTallies] = useState<Record<string, Tally>>({})
   const [editingComment, setEditingComment] = useState<string | null>(null)
   const [editCommentText, setEditCommentText] = useState('')
   const [postingComment, setPostingComment] = useState(false)
@@ -141,6 +150,8 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
   keyRef.current = key
   const pendingRef = useRef<CommentRecord[]>([])
   const publishingRef = useRef<Set<string>>(new Set())
+  const ownVoteRef = useRef<{ value: -1 | 0 | 1; revision: number }>({ value: 0, revision: 0 })
+  const commentVoteRevRef = useRef<Record<string, number>>({})
 
   const commentKey = (c: CommentRecord) => c.authorId + '/' + c.commentId
 
@@ -331,8 +342,18 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
       const social = socialClient()
       const readerKey = session.key
       if (readerKey) {
-        const vote = await readOwnVote(readerKey, targetId)
-        if (alive) setOwnVote(vote?.value ?? 0)
+        const [bucket] = await mapFeedReads<string, VoteRecord[]>(
+          [targetId],
+          (s, target) => s.readVoteBucket(target, readerKey.publicKeyHex) as unknown as Promise<VoteRecord[]>,
+          () => [],
+          { timeoutMs: 1200, budgetMs: 1400 },
+        )
+        const mine = (bucket ?? []).filter((r) => r.voterId === readerKey.publicKeyHex)
+        mine.sort((a, b) => b.revision - a.revision)
+        if (alive) {
+          ownVoteRef.current = { value: (mine[0]?.value ?? 0) as -1 | 0 | 1, revision: mine[0]?.revision ?? 0 }
+          setOwnVote(ownVoteRef.current.value)
+        }
         const marks = await readCollectionPlain(readerKey, readerKey.publicKeyHex, 'bookmarks').catch(() => null)
         if (alive)
           setBookmarked(
@@ -352,6 +373,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
         if (alive) setBlocked(loadBlocked().includes(authorId))
       } else {
         if (alive) {
+          ownVoteRef.current = { value: 0, revision: 0 }
           setOwnVote(0)
           setBookmarked(false)
           setFollowing(loadFollowing().includes(authorId))
@@ -367,14 +389,27 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     const readerKey = session.key
     if (!readerKey) return
     let alive = true
-    ;(async () => {
-      const votes: Record<string, -1 | 0 | 1> = {}
-      for (const c of comments.slice(0, 30)) {
-        const target = voteTargetForComment(postId, c)
-        const v = await readOwnVote(readerKey, target)
-        if (v) votes[target] = v.value
-      }
-      if (alive) setCommentVotes(votes)
+    const targets = comments.slice(0, 30).map((c) => voteTargetForComment(postId, c))
+    void (async () => {
+      const buckets = await mapFeedReads<string, VoteRecord[]>(
+        targets,
+        (s, target) => s.readVoteBucket(target, readerKey.publicKeyHex) as unknown as Promise<VoteRecord[]>,
+        () => [],
+        { timeoutMs: 900, budgetMs: 1200 },
+      )
+      if (!alive) return
+      const updates: Record<string, -1 | 0 | 1> = {}
+      targets.forEach((target, i) => {
+        const mine = (buckets[i] ?? []).filter((r) => r.voterId === readerKey.publicKeyHex)
+        mine.sort((a, b) => b.revision - a.revision)
+        const top = mine[0]
+        if (!top) return
+        if (top.revision > (commentVoteRevRef.current[target] ?? 0)) {
+          commentVoteRevRef.current[target] = top.revision
+          updates[target] = top.value
+        }
+      })
+      if (Object.keys(updates).length) setCommentVotes((prev) => ({ ...prev, ...updates }))
     })()
     return () => {
       alive = false
@@ -395,20 +430,36 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     }
   }
 
-  async function votePost(value: 1 | -1) {
+  function votePost(value: 1 | -1) {
     if (!key) {
       setNotice({ message: 'Unlock an identity to vote.', tone: 'error' })
       return
     }
-    await run(async () => {
-      const next = ownVote === value ? 0 : value
-      await castVote(key, targetId, next)
-      setOwnVote(next)
-      if (tally) {
-        const nextTally = await readTally(targetId)
-        setTally(nextTally)
-      }
-    }, ownVote === value ? 'Vote cleared.' : 'Vote signed and published.')
+    const prevRef = { ...ownVoteRef.current }
+    const prev = prevRef.value
+    const nextValue = prev === value ? 0 : value
+    const nextRevision = prevRef.revision + 1
+    const create = prevRef.revision === 0
+    const prevTally = tally
+    ownVoteRef.current = { value: nextValue, revision: nextRevision }
+    setOwnVote(nextValue)
+    if (prevTally) setTally(applyVoteDelta(prevTally, prev, nextValue))
+    void castVote(key, targetId, nextValue, nextRevision, { create }).then(
+      () => {
+        if (ownVoteRef.current.revision === nextRevision)
+          setNotice({
+            message: prev === value ? 'Vote cleared.' : 'Vote signed and published.',
+            tone: 'success',
+          })
+      },
+      (e) => {
+        if (ownVoteRef.current.revision !== nextRevision) return
+        ownVoteRef.current = prevRef
+        setOwnVote(prev)
+        if (prevTally) setTally(prevTally)
+        setNotice({ message: friendlySocialError(e), tone: 'error' })
+      },
+    )
   }
 
   async function loadTally() {
@@ -513,17 +564,27 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     }
   }
 
-  async function voteComment(comment: CommentRecord, value: 1 | -1) {
+  function voteComment(comment: CommentRecord, value: 1 | -1) {
     if (!key) {
       setNotice({ message: 'Unlock an identity to vote.', tone: 'error' })
       return
     }
     const target = voteTargetForComment(postId, comment)
-    await run(async () => {
-      const current = commentVotes[target] ?? 0
-      const next = current === value ? 0 : value
-      await castVote(key, target, next)
-      setCommentVotes((prev) => ({ ...prev, [target]: next }))
+    const prevRev = commentVoteRevRef.current[target] ?? 0
+    const prev = commentVotes[target] ?? 0
+    const nextValue = prev === value ? 0 : value
+    const nextRevision = prevRev + 1
+    const create = prevRev === 0
+    const prevTally = commentTallies[target]
+    commentVoteRevRef.current[target] = nextRevision
+    setCommentVotes((p) => ({ ...p, [target]: nextValue }))
+    if (prevTally)
+      setCommentTallies((p) => ({ ...p, [target]: applyVoteDelta(prevTally, prev, nextValue) }))
+    void castVote(key, target, nextValue, nextRevision, { create }).catch((e) => {
+      if (commentVoteRevRef.current[target] !== nextRevision) return
+      setCommentVotes((p) => ({ ...p, [target]: prev }))
+      if (prevTally) setCommentTallies((p) => ({ ...p, [target]: prevTally }))
+      setNotice({ message: friendlySocialError(e), tone: 'error' })
     })
   }
 
@@ -851,6 +912,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                     <ArrowUp size={13} aria-hidden="true" /> {tally.up}
                     <ArrowDown size={13} aria-hidden="true" /> {tally.down} · {tally.voters} voter
                     {tally.voters === 1 ? '' : 's'}
+                    {tally.complete ? '' : ' · partial'}
                   </>
                 ) : (
                   'Load vote tally'
@@ -865,9 +927,11 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                   {viewCount === 1 ? '' : 's'}
                 </span>
               )}
-              {!tally && (
+              {!tally ? (
                 <span className="f-meta">Tallies are read from all vote shards, never estimated.</span>
-              )}
+              ) : !tally.complete ? (
+                <span className="f-meta">Some vote shards timed out; load tally again for more.</span>
+              ) : null}
             </div>
 
             {!isOwn && (

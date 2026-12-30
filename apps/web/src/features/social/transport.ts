@@ -83,6 +83,7 @@ const FEED_BUDGET_MS = 800
 export type FeedReadOptions = {
   timeoutMs?: number
   budgetMs?: number
+  concurrency?: number
 }
 
 // Each websocket serializes its requests, and a missing-contract lookup can
@@ -101,7 +102,7 @@ export async function mapFeedReads<T, R>(
   const results = new Array<R>(items.length)
   const deadline = Date.now() + budgetMs
   let next = 0
-  const workers = Math.min(FEED_CONCURRENCY, items.length)
+  const workers = Math.min(options.concurrency ?? FEED_CONCURRENCY, items.length)
   await Promise.all(
     Array.from({ length: workers }, async () => {
       const transport = createSocialTransport(timeoutMs) as SocialTransport & {
