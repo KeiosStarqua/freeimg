@@ -38,7 +38,9 @@ export async function fetchImgurImage(
   try {
     res = await fetchImpl(url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' })
   } catch {
-    throw Error('Could not fetch the Imgur image. Check your connection and site access.')
+    throw Error(
+      'Could not fetch the Imgur image. Freenet’s website sandbox blocks external downloads — run the local app at http://127.0.0.1:8789 (pnpm start) or choose the image file directly.',
+    )
   }
   if (!res.ok) throw Error(`Imgur returned HTTP ${res.status}`)
   const length = Number(res.headers.get('content-length') || 0)
