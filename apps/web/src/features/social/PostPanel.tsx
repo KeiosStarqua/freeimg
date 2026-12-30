@@ -569,15 +569,29 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
     return (
       <div className="f-page f-post-page">
         <div className="f-post-layout" aria-hidden="true">
-          <div className="f-card f-skeleton-card">
-            <div className="f-skeleton f-skeleton-post-media" />
-            <div className="f-skeleton f-skeleton-line" style={{ width: '40%' }} />
+          <div className="f-post-media-col">
+            <div className="f-card f-skeleton-card f-post-media-card">
+              <div className="f-skeleton f-skeleton-post-media" />
+            </div>
           </div>
-          <div className="f-card f-col">
-            <div className="f-skeleton f-skeleton-line" style={{ width: '64%' }} />
-            <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '42%' }} />
-            <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '88%' }} />
-            <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '72%' }} />
+          <div className="f-post-side-col">
+            <div className="f-card f-col">
+              <div className="f-list-skeleton-row">
+                <span className="f-skeleton f-skeleton-avatar" />
+                <div className="f-col">
+                  <div className="f-skeleton f-skeleton-line" style={{ width: '56%' }} />
+                  <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '38%' }} />
+                </div>
+              </div>
+              <div className="f-skeleton f-skeleton-line" style={{ width: '72%', height: 20 }} />
+              <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '92%' }} />
+              <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '64%' }} />
+            </div>
+          </div>
+          <div className="f-card f-comments f-col">
+            <div className="f-skeleton f-skeleton-line" style={{ width: '26%' }} />
+            <div className="f-skeleton f-skeleton-line" style={{ width: '100%', height: 76 }} />
+            <div className="f-skeleton f-skeleton-line f-skeleton-line--sm" style={{ width: '82%' }} />
           </div>
         </div>
       </div>
@@ -702,7 +716,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
         <div className="f-post-side-col">
           <article className="f-card f-post-info" aria-labelledby="post-title">
             <div className="f-post-author-row">
-              <IdentityAvatar identityId={post.authorId} size={40} />
+              <IdentityAvatar identityId={post.authorId} size={44} />
               <div className="f-post-author-text">
                 <IdentityName id={post.authorId} />
                 <span className="f-meta">
@@ -710,6 +724,23 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                   {deleted ? ' · deleted' : ''} · revision {post.revision}
                 </span>
               </div>
+              {!isOwn && (
+                <button
+                  type="button"
+                  className="f-btn f-btn--secondary f-post-follow"
+                  disabled={busy || !key}
+                  aria-pressed={following}
+                  onClick={() =>
+                    void run(async () => {
+                      if (!key) throw Error('Unlock an identity to follow.')
+                      await setFollow(key, authorId, !following)
+                      setFollowing(!following)
+                    }, following ? 'Unfollowed.' : 'Followed.')
+                  }
+                >
+                  {following ? 'Following' : 'Follow'}
+                </button>
+              )}
             </div>
 
             <h1 id="post-title" className="f-page-title f-post-title">
@@ -717,7 +748,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
             </h1>
             {post.description && <p className="f-post-desc">{post.description}</p>}
             {post.tags.length > 0 && (
-              <div className="f-row">
+              <div className="f-row f-post-tags">
                 {post.tags.map((tag) => (
                   <a key={tag} className="f-tag" href={'#/tag/' + tag}>
                     #{tag}
@@ -728,48 +759,52 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
 
             {!deleted && (
               <div className="f-post-actions" role="group" aria-label="Post actions">
-                <button
-                  type="button"
-                  className={'f-btn ' + (ownVote === 1 ? 'f-btn--primary' : 'f-btn--secondary')}
-                  aria-pressed={ownVote === 1}
-                  disabled={busy}
-                  onClick={() => void votePost(1)}
-                >
-                  <ArrowUp size={16} aria-hidden="true" /> Upvote
-                </button>
-                <button
-                  type="button"
-                  className={'f-btn ' + (ownVote === -1 ? 'f-btn--primary' : 'f-btn--secondary')}
-                  aria-pressed={ownVote === -1}
-                  disabled={busy}
-                  onClick={() => void votePost(-1)}
-                >
-                  <ArrowDown size={16} aria-hidden="true" /> Downvote
-                </button>
-                <button
-                  type="button"
-                  className="f-btn f-btn--secondary"
-                  disabled={busy || !key}
-                  aria-pressed={bookmarked}
-                  onClick={() =>
-                    void run(async () => {
-                      if (!key) throw Error('Unlock an identity to bookmark.')
-                      const now = await toggleBookmark(key, authorId, postId)
-                      setBookmarked(now)
-                    }, bookmarked ? 'Removed from private bookmarks.' : 'Saved to encrypted private bookmarks.')
-                  }
-                >
-                  <BookmarkSimple size={16} aria-hidden="true" /> {bookmarked ? 'Saved' : 'Bookmark'}
-                </button>
-                <button
-                  type="button"
-                  className="f-btn f-btn--secondary"
-                  disabled={busy || !key}
-                  onClick={() => void openCollections()}
-                >
-                  <Folders size={16} aria-hidden="true" /> Collect
-                </button>
-                <CopyButton value={postLink} label="Copy link" copiedLabel="Copied link" />
+                <div className="f-vote-group" role="group" aria-label="Vote">
+                  <button
+                    type="button"
+                    className="f-btn f-btn--secondary"
+                    aria-pressed={ownVote === 1}
+                    disabled={busy}
+                    onClick={() => void votePost(1)}
+                  >
+                    <ArrowUp size={16} aria-hidden="true" /> Upvote
+                  </button>
+                  <button
+                    type="button"
+                    className="f-btn f-btn--secondary"
+                    aria-pressed={ownVote === -1}
+                    disabled={busy}
+                    onClick={() => void votePost(-1)}
+                  >
+                    <ArrowDown size={16} aria-hidden="true" /> Downvote
+                  </button>
+                </div>
+                <div className="f-post-action-row">
+                  <button
+                    type="button"
+                    className="f-btn f-btn--secondary"
+                    disabled={busy || !key}
+                    aria-pressed={bookmarked}
+                    onClick={() =>
+                      void run(async () => {
+                        if (!key) throw Error('Unlock an identity to bookmark.')
+                        const now = await toggleBookmark(key, authorId, postId)
+                        setBookmarked(now)
+                      }, bookmarked ? 'Removed from private bookmarks.' : 'Saved to encrypted private bookmarks.')
+                    }
+                  >
+                    <BookmarkSimple size={16} aria-hidden="true" /> {bookmarked ? 'Saved' : 'Bookmark'}
+                  </button>
+                  <button
+                    type="button"
+                    className="f-btn f-btn--secondary"
+                    disabled={busy || !key}
+                    onClick={() => void openCollections()}
+                  >
+                    <Folders size={16} aria-hidden="true" /> Collect
+                  </button>
+                  <CopyButton value={postLink} label="Copy link" copiedLabel="Copied link" />
+                </div>
               </div>
             )}
 
@@ -781,11 +816,17 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                 disabled={tallyLoading}
               >
                 <ArrowsClockwise size={14} aria-hidden="true" />
-                {tallyLoading
-                  ? 'Loading tally…'
-                  : tally
-                    ? `▲ ${tally.up} · ▼ ${tally.down} · ${tally.voters} voter${tally.voters === 1 ? '' : 's'}`
-                    : 'Load vote tally'}
+                {tallyLoading ? (
+                  'Loading tally…'
+                ) : tally ? (
+                  <>
+                    <ArrowUp size={13} aria-hidden="true" /> {tally.up}
+                    <ArrowDown size={13} aria-hidden="true" /> {tally.down} · {tally.voters} voter
+                    {tally.voters === 1 ? '' : 's'}
+                  </>
+                ) : (
+                  'Load vote tally'
+                )}
               </button>
               {!tally && (
                 <span className="f-meta">Tallies are read from all vote shards, never estimated.</span>
@@ -793,23 +834,9 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
             </div>
 
             {!isOwn && (
-              <details className="f-more">
-                <summary>Author actions</summary>
+              <details className="f-more f-post-more">
+                <summary>More author actions</summary>
                 <div className="f-more-panel">
-                  <button
-                    type="button"
-                    className="f-btn f-btn--secondary"
-                    disabled={busy || !key}
-                    onClick={() =>
-                      void run(async () => {
-                        if (!key) throw Error('Unlock an identity to follow.')
-                        await setFollow(key, authorId, !following)
-                        setFollowing(!following)
-                      }, following ? 'Unfollowed.' : 'Followed.')
-                    }
-                  >
-                    {following ? 'Following' : 'Follow'}
-                  </button>
                   <button
                     type="button"
                     className="f-btn f-btn--secondary"
@@ -850,7 +877,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
               </details>
             )}
             {isOwn && !deleted && (
-              <div className="f-actions">
+              <div className="f-actions f-post-own-actions">
                 <button
                   type="button"
                   className="f-btn f-btn--secondary"
@@ -963,49 +990,113 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
               </form>
             )}
           </article>
+        </div>
 
-          <section className="f-card f-comments" aria-labelledby="comments-title">
-            <div className="f-card-head f-card-head--row">
-              <h2 id="comments-title" className="f-section-title">
-                <ChatCircle size={18} aria-hidden="true" /> Comments ({activeComments})
-              </h2>
-              <label className="f-inline-field">
-                <span className="f-label">Sort</span>
-                <select
-                  className="f-select f-select--auto"
-                  value={commentOrder}
-                  onChange={(e) => setCommentOrder(e.target.value as any)}
-                >
-                  <option value="new">Newest</option>
-                  <option value="old">Oldest</option>
-                  <option value="top">Top</option>
-                  <option value="best">Best</option>
-                </select>
+        <section className="f-card f-comments" aria-labelledby="comments-title">
+          <div className="f-card-head f-card-head--row">
+            <h2 id="comments-title" className="f-section-title">
+              <ChatCircle size={18} aria-hidden="true" /> Comments ({activeComments})
+            </h2>
+            <label className="f-inline-field">
+              <span className="f-label">Sort</span>
+              <select
+                className="f-select f-select--auto"
+                value={commentOrder}
+                onChange={(e) => setCommentOrder(e.target.value as any)}
+              >
+                <option value="new">Newest</option>
+                <option value="old">Oldest</option>
+                <option value="top">Top</option>
+                <option value="best">Best</option>
+              </select>
+            </label>
+          </div>
+
+          {!deleted && (
+            <form
+              className="f-comment-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void submitComment()
+              }}
+            >
+              {replyTo && (
+                <p className="f-reply-note">
+                  Replying to <IdentityName id={replyTo.authorId} link={false} />{' '}
+                  <button
+                    type="button"
+                    className="f-btn f-btn--ghost f-btn--sm"
+                    onClick={() => setReplyTo(null)}
+                  >
+                    Cancel reply
+                  </button>
+                </p>
+              )}
+              <label className="f-field">
+                <span className="f-label">Write a comment</span>
+                <textarea
+                  className="f-textarea f-textarea--composer"
+                  placeholder={key ? 'Share a thought…' : 'Unlock an identity to comment'}
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                />
               </label>
-            </div>
+              <div className="f-actions f-comment-actions--bar">
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  hidden
+                  aria-label="Comment image attachment"
+                  onChange={(e) => setCommentFile(e.target.files?.[0] ?? null)}
+                />
+                <button
+                  type="button"
+                  className="f-btn f-btn--secondary f-btn--sm"
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <ImageSquare size={16} aria-hidden="true" />{' '}
+                  {commentFile ? 'Change image' : 'Attach image'}
+                </button>
+                {commentFile && <span className="f-meta">{commentFile.name}</span>}
+                <button
+                  className="f-btn f-btn--primary"
+                  disabled={postingComment || busy || !key}
+                  aria-busy={postingComment || undefined}
+                >
+                  <PaperPlaneTilt size={16} aria-hidden="true" />{' '}
+                  {postingComment ? 'Publishing…' : 'Publish comment'}
+                </button>
+              </div>
+              {!key && (
+                <p className="f-hint">Unlock an identity in Settings to comment, vote and bookmark.</p>
+              )}
+            </form>
+          )}
 
-            {orderedComments.length === 0 ? (
-              <p className="f-hint">
-                {commentsLoaded
-                  ? 'No comments yet. Comments are signed records in comment-page contracts.'
-                  : 'Loading comments…'}
-              </p>
-            ) : (
-              <ul className="f-comment-list">
-                {orderedComments.map((comment) => {
-                  const target = voteTargetForComment(postId, comment)
-                  const vote = commentVotes[target] ?? 0
-                  const score = commentTallies[target]
-                  const mine = key?.publicKeyHex === comment.authorId
-                  const sending = pendingSet.has(comment.authorId + '/' + comment.commentId)
-                  const parentAuthor = comment.parentId ? comment.parentId.split(':')[0] : ''
-                  return (
-                    <li
-                      key={comment.authorId + '/' + comment.commentId}
-                      className={'f-comment' + (comment.parentId ? ' f-comment--reply' : '')}
-                    >
+          {orderedComments.length === 0 ? (
+            <p className="f-hint">
+              {commentsLoaded
+                ? 'No comments yet. Comments are signed records in comment-page contracts.'
+                : 'Loading comments…'}
+            </p>
+          ) : (
+            <ul className="f-comment-list">
+              {orderedComments.map((comment) => {
+                const target = voteTargetForComment(postId, comment)
+                const vote = commentVotes[target] ?? 0
+                const score = commentTallies[target]
+                const mine = key?.publicKeyHex === comment.authorId
+                const sending = pendingSet.has(comment.authorId + '/' + comment.commentId)
+                const parentAuthor = comment.parentId ? comment.parentId.split(':')[0] : ''
+                return (
+                  <li
+                    key={comment.authorId + '/' + comment.commentId}
+                    className={'f-comment' + (comment.parentId ? ' f-comment--reply' : '')}
+                  >
+                    <IdentityAvatar identityId={comment.authorId} size={32} />
+                    <div className="f-comment-main">
                       <div className="f-comment-head">
-                        <IdentityAvatar identityId={comment.authorId} size={28} />
                         <div className="f-comment-meta">
                           <IdentityName id={comment.authorId} />
                           <span className="f-meta">
@@ -1014,7 +1105,7 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                             {parentAuthor ? ` · reply to ${parentAuthor.slice(0, 8)}…` : ''}
                           </span>
                         </div>
-                        <div className="f-comment-actions">
+                        <div className="f-comment-vote" role="group" aria-label="Comment votes">
                           <button
                             type="button"
                             className="f-icon-action"
@@ -1025,17 +1116,6 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                             title="Upvote comment"
                           >
                             <ArrowUp size={15} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            className="f-icon-action"
-                            disabled={!key || comment.deleted || sending}
-                            onClick={() => void voteComment(comment, -1)}
-                            aria-pressed={vote === -1}
-                            aria-label="Downvote comment"
-                            title="Downvote comment"
-                          >
-                            <ArrowDown size={15} aria-hidden="true" />
                           </button>
                           {score ? (
                             <span
@@ -1053,37 +1133,17 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                               Score
                             </button>
                           )}
-                          {!comment.deleted && !sending && (
-                            <button
-                              type="button"
-                              className="f-btn f-btn--ghost f-btn--sm"
-                              disabled={!key}
-                              onClick={() => setReplyTo(comment)}
-                            >
-                              Reply
-                            </button>
-                          )}
-                          {mine && !comment.deleted && !sending && (
-                            <>
-                              <button
-                                type="button"
-                                className="f-btn f-btn--ghost f-btn--sm"
-                                onClick={() => {
-                                  setEditingComment(comment.commentId)
-                                  setEditCommentText(comment.content)
-                                }}
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                className="f-btn f-btn--ghost f-btn--sm"
-                                onClick={() => void toggleCommentDeleted(comment, true)}
-                              >
-                                Delete
-                              </button>
-                            </>
-                          )}
+                          <button
+                            type="button"
+                            className="f-icon-action"
+                            disabled={!key || comment.deleted || sending}
+                            onClick={() => void voteComment(comment, -1)}
+                            aria-pressed={vote === -1}
+                            aria-label="Downvote comment"
+                            title="Downvote comment"
+                          >
+                            <ArrowDown size={15} aria-hidden="true" />
+                          </button>
                         </div>
                       </div>
                       {comment.deleted ? (
@@ -1107,12 +1167,12 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                             onChange={(e) => setEditCommentText(e.target.value)}
                           />
                           <div className="f-actions">
-                            <button className="f-btn f-btn--primary f-btn--sm" disabled={busy}>
+                            <button className="f-btn f-btn--primary" disabled={busy}>
                               Save
                             </button>
                             <button
                               type="button"
-                              className="f-btn f-btn--secondary f-btn--sm"
+                              className="f-btn f-btn--secondary"
                               onClick={() => setEditingComment(null)}
                             >
                               Cancel
@@ -1138,75 +1198,46 @@ export function PostPanel({ authorId, postId }: { authorId: string; postId: stri
                           />
                         </div>
                       )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-
-            {!deleted && (
-              <form
-                className="f-comment-form"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void submitComment()
-                }}
-              >
-                {replyTo && (
-                  <p className="f-reply-note">
-                    Replying to <IdentityName id={replyTo.authorId} link={false} />{' '}
-                    <button
-                      type="button"
-                      className="f-btn f-btn--ghost f-btn--sm"
-                      onClick={() => setReplyTo(null)}
-                    >
-                      Cancel reply
-                    </button>
-                  </p>
-                )}
-                <label className="f-field">
-                  <span className="f-label">Write a comment</span>
-                  <textarea
-                    className="f-textarea"
-                    placeholder={key ? 'Share a thought…' : 'Unlock an identity to comment'}
-                    value={commentText}
-                    onChange={(e) => setCommentText(e.target.value)}
-                  />
-                </label>
-                <div className="f-actions f-comment-actions--bar">
-                  <input
-                    ref={fileInput}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
-                    hidden
-                    aria-label="Comment image attachment"
-                    onChange={(e) => setCommentFile(e.target.files?.[0] ?? null)}
-                  />
-                  <button
-                    type="button"
-                    className="f-btn f-btn--secondary f-btn--sm"
-                    onClick={() => fileInput.current?.click()}
-                  >
-                    <ImageSquare size={16} aria-hidden="true" />{' '}
-                    {commentFile ? 'Change image' : 'Attach image'}
-                  </button>
-                  {commentFile && <span className="f-meta">{commentFile.name}</span>}
-                  <button
-                    className="f-btn f-btn--primary"
-                    disabled={postingComment || busy || !key}
-                    aria-busy={postingComment || undefined}
-                  >
-                    <PaperPlaneTilt size={16} aria-hidden="true" />{' '}
-                    {postingComment ? 'Publishing…' : 'Publish comment'}
-                  </button>
-                </div>
-                {!key && (
-                  <p className="f-hint">Unlock an identity in Settings to comment, vote and bookmark.</p>
-                )}
-              </form>
-            )}
-          </section>
-        </div>
+                      {!comment.deleted && !sending && (
+                        <div className="f-comment-actions">
+                          <button
+                            type="button"
+                            className="f-btn f-btn--ghost f-btn--sm"
+                            disabled={!key}
+                            onClick={() => setReplyTo(comment)}
+                          >
+                            Reply
+                          </button>
+                          {mine && (
+                            <>
+                              <button
+                                type="button"
+                                className="f-btn f-btn--ghost f-btn--sm"
+                                onClick={() => {
+                                  setEditingComment(comment.commentId)
+                                  setEditCommentText(comment.content)
+                                }}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                className="f-btn f-btn--ghost f-btn--sm"
+                                onClick={() => void toggleCommentDeleted(comment, true)}
+                              >
+                                Delete
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
       </div>
 
       {viewing && (

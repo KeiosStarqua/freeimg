@@ -16,7 +16,7 @@ Pinned world: `Fimgur-Design-System-v1.md` (v1.0) with canonical DTCG tokens in 
 - Shell: sticky 64px canvas header with border-bottom; sticky 264px canvas sidebar with grouped 44px nav links (iris-tint full-radius active state) and bottom identity card; main max 1600px, 24–32px padding. Mobile ≤960px: sidebar hidden, bottom 4-item nav (Explore/Upload/Uploads/Settings), mobile search icon, safe-area padding.
 - Gallery: 1/2/3/4/5 columns by width (420/768/1150/1500px), 4:3 media frames, 14px cards, hover border control + slight image scale; skeleton grid while reading discovery indexes.
 - Page pattern: title 28px tactical bold, secondary subtitle max 68ch, row actions (Refresh), toolbar with segmented sort + topic chips. No eyebrow/kicker labels.
-- Post detail: 2-column desktop (media ~60%, right rail info + comments); mobile stacks media then info/comments. Main media loads full bytes with contain fit; thumbnails elsewhere.
+- Post detail: 2-column desktop — media column (~65%) with comments below the media; right rail (320–400px) with author/follow, title, description, tags, vote/action controls and tally. Media is full-bleed inside its card; mobile stacks media → info → comments.
 - Profile: banner cover (140–220px) + avatar (96px) + identity text/actions; posts grid with verified count; activity log in disclosure.
 - Messages: two-pane inbox (conversation list 240–300px + thread) with left/right bubbles, encrypted outbox sent copies, composer with hint; mobile stacks.
 - Auth/onboarding: centered max 640–720px card with icon tile, one-click create, recovery-key save card, import tab, minimal fields; profile editing and vault/device details are disclosures.
