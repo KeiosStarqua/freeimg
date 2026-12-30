@@ -18,19 +18,24 @@ export type HistoryItem = {
   postId?: string
 }
 
+// Opaque website iframe denies Web Storage; keep an in-session fallback.
+let memoryHistory: HistoryItem[] = []
+
 export function loadHistory(): HistoryItem[] {
   try {
     const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]')
-    return Array.isArray(raw) ? raw.filter((x) => x && typeof x.token === 'string').slice(0, 30) : []
-  } catch {
-    return []
-  }
+    if (Array.isArray(raw)) {
+      return raw.filter((x) => x && typeof x.token === 'string').slice(0, 30)
+    }
+  } catch {}
+  return memoryHistory.slice()
 }
 
 export function addHistory(item: HistoryItem) {
-  const items = loadHistory().filter((x) => x.token !== item.token)
-  items.unshift(item)
+  memoryHistory = [item, ...memoryHistory.filter((x) => x.token !== item.token)].slice(0, 30)
   try {
+    const items = loadHistory().filter((x) => x.token !== item.token)
+    items.unshift(item)
     localStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, 30)))
   } catch {}
 }

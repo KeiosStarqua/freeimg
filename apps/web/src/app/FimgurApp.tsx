@@ -27,6 +27,7 @@ import { UploadChip, UploadPanel } from '../features/upload/UploadPanel.tsx'
 import { UploadProvider } from '../features/upload/upload-manager.tsx'
 import { ViewerPanel } from '../features/viewer/ViewerPanel.tsx'
 import { HistoryPanel, addHistory, loadHistory } from '../features/history/HistoryPanel.tsx'
+import { LibraryPanel } from '../features/social/FeedPanels.tsx'
 import { AlbumsPanel } from '../features/albums/AlbumsPanel.tsx'
 import { useTheme, type ThemeChoice } from '../features/network/theme.ts'
 import { SessionProvider, useSession } from '../features/social/session.tsx'
@@ -291,17 +292,7 @@ function FimgurShell() {
       case 'explore':
         return <ExplorePanel />
       case 'library':
-        return (
-          <div className="f-page">
-            <div className="f-page-head">
-              <h1 className="f-page-title">My uploads</h1>
-              <p className="f-page-sub">
-                References kept on this device. Thumbnails load from Freenet when reachable, and status reflects what was actually retrieved.
-              </p>
-            </div>
-            <HistoryPanel version={historyVersion} hideHeader label="My uploads" onOpen={openViewer} />
-          </div>
-        )
+        return <LibraryPanel version={historyVersion} onOpen={openViewer} />
       case 'albums':
         return <AlbumsPanel />
       case 'bookmarks':

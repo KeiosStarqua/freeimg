@@ -12,6 +12,7 @@ import {
 } from '@phosphor-icons/react'
 import { parseFimgurRoute, postRef } from '@fimgur/core'
 import { EmptyState, CopyButton } from '../ui/components.tsx'
+import { HistoryPanel } from '../history/HistoryPanel.tsx'
 import {
   IdentityAvatar,
   IdentityBanner,
@@ -537,6 +538,73 @@ export function SearchPanel({ query }: { query: string }) {
 function parseJournalPostId(entry: JournalEntry, authorId: string): string | null {
   if (!entry.target.startsWith(authorId + ':')) return null
   return entry.target.slice(authorId.length + 1) || null
+}
+
+export function LibraryPanel({
+  version,
+  onOpen,
+}: {
+  version: number
+  onOpen: (token: string) => void
+}) {
+  const session = useSession()
+  const ownId = session.key?.publicKeyHex
+  const library = useLoad(
+    async () => {
+      if (!ownId) return { posts: [] as PostState[] }
+      const [ownIndex, global, journal] = await Promise.all([
+        session.ephemeral ? Promise.resolve<FeedItem[]>([]) : loadFeed([ownId], 'latest', 'all', 96),
+        loadGlobalFeed(96),
+        readRecentJournal(ownId, 3).catch(() => [] as JournalEntry[]),
+      ])
+      const items = await moderateFeed(
+        mergeFeedItems(ownIndex, global.filter((item) => item.post.authorId === ownId)),
+      )
+      const posts = new Map<string, PostState>()
+      for (const item of items) posts.set(item.post.postId, item.post)
+      for (const entry of journal) {
+        if (entry.type !== 'post.created' && entry.type !== 'post.updated') continue
+        const postId = parseJournalPostId(entry, ownId)
+        if (!postId || posts.has(postId)) continue
+        try {
+          const state = (await socialClient().readPost(ownId, postId)) as unknown as PostState | null
+          if (state && state.status === 'active' && state.visibility === 'public') posts.set(postId, state)
+        } catch {}
+      }
+      return { posts: [...posts.values()].sort((a, b) => b.createdAt - a.createdAt) }
+    },
+    [ownId, session.status, version],
+    { posts: [] as PostState[] },
+  )
+
+  return (
+    <div className="f-page">
+      <div className="f-page-head">
+        <h1 className="f-page-title">My uploads</h1>
+        <p className="f-page-sub">
+          Posts published by your identity, plus upload references kept on this device.
+        </p>
+      </div>
+      {library.error && (
+        <div className="f-alert f-alert--error" role="alert">
+          <WarningCircle size={20} aria-hidden="true" />
+          <div>
+            <p>{library.error}</p>
+            <button type="button" className="f-btn f-btn--secondary f-btn--sm" onClick={library.refresh}>
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
+      {library.loading ? (
+        <PostGridSkeleton count={8} />
+      ) : library.data.posts.length > 0 ? (
+        <PostGrid posts={library.data.posts} />
+      ) : (
+        <HistoryPanel version={version} hideHeader label="My uploads" onOpen={onOpen} />
+      )}
+    </div>
+  )
 }
 
 export function ProfilePanel({ identityId }: { identityId: string }) {

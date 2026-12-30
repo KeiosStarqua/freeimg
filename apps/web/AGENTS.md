@@ -26,7 +26,7 @@ SPA Fimgur dùng TanStack Start (React 19, TanStack Router, Vite 8, SPA mode gi�
   - `MessagesPanel.tsx`: inbox hai cột (conversation list + thread), compose/reply, gửi forward-secret khi recipient có prekey bundle (legacy fallback), bubble sent/received, outbox đã mã hoá.
   - `IdentityPanel.tsx`, `NotificationsPanel.tsx`, `ModerationPanel.tsx`, `AlbumsPanel.tsx`, `PublishersCard.tsx`, `ReleaseCard.tsx`.
 - `src/features/media/`: transport (loopback HTTP có token hoặc websocket trực tiếp ở website mode), chuẩn bị ảnh WebP + thumbnail, client `FreeMedia` lazy và thông báo lỗi.
-- `src/features/viewer/`, `history/`, `albums/`: upload history local (token/tên/kích thước/author/post), viewer legacy token + social reference, albums panel tạo collection public/unlisted/private.
+- `src/features/viewer/`, `history/`, `albums/`: upload history local (token/tên/kích thước/author/post, in-memory fallback vì website iframe opaque chặn localStorage), viewer legacy token + social reference, albums panel tạo collection public/unlisted/private. `#library` dùng `LibraryPanel` (FeedPanels): đọc post của chính identity hiện tại từ discovery/global feed/journal, fallback `HistoryPanel` (local refs) khi chưa có post mạng.
 - `src/features/network/status.ts`/`theme.ts`: ánh xạ evidence→availability/status label, lưu theme `fimgur.theme.v1`.
 - `src/features/ui/components.tsx`: adapter dùng `@fimgur/ui` (`Dialog`, `ConfirmDialog`, `Toast`, `CopyButton`, `EmptyState`, `StatusBadge`, `ContractDetails`).
 - `src/styles/app.css`: CSS theo Design System v1 (top bar, sidebar, grids, profile hero, post 2 cột, messages, auth, upload queue/share, viewer, responsive mobile), chỉ dùng token `--f-*`; import `?raw` cùng tokens/ui CSS inline cho website container.
