@@ -239,17 +239,14 @@ export function ExplorePanel() {
           failed: stats.failed,
         }
       }
-      // Today's shards are the ones that exist; waiting on yesterday's missing
-      // shards before rendering made cold Explore loads take 8s+.
-      const fast = await load({ timeoutMs: 1200, budgetMs: 1600 }, 1)
+      // Missing public-feed shards block until the request times out, so read
+      // today and yesterday together with a short budget: cached shards return
+      // in milliseconds while missing ones are cut off without delaying the feed.
+      const fast = await load({ timeoutMs: 300, budgetMs: 600 }, 2)
       if (fast.items.length) return fast
-      // A fresh UTC day has no shards yet, so today's reads time out even while
-      // yesterday's cached posts are available. Try yesterday regardless.
-      const older = await load({ timeoutMs: 2500, budgetMs: 3000 }, 1, Date.now() - 86_400_000)
-      if (older.items.length || (fast.failed === 0 && older.failed === 0)) return older
       // Cached GETs can queue behind node WASM compilation right after a
       // reload; give the retry enough room before declaring the feed failed.
-      const slow = await load({ timeoutMs: 10_000, budgetMs: 12_000 }, 1)
+      const slow = await load({ timeoutMs: 10_000, budgetMs: 12_000 }, 2)
       if (slow.items.length || slow.failed === 0) return slow
       throw Error('Could not load public posts from your Freenet node yet. Try again in a moment.')
     },
